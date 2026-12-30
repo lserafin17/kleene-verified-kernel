@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Inputs for tests10.rs and Tests10.lean: writes inputs10.txt.  Each line boots the kernel and lets programs run, without
 knowing which one is running; see `main` in tests10.rs."""
 import random

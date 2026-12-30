@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /* Stands for user mode, for measuring the kernel's stack: `user` writes arbitrary numbers into the 18 words of `frame`, with system calls that are likely to do something, and answers
    with one of the three reasons.  The functions of the kernel have the numbers 1 to 46, `user`, `putc` and `getc` 64 to 66.  The runner looks at rsp only while the kernel's own code runs. */
 #include <stdint.h>

@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   Compiled code uses a return address for nothing but returning.
 

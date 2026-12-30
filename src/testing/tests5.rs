@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /// Page-frame allocator, as in tests4.rs: one bit per frame, 1 = used.
 pub fn alloc(map: &mut [u64; 4]) -> usize {
     let mut i = 0;

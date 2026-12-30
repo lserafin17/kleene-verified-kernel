@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Remembered translations.  A processor doesn't walk through the page tables at every access.  It remembers translations (TLB) and parts of walks (paging-structure caches), and it may walk ahead of
   time.  So an access may follow entries that are no longer in memory.  `Entry.lean` and `UserCode.lean` leave that out: there every access uses the tables as they are.

@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   The running kernel at the addresses of the finished file.
 

@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Translated functions that call external ones: the simulation with events, and what a whole program with a `main` can do.
 

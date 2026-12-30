@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   What the simulation gives: properties proved of the Rust code in the Kleene algebra hold of every
   execution of the Clight code.

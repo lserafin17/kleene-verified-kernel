@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 name = "katrust"
 defaultTargets = ["Subsume", "FailKAT", "CoreMIR", "Calls", "Auto", "Terminate", "Frames", "Link", "Paging", "Total", "Process", "Share", "Trap", "Entry", "UserCode", "Port", "Unmap", "Tlb", "Discard", "Records", "UserView", "Loud", "Echo", "Tty", "Machine", "OneCpu", "Decode"]
 

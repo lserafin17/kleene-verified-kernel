@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Prints translated functions as C, to compare them with compiled Rust.  Not verified and not part
   of the chain of proofs; CompCert takes the Clight terms directly.

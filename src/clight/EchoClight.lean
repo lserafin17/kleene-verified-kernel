@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   The two programs of Echo.lean as whole Clight programs, whatever the environment answers.
 

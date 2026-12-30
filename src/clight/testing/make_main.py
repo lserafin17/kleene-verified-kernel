@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Adds a main to the printed C files, with the same input and output format as tests*.rs."""
 one='''
 #include <stdio.h>

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """As run.py, with the kernel that the verified compiler has made (build_cc.sh).   python3 run_cc.py [SEEDS] [false]   (`false`: without CompCert's optimizations)"""
 import os, subprocess, sys
 import programs, run

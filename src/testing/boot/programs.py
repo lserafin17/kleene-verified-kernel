@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Programs for the kernel in kernel.rs, as image.bin: 16 pages, which `boot` gives to the first process.  python3 programs.py SCENARIO PIT_DIVISOR SEED
 Page 0 is `init`.  It starts the others with system call 0, each with page 1, `loader`, as its program, and sends them their code in messages of half a page.
 The loader makes each page executable with system call 4, asks for a page of data at 0x600000 and a stack page below 0x800000, and jumps to 0x400000.

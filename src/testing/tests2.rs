@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 #![allow(unconditional_recursion)]
 pub unsafe fn bump(next: *mut usize, limit: usize, size: usize) -> usize {
     let cur = *next; let new = cur + size;

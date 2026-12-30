@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Expressions: what the translated operands and right-hand sides evaluate to.
 -/

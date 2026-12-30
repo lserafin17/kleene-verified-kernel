@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   The running kernel as one given assembly program, with CompCert's optimizations switched on (tail
   calls, constant propagation, common subexpressions, dead code), as in most of the tests in QEMU.

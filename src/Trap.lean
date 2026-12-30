@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Entering and leaving the kernel: saved registers, the current process, a scheduler.  On top of Process.lean, whose
   kernel had to be told who was calling; here it knows.  The code is what rustc 1.100.1 makes of testing/tests10.rs.

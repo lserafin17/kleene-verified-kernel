@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   The part of a terminal driver that edits lines, verified with input, output and memory of its own, as compiled by rustc 1.100.1 (testing/tests18.rs):
 

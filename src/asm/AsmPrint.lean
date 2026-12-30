@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   Runs CompCert4Lean's compiler on translated modules and prints the assembly, for testing.
   Not verified: this printer.  The instructions that it writes for calls, returns and frames are those of `frame` in PlainCalls.lean,

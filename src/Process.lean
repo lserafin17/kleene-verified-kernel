@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   A kernel with processes: system calls on top of the page tables of Paging.lean.  Up to 16 processes, each with an address
   space of its own; they ask for memory, send each other messages, which the kernel copies through their page tables, start

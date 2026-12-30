@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   The whole kernel on one processor with one memory of bytes, from its start, for ever.
 

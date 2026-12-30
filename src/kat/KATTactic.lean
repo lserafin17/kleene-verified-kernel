@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   The tactic `kat`: proves equations and inequalities that hold in every Kleene algebra with tests.
 

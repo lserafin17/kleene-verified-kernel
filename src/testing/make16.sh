@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
 # Makes Tests16.lean from tests16.rs: the translator's output, and a harness for arrays of structures, arrays and enums.
 sed '/^fn main/,$d' tests16.rs > cut16.rs
 rustc --crate-type=lib -C panic=abort -C debug-assertions=off -C overflow-checks=on -C opt-level=0 --emit=mir=cut16.mir cut16.rs 2>/dev/null

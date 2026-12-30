@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   The whole kernel as machine code: the assembly program that the verified compiler makes (`KernelAsm.lean`), and the machine code of `user` (`UserCode.lean`) that it calls, with programs in user mode
   in between.  Neither half assumes anything about the other any more.

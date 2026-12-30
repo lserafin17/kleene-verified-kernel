@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Two optimizations of Core MIR modules, proved to be refinements (Refine.lean).
 

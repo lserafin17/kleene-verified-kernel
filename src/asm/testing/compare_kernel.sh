@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 # The kernel of Trap.lean (`trap`, `boot`, `console` and `hear`, with everything they call), translated to C, and compiled to assembly with CompCert's optimizations off and on,
 # against compiled Rust: test set 10.  Run from this directory after `lake build KernelAsm AsmPrint` in asm/ (a few minutes).  Needs rustc, gcc and python3.
 set -e

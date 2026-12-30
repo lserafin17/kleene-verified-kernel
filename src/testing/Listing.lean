@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /- Prints the code that the theorems of asm/KernelImage.lean are about (`Spots.whole`), one instruction per line: address, address of the next one, instruction; testing/boot/places.py compares it with the disassembled file.
    lake env lean --run ../testing/Listing.lean true     (in asm/; `false`: without CompCert's optimizations)
    `bytes true`: prints the bytes of the theorems of asm/KernelBytes.lean, `text`: address, bytes.   `decode`: reads lines with an address and bytes, and prints length and instruction, or - if Decode.lean has no answer -/

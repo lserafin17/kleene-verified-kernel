@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Runs the kernel in QEMU with real programs, and looks at the memory when the processor has halted.
 python3 run.py [SEEDS]   (after `lake build` in src/; needs qemu-system-x86_64)"""
 import json, os, socket, struct, subprocess, sys, time

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 ENTRY(start32)
 V = 0xffffffff80000000;
 PHDRS { a PT_LOAD FLAGS(7); k PT_LOAD FLAGS(6); n PT_NOTE FLAGS(4); }

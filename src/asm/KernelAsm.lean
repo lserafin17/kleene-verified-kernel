@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   The kernel with processes, system calls, interrupts and a scheduler, down to x86-64 assembly.
   This file depends on code under INRIA's non-commercial license (see ../README.md).

@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 # Compares Machine.lean with this computer's processor (x86-64), for the instructions of Lower.lean, as AsmPrint.lean writes them.
 # After `lake build Lower` in asm/:  bash run.sh [instructions] [states for each] [seed]
 set -e

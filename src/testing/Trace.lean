@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /- Compares `deliver` and `exec` of Entry.lean with what QEMU does: reads boot/trace.txt (written by boot/trace.py) from standard input. -/
 import Entry
 open MIR MIR.Calls.Paging MIR.Calls.Paging.Process.Trap.Entry

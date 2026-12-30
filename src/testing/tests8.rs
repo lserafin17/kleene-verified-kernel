@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /// Locals whose address is taken.
 pub fn swap(a: &mut u64, b: &mut u64) { let t = *a; *a = *b; *b = t; }
 pub fn sort2(a: &mut u64, b: &mut u64) { if *a > *b { swap(a, b); } }

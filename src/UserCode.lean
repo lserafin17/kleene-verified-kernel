@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   User mode as a function call.  `KernelMain.lean` (in clight/) makes the kernel one closed C program, which hands over to the programs in user mode
   by calling the external function `why = user(&kernel, c)`.  Here is the machine code of `user`, 76 instructions, and the proof that it does what is assumed there.

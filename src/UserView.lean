@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   What a program notices, on the machine of UserCode.lean, where user mode is a function that the compiled kernel calls.  Entry.lean has these theorems for its own arrangement, in which machine code calls `trap`:
   a program doesn't notice an interrupt, a page that it gives back is gone, and programs don't change.  UserCode.lean only says that each state is one of Trap.lean, and that the calls are a history of it;

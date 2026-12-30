@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Writes inputs16.txt for tests16.rs / Tests16.lean, fixed seed: `function arguments...`."""
 import random
 random.seed(41)

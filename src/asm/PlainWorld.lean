@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   A compiled program that calls external functions, on a processor with numbers, for ever.
 

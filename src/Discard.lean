@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Giving back an address space: all its pages, all its tables and the top table are free again.  The code is what rustc 1.100.1 makes of testing/tests14.rs; it uses `free` of Frames.lean.
   Process.lean uses it when a process ends.  See claude/discard.md and claude/exit.md.

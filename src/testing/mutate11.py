@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Changes one thing in the machine code or the interrupt table of Entry.lean at a time.  Do the unchanged proofs reject it, and do the runs
 in QEMU notice it?  python3 testing/mutate11.py [N | from K [HOW MANY] | only PATTERN]   (in src/, after `lake build`; needs QEMU for the second question)"""
 import os, random, re, shutil, subprocess, sys, tempfile

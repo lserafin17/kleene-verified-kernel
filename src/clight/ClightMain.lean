@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Whole programs: a verified module whose `main` takes no arguments and returns an `i32`.
   States what such a program does in terms of CompCert's program behaviours, so that CompCert's

@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Refinement in front of the translation to Clight.  Optimize a verified module, translate the result,
   and everything proved about the original holds of the Clight program, with no new verification.

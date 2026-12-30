@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
 # Translates the functions of ../../testing/tests*.rs to C and compares them with compiled Rust.
 # Run from this directory after `lake build` in clight/.  Needs rustc and gcc.
 # `SETS="6 8" bash compare.sh` does only those sets.

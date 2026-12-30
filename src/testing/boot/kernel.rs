@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // The kernel of tests10.rs as a program for a real machine, or QEMU.  `verified.rs` is tests10.rs up to `fn main`.
 // The machine code around it is that of Entry.lean, printed by Stub.lean.  What is below is only for tests, and not verified.
 #![no_std]

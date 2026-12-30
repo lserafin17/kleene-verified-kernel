@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   The start of `KernelOneCpu.lean` is possible, and its theorems for the running kernel.
 

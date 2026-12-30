@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   The line editor of Tty.lean as a whole Clight program, with a static buffer, whatever is typed.
 

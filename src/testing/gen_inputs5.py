@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Writes inputs5.txt for tests5.rs / Tests5.lean, fixed seed.
 Kernel: `function used map0..map3 page entry`; Mix: `function f a b y r0 r1 r2 target z arg1 arg2`."""
 import random

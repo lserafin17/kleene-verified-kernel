@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   Every compiled program can be loaded: there are addresses for its functions, its instructions, its data and its stack, and a state of the processor, for which all hypotheses of `on_ready` in `PlainWorld.lean` hold.
 

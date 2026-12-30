@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   The compiled kernel leaves the image alone, first part: in Clight.
 

@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   The simulation: every step of a Core MIR module that isn't undefined behaviour is matched by at
   least one step of the Clight code.

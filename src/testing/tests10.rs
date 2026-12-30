@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Entering and leaving the kernel: saved registers, the current process, a scheduler.  See claude/traps.md.
 // Everything up to `syscall` is the same as in tests9.rs.
 #[repr(C)]

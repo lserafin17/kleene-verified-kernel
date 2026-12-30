@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 # Runs the example of LowerFrames.lean on this computer's processor (x86-64).  After `lake build LowerFrames` in asm/:  bash calls.sh
 set -e
 cd "$(dirname "$0")"

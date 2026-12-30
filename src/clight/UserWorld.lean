@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   The two halves of the kernel meet.  `KernelMain.lean`: the kernel as one C program, which calls an external function `user`; what programs in user mode do is up to a `World`, and all that is
   asked of it is `Lawful`.  `UserCode.lean`: the machine code of `user`, on a model of the processor.

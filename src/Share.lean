@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Shares of the memory: how many frames each process has, counted, and when it may have more.  Trap.lean uses this for the
   limits in the kernel.  Nothing here is about code.

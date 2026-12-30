@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Facts about the layout of structures (`lay` in ClightGen.lean), and memory that is all zeros.
 -/

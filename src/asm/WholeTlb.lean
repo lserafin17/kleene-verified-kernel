@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   The whole kernel as machine code (`WholeAsm.lean`), on a processor that remembers translations (`Tlb.lean`), and what a program notices in it.
   This file depends on code under INRIA's non-commercial license (see ../README.md).

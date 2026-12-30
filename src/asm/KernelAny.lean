@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   The running kernel (46 functions, compiled by the verified compiler) uses its return addresses for nothing but returning, without and with CompCert's optimizations, for every image of the first program.
   This file depends on code under INRIA's non-commercial license (see ../README.md).

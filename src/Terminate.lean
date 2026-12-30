@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Showing that an execution gets somewhere: composition of finite, event-free runs, one basic block
   at a time.  With induction on a decreasing quantity this proves termination.

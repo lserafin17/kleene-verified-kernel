@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Facts about CompCert's machine integers, stated with Lean's `Int`, and the meaning of the C
   operators that the translation uses.

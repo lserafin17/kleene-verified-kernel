@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Break the translated programs of Trap.lean in one place at a time and check the proofs again.
 Run from the package directory after `lake build`: python3 testing/mutate10.py [how many]   (a random choice; about 15 seconds each)
 Prints the function, the change, the number of errors (0 means accepted) and the first error."""

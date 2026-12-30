@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Runs the kernel of `Trap.lean`, the very program that is verified there, on the inputs of gen_inputs10.py, and prints
   what tests10.rs prints.  Reads and writes by programs follow the model of the processor (`X86.user`) with the CR3 that

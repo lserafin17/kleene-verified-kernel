@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   The start-up code calls the kernel: the last two instructions of `start.s`, `lea own_top(%rip), %rsp` and `call` of the kernel's start function, on the machine of `OneCpu.lean`.
 

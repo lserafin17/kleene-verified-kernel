@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   The machine code of `user`, `putc` and `getc` does what `KOut` in `KernelCpu.lean` says of these functions.
 

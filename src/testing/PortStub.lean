@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /- Prints the machine code of Port.lean, the external functions `putc` and `getc` of the kernel (clight/KernelMain.lean), for the GNU assembler.
    lake env lean --run testing/PortStub.lean PUTC GETC     (the assembler's names for the two)   The label of instruction i is `port_i`. -/
 import Port

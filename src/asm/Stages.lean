@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 import Succeeds
 open Lean Meta Elab Command CompCert4Lean CompCert4Lean.Common.Errors
 set_option linter.unusedVariables false

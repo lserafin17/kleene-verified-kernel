@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Programs that never fall silent: if every loop passes through an external call, then no execution runs forever without showing events.
 

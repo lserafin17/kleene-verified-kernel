@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 # Test set 18, functions that call external ones: compares Core MIR (compiled interpreter), C, and assembly with optimizations off and on
 # with compiled Rust: results, and all external calls with arguments and answers.  Then runs `echo`, `filter` and `tty`, exactly
 # the programs of IOAsm.lean, on random bytes.  Run from this directory after `lake build AsmPrint IOAsm` in asm/.  Needs rustc and gcc.

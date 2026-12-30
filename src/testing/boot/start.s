@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Start-up code: from the state in which QEMU starts a PVH kernel (32 bits, no paging) to 64 bits with the kernel mapped at
 # -2 GB, segments, interrupt table, task state segment and timer.  Only for tests; not verified.
 .set V, 0xffffffff80000000

@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
 # builds the kernel for QEMU as `kernel.elf` like build.sh, but from the assembly that the verified compiler makes of the whole kernel (asm/KernelAsm.lean);
 # `user` is the machine code of UserCode.lean, printed by ../UserStub.lean, `putc` and `getc` are that of Port.lean, printed by ../PortStub.lean; rustc compiles only the start-up code.  Run from testing/boot, after programs.py; needs `lake build KernelAsm AsmPrint` in asm/.   OPT=false: without CompCert's optimizations.
 # PLAIN=1: the kernel calls `user` itself, not the lines of the tests around it (`count.s`), so all its code is the one that the theorems are about; places.py reads the addresses of this one

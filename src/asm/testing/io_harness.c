@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /* Runs the functions of tests18.rs, translated to C or assembly, on the lines of inputs18.txt; the same output as tests18.rs.
    Included behind the prototypes that compare_io.sh generates; `NAME_` is the symbol of function NAME. */
 #include <stdio.h>

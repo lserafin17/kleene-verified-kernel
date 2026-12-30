@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   The running kernel as it is in the finished file: the hypotheses of `KernelCalled.lean` about addresses hold for the addresses in `KernelSpots.lean`, which the assembler and the linker script have chosen.
 

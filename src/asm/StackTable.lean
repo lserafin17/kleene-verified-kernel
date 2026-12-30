@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   The table of stack sizes for the check in `StackBound.lean`, computed from the assembly program.
   This file depends on code under INRIA's non-commercial license (see ../README.md).

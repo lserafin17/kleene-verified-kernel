@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """mir2lean: translate a small subset of rustc's textual MIR to Core MIR (Lean).
 Usage: python3 mir2lean.py [--structs=FILE.rs] [--module=NAME] [--types] [--places=NAME] [--boot=ENTRY] file.mir [function ...]
 With --structs, the definitions of structures and enums are read from the Rust source.  A structure with a

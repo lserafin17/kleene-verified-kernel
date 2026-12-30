@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
 # builds the kernel for QEMU as `kernel.elf`; run from testing/boot, after programs.py
 set -e
 sed '/^fn main/,$d; s|^//.*||' ../tests10.rs > verified.rs

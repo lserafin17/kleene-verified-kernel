@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   What compiled code has at each call of `user`, `putc` and `getc`, on numbers, for the running kernel without and with CompCert's optimizations.
 

@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   The whole kernel as bytes: the theorems of `KernelOneCpu.lean` for a machine that reads each instruction from its own memory.
 

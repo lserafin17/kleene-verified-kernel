@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   The last link: from Clight to x86-64 assembly, by CompCert4Lean's compiler theorem.
   This file depends on code under INRIA's non-commercial license (see ../README.md).

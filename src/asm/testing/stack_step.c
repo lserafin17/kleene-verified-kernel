@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /* Runs `begin` in single steps and measures how deep its stack gets: the largest distance between rsp before the call and rsp while an instruction of the program's own code runs.
    With calls of external functions (kernel_stub.c) their own stack isn't counted, but the return address is pushed by the kernel's `call`, and the next rsp counted is that after the return.
    stack_step SEED CALLS: prints the depth, the largest depth at a call of an external function (return address included), the number of instructions and the exit code. */

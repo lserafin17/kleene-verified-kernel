@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Core MIR: a small model of Rust's MIR, interpreted in the Kleene algebra of FailKAT.lean.
 

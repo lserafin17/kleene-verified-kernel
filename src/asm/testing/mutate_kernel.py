@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 """Does the comparison in compare_kernel.sh notice a wrong compiler?  Changes one instruction of the kernel's assembly at a time.
 python3 mutate_kernel.py [N] [SEED]   (after compare_kernel.sh)"""
 import random, re, subprocess, sys

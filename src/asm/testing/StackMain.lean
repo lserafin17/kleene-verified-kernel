@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /- Prints the assembly programs of KernelStack.lean, the very terms that the theorems are about, one file each, and their bounds.  Used by run_stack.sh -/
 import AsmPrint
 import KernelStack

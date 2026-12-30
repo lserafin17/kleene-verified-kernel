@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 	.text
 	.globl run_one, enter, leave
 run_one:

@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   Verified code without the checks that can't fail, down to x86-64 assembly.  Depends on code under INRIA's
   non-commercial license (see ../README.md).

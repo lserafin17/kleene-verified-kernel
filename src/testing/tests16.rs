@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /// A table of processes: an array of structures that contain arrays.
 #[repr(C)]
 #[derive(Clone, Copy)]

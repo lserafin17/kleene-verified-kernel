@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """The addresses of the kernel in kernel.elf, for the theorems, and a comparison of the file with them.   Run from testing/boot, after `lake build KernelBoots` in asm/ and programs.py.
 python3 places.py make      builds the plain kernel twice (`PLAIN=1` in build_cc.sh, without and with CompCert's optimizations) and writes asm/KernelSpots.lean; the files stay as plain_false.elf and plain_true.elf
 python3 places.py compare   after `lake build KernelBytes` in asm/: the bytes of the theorems (`text` in KernelBytes.lean) are those in the file; every instruction that Spots.whole lists is the one that `objdump` shows at this address, it ends where the next one is said to be, and the structure in the file is zeros and image.bin
@@ -69,7 +70,8 @@ def spots(e, opt):
         f"  int := 0x{it:x}, ksp := 0x{ks:x}, lo := 0x{lo:x}, hi := 0x{hi:x}, atop := 0x{top:x}, aroom := 0x{top - low:x} }}\n" + \
         f"def {'Opt.' if opt == 'true' else ''}consts : List (Nat × Nat) := [" + ", ".join(f"(0x{a:x}, {v})" for a, v in cs) + f"]\ndef {'Opt.' if opt == 'true' else ''}rom : Nat × Nat := (0x{rom[0]:x}, 0x{rom[1]:x})"
 def make():
-    out = """/-
+    out = """-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
+/-
   Written by testing/boot/places.py: where the assembler and the linker script have put the kernel (`Spots` in KernelLinked.lean), read off kernel.elf.
   For each function its address and the lengths of its instructions, a hexadecimal digit each, the first one last; `consts`: the constants of 64 bits that instructions read from memory; `rom`: all code and constants lie between these addresses.  Don't edit: after a change of the kernel, of the start-up code or of rustc run the script again.
   That these numbers are right about the file isn't proved, but compared (`places.py compare`); that they meet all that is asked is proved in KernelImage.lean.

@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /- Prints the machine code of Entry.lean, and the table of interrupts, for the GNU assembler. -/
 import Entry
 open MIR.Calls.Paging.Process.Trap.Entry

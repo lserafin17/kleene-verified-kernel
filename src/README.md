@@ -1,13 +1,10 @@
 # Core MIR in Kleene algebra
 
-**Archived on 2026-12-29.** Old examples and tests, and two finished branches that the kernel doesn't use (references to locals with addresses, `Places*`, `Locals*`; recursion
-and its stack bounds, `Recursion*`, `Tell*`), are no longer in the Project, nor is the comparison of the
-model of address translation with QEMU's emulation (`mmu.py`, `tlb.py`), which a change of that model needs. The user has them, 104 files, in `formally-verified-os-archive-2026-12-29.zip`; its `CONTENTS.md` lists them.
-Documents under `claude/` still name some of them. If a step needs one, list that under "Decisions waiting for the user" in the log. Keep this Project small: tests and examples of a
-finished step go to the user as a zip, not here, unless later steps run them.
+Licenses: this folder is under Apache-2.0, but for `asm/`, which is under INRIA's non-commercial license; see `../NOTICE`.
 
-**Archived on 2026-12-30.** Fourteen modules of `asm/`, the machines on the way to `kernel_works` and `kernel_image`, are no longer here: `StackFloor`, `WholeStack`, `KernelWholeStack`, `FrameOrder`, `FlatInject`, `FlatStack`, `KernelFlat`, `StackWords`, `OneStack`,
-`KernelOneStack`, `PortStack`, `KernelPort`, `OneMemory`, `KernelMemory`. The user has them in `formally-verified-os-archive-2026-12-30.zip`. Some comments, `claude/stack.md` and `claude/port.md` still speak of them.
+**Files that aren't here.** Comments and this file name some files that were archived in December 2026, since the kernel doesn't use them: old examples and test sets, references to locals with addresses (`Places*`, `Locals*`),
+recursion and its stack bounds (`Recursion*`, `Tell*`), the comparison of the model of address translation with QEMU's emulation (`mmu.py`, `tlb.py`), and in `asm/` the machines on the way to `kernel_works` and `kernel_image`: `StackFloor`, `WholeStack`, `KernelWholeStack`,
+`FrameOrder`, `FlatInject`, `FlatStack`, `KernelFlat`, `StackWords`, `OneStack`, `KernelOneStack`, `PortStack`, `KernelPort`, `OneMemory`, `KernelMemory`. The documents under `claude/` are the project's design notes and aren't in this repository either.
 
 Build: `lake build` (Lean 4.38.0-rc2, no dependencies).
 

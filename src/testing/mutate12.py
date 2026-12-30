@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Alters the machine code of UserCode.lean, one or two instructions at a time, and checks whether the proofs still accept it.   python3 testing/mutate12.py [NUMBER] [SEED]   (from src/, after `lake build UserCode`)
 Instructions 0 to 35 are those of Entry.lean, which mutate11.py alters; here most changes are to the others."""
 import os, random, re, subprocess, sys, tempfile

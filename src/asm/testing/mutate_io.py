@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 # Altered versions, after compare_io.sh (from this directory): each change of one instruction in the assembly of set 18 should be noticed
 # by the comparison, and each altered declaration or translator should be refused or noticed.
 #   python3 mutate_io.py [how many altered assembly programs]

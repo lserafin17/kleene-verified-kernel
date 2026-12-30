@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 #![allow(unconditional_panic)]
 pub fn mix(a: u8, b: u8, c: i32, d: i32) -> i32 {
     let s = a.wrapping_mul(b).wrapping_add(7);

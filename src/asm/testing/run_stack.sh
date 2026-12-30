@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 # measures how much stack the programs of KernelStack.lean really use, and compares with the bounds of the theorems (from asm/testing/, after `lake build AsmPrint KernelStack` in asm/)
 # bash run_stack.sh [RUNS] [CALLS]: the kernel with RUNS different histories of CALLS calls of `user`
 set -e

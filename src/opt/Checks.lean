@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Removing run-time checks that verification shows can't fail.
 

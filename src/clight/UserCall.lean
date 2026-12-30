@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   The world outside of a kernel as an external function, for CompCert's theorem.
 

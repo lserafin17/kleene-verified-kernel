@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Instructions of an x86-64 processor on numbers: 16 registers of 64 bits, four flags, and a memory of bytes with 64-bit addresses.
 

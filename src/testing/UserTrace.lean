@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /- Compares `uexec` of UserCode.lean, and `deliver` of Entry.lean as it is used there, with what QEMU does: reads boot/trace_cc.txt (written by boot/trace_cc.py) from standard input.
    It also looks whether the linker's layout is one of `ULay`, and whether each call is as `Called` says and each return as `Kept` says. -/
 import UserCode

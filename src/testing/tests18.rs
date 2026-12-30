@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Test set 18: functions that call external ones (input and output).  `echo` and `filter` are verified in Echo.lean,
 // `tty` in Tty.lean.
 // Reads lines "function argument / answers"; the answers are what the external functions return, one after another.

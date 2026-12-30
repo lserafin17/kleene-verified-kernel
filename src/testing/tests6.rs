@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /// Page-frame allocator: one bit per frame, 1 = used. Returns a free frame and marks it.
 pub fn alloc(map: &mut [u64; 4]) -> Option<usize> {
     let mut i = 0;

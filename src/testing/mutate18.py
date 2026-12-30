@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Altered versions of the verified functions in Echo.lean and Tty.lean: the proofs should reject each that violates the specification.
 #   python3 testing/mutate18.py [how many], from src/ after `lake build Echo Tty`; about two seconds each
 import random, re, subprocess, sys

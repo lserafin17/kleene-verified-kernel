@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Prints the `extern` declarations of a Rust file as the list `exts` for IOSim.lean (unverified, like mir2lean.py).
    python3 externs.py FILE.rs [NAME]"""
 import re, sys

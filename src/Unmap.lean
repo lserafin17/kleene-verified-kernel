@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Unmapping: a page is taken out of an address space, and its frame is free again.  The code is what rustc 1.100.1 makes of testing/tests13.rs; it uses `free` of Frames.lean.
   `step`, which finds the next table, is verified here too; Process.lean uses this module for `find` and for the system call `release`.

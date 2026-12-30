@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Programs with input and output that have static memory of their own: a start function passes a structure or an array, all zero, to an entry
   function of the module, which may call external functions.

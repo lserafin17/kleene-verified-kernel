@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Single-steps the kernel in QEMU and writes the state of the processor after every instruction of the entry code to trace.txt,
 for ../Trace.lean.  python3 trace.py [SEEDS]   The programs run in single steps too, and the timer interrupts them now and then."""
 import os, random, socket, struct, subprocess, sys, time

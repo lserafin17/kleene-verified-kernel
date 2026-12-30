@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   Compares `Machine.lean` with a real processor, for the instructions that the compiler's printer writes for CompCert's instructions (`Lower.lean`).
 

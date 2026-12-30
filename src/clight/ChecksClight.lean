@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Removing checks that can't fail, in front of the translation to Clight.  What is proved in Checks.lean
   for Core MIR goes with types, and whole programs keep their proved behaviour.

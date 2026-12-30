@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 # Compiles the functions of ../../testing/tests*.rs to assembly and compares them with compiled Rust.
 # Run from this directory after `lake build` in asm/.  Needs rustc, gcc and python3.
 # `SETS="6 8" bash compare_asm.sh` compares only those sets.

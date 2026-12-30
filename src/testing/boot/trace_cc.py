@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """As trace.py, for the machine code of `user` (UserCode.lean) in the kernel that the verified compiler has made (build_cc.sh): writes trace_cc.txt, for ../UserTrace.lean.   python3 trace_cc.py [SEEDS] [LIMIT]"""
 import os, random, socket, subprocess, sys
 import programs, run
@@ -12,7 +13,7 @@ def trace(out, limit, rng):
         g = Gdb()
         S = {run.sym("ustub_%d" % i) + V: i for i in range(N)}
         A = {i: a for a, i in S.items()}
-        top, K, ksp, lo, hi = [run.sym(n) + V for n in ("stack_top", "f47", "KSP", "own_low", "own_top")]
+        top, K, ksp, lo, hi = [run.sym(n) + V for n in ("stack_top", "f63", "KSP", "own_low", "own_top")]
         sp = 0                                          # rsp at the call
         def kstate():
             r = g.regs(); f = r[17]; c = g.cr3()

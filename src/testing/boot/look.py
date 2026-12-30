@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """The plain kernel in QEMU, stopped at the address where the theorems of asm/KernelImage.lean begin: is the state as `Start` in KernelLinked.lean asks for it?  Then two single steps, `lea` and `call`; then the run goes on to its end.
 python3 look.py [SEEDS]      (from testing/boot, after `places.py make`)"""
 import os, shutil, socket, struct, subprocess, sys, time

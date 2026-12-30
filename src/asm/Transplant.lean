@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   Proofs carried over to other definitions: `transplant T as T' [c₁ => d₁, ...]` takes the proof of the theorem `T` from the library, puts `dᵢ` in place of the constant `cᵢ`, everywhere, and adds the result as the theorem `T'`, with whatever type it then has.
   Lemmas and definitions on the way that mention one of the constants are copied in the same way, as `T'.of.<name>`.  Nothing has to be trusted: Lean's kernel checks each copy like any other proof, and refuses it if it no longer fits.

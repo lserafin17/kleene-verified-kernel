@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Writes inputs18.txt: calls of the functions in tests18.rs, with the answers of the external functions.
 import random
 random.seed(18)

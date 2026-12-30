@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Two programs that talk to the outside for ever or until the input ends, verified with calls of external functions, as compiled by rustc 1.100.1
   (testing/tests18.rs):

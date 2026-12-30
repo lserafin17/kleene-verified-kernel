@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   External functions on numbers: what they read and write in memory as 64-bit words, and what they have to keep of the registers and the stack.
 

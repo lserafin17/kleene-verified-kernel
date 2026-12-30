@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /- Prints the machine code of UserCode.lean, the external function `user` of the kernel as one program (clight/KernelMain.lean), and the table of interrupts, for the GNU assembler.
    lake env lean --run testing/UserStub.lean K     (`K`: the assembler's name for the kernel's structure)   The label of the function is `user`, that of instruction i `ustub_i`. -/
 import UserCode

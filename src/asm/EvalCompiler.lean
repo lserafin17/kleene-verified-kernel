@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   CompCert4Lean's compiler, in a form that Lean's kernel can run.
   This file depends on code under INRIA's non-commercial license (see ../README.md).

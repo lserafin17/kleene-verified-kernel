@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Input and output: calls of functions that aren't part of the program, for CompCert's theorem.
 

@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   The machine code that enters and leaves the kernel.  Trap.lean assumes it (`Step.trap`); here it is written, 68 instructions, and proved.
 

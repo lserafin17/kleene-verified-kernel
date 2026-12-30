@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   A bound for the stack of compiled programs.
   This file depends on code under INRIA's non-commercial license (see ../README.md).

@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Memory with an array of records: what the logic needs for arrays of structures.
 

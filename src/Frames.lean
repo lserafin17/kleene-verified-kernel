@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   A page-frame allocator: 256 frames, one bit each, in an array of four 64-bit words.  The code is
   what rustc 1.97.0 makes of the first functions of testing/tests4.rs.

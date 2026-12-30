@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Embedding FailKAT into ordinary KAT, with failure as a test ("fault states").
   Lean 4, no libraries.  FailKAT is from K. Mamouras, FoSSaCS 2017.

@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   CompCert's assembly instructions as instructions on numbers.
   This file depends on code under INRIA's non-commercial license (see ../README.md).

@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   The machine code of `putc` and `getc`, the two external functions by which the kernel (`KernelMain.lean` in clight/) writes and reads characters: 17 instructions, `in` and `out` among them, a model of the
   serial port that they use, and the proof that they do what the kernel's theorems assume of them.

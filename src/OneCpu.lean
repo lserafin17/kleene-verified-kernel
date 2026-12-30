@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   One processor and one memory for all of the kernel's code: that of the compiler, and the kernel's own, `user`, `putc` and `getc`.
 

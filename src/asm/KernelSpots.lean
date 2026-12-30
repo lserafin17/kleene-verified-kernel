@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   Written by testing/boot/places.py: where the assembler and the linker script have put the kernel (`Spots` in KernelLinked.lean), read off kernel.elf.
   For each function its address and the lengths of its instructions, a hexadecimal digit each, the first one last; `consts`: the constants of 64 bits that instructions read from memory; `rom`: all code and constants lie between these addresses.  Don't edit: after a change of the kernel, of the start-up code or of rustc run the script again.

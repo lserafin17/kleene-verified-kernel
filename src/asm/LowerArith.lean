@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   Numbers, values and memory of CompCert's semantics as numbers and bytes of a processor.
   This file depends on code under INRIA's non-commercial license (see ../README.md).

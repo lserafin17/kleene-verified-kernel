@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   The kernel of `Trap.lean` in Clight: the translation of its 46 functions, the layout of its structure in memory (more than a
   megabyte), and what one call of `trap`, `boot`, `console` or `hear` does there.

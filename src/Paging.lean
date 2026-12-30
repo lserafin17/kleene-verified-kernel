@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   A page table for x86-64: four levels, permission bits, 256 page frames.  The code is what rustc 1.100.1
   makes of the first functions of testing/tests7.rs.

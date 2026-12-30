@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 import LowerFrames
 /-! Prints the example of LowerFrames.lean (`main` calls `g`, which returns 7) as assembly, with the instructions of `frame` and the table for returns; calls.sh runs it on this computer's processor -/
 open Machine Lower Lower.Calls

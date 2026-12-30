@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 """Changes one instruction at a time in the optimized assembly and counts how many changes the
 comparison detects.  Run in this directory after compare_asm.sh."""
 import subprocess,random,re

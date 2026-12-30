@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Starting a kernel.  The start function passes static memory, all zeros, to an entry function of the
   verified module, and returns its result as the exit code.  So whole programs can have memory of

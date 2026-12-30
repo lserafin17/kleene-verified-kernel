@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   The running kernel on a processor with numbers, for ever, without and with CompCert's optimizations, for every image of the first program.
 

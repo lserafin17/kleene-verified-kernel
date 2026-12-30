@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 // Runs each instruction of tests.s in random states, and prints the state before and after. See Insn.lean.
 #include <stdio.h>
 #include <stdlib.h>

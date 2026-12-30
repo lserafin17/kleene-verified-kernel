@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   The running kernel as one given assembly program: the theorems of `KernelAsm.lean`, `WholeAsm.lean`
   and `WholeTlb.lean` without "if compilation succeeds".

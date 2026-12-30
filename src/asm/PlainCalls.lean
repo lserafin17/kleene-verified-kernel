@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   Calls, returns and frames as the compiler's printer writes them, on numbers: `call` pushes the address behind it, `ret` jumps to it, `sub` and `add` make and remove a frame.
   `LowerFrames.lean` had other instructions for them, because in CompCert's semantics a return address isn't the address of an instruction.  By `AnyReturn.lean` compiled code can't tell.

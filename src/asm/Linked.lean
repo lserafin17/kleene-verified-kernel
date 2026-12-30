@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
   A compiled program at the addresses that a linker has chosen, each instruction with its real length.
 

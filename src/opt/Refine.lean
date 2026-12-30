@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 /-
   Refinement of Core MIR modules, stated and proved in the Kleene algebra.
 
