@@ -50,7 +50,7 @@ def codeK (ex : XCode) (cc : Machine.Code) : XCode := fun a => match OneCpu.code
 /-- the kernel's own code is in the first 16 megabytes -/
 theorem code0_no {a : Word} (h : a.toNat < KV ∨ KV + 2 ^ 24 ≤ a.toNat) : OneCpu.code0 a = none := by
   have k := OneCpu.kv_num
-  have e1 : (List.range 76).find? (fun q => W (ulay0.int.loc q) == a) = none := List.find?_eq_none.2 fun q _ e => by
+  have e1 : (List.range 79).find? (fun q => W (ulay0.int.loc q) == a) = none := List.find?_eq_none.2 fun q _ e => by
     have e := congrArg BitVec.toNat (eq_of_beq e)
     have := ulay0.int.code q
     rw [W_nat (by omega)] at e; omega

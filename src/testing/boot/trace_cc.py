@@ -4,7 +4,7 @@
 import os, random, socket, subprocess, sys
 import programs, run
 from trace import Gdb, V
-N, ENTRY, RET, IRETQ = 76, 45, 44, 75
+N, ENTRY, RET, IRETQ = 79, 48, 47, 78
 def trace(out, limit, rng):
     if os.path.exists("g.sock"): os.remove("g.sock")
     q = run.Q(["-S", "-gdb", "unix:g.sock,server=on,wait=off"])
@@ -38,13 +38,16 @@ def trace(out, limit, rng):
             u = g.regs(); cr3 = g.cr3(); put("U", u[:18] + [cr3])
             while True:                                 # the program
                 m = g.cmd("m%x,2" % u[16])
-                g.step(rng.random() < 0.02); r = g.regs()
+                irq = rng.random() < 0.02
+                # in single steps the timer is always waiting, and it comes before the serial port; so half of the times it is switched off
+                if irq: q.hmp("o /b 0x21 " + rng.choice(["0xef", "0xee"]))
+                g.step(irq); r = g.regs()
                 if r[16] in S: break
                 u = r
             i = S[r[16]]; trips += 1
-            dev = i == 3 and g.mem(r[7], 1)[0] == u[16]
-            kind = (2, 32) if dev else (0, 128 if m[:2] == "cd" and m[2:] == "80" else int(m[2:], 16)) if m[:2] == "cd" else (0, 3) if m[:2] == "cc" else (2, 32) if i == 3 else (1, 0 if i == 6 else 13)
-            put("D", u[:18] + [u[18], u[19], cr3, *kind, g.mem(r[7], 1)[0] if i == 7 else 0])
+            dev = {3: (2, 32), 6: (2, 36)}.get(i)
+            kind = dev if dev and g.mem(r[7], 1)[0] == u[16] else (0, 128 if m[:2] == "cd" and m[2:] == "80" else int(m[2:], 16)) if m[:2] == "cd" else (0, 3) if m[:2] == "cc" else dev or (1, 0 if i == 9 else 13)
+            put("D", u[:18] + [u[18], u[19], cr3, *kind, g.mem(r[7], 1)[0] if i == 10 else 0])
             while True:
                 s = kstate(); put("S", s); g.step()
                 if s[0] == RET: break

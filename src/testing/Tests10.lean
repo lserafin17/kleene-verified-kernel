@@ -14,7 +14,7 @@ abbrev Cells := Std.HashMap Nat Val
 def look (H : Cells) : FailKAT.Heap Val := fun
   | .ptr a => if 4096 ≤ a ∧ a < 4096 + 131463 + 8192 then some (H.getD a (.int 0)) else none | _ => none
 def tidy : Calls.Cfg → Calls.Cfg
-  | .run f ss t h s k => let a := (Array.range 100).map s; .run f ss t h (fun x => a.getD x .uninit) k
+  | .run f ss t h s k => let a := (Array.range 128).map s; .run f ss t h (fun x => a.getD x .uninit) k
   | c => c
 partial def go (H : Cells) (n : Nat) (c : Calls.Cfg) : Cells × Calls.Cfg :=
   let c := if n % 50 = 0 then tidy c else c

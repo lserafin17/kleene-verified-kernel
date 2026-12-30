@@ -650,7 +650,7 @@ end
 /-- the start is possible: with nothing remembered but the tables as they are -/
 example (p : Nat) (img : Nat → Nat) (h : ∀ i, i < 8192 → img i < 2 ^ 64) : ∃ t, TReach lay0 p X2 (image p img) t :=
   have ⟨Im, h0, j⟩ := image_only (p := p) h
-  ⟨⟨⟨X2, h0, fun i => if i = 7 then KV + 2097152 else 4194304, 0, 0, false, false, kcr3, fun _ => 0, .kern 65⟩, fun M => M = machine X2 p h0⟩,
+  ⟨⟨⟨X2, h0, fun i => if i = 7 then KV + 2097152 else 4194304, 0, 0, false, false, kcr3, fun _ => 0, .kern 68⟩, fun M => M = machine X2 p h0⟩,
     .start ⟨tab2, rfl, j, ⟨img, Im⟩, (by decide : 4194304 + 65536 ≤ 2 ^ 47), rfl, rfl, rfl, rfl⟩ rfl fun _ e => ⟨h0, e⟩⟩
 /-- the two address spaces of Paging.lean, after the page at 0 was taken out of the first one, and its frame, number 4, was given to the second one, for the page at 4096 -/
 def m3 : Nat → Nat := upd (upd m2 (3 * 512 + 0) 0) (8 * 512 + 1) (ent 0 4 true)

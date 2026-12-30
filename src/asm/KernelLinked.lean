@@ -50,7 +50,7 @@ def Own (t : Place) (n : Nat) : Prop := t.2.length = n ∧ t.2.all (fun n => dec
 instance (t n) : Decidable (Own t n) := by unfold Own; infer_instance
 /-- **What is asked of the addresses**, by themselves: all of it is computed -/
 structure Spots.Fine (S : Spots) (N : Nat) : Prop where
-  us : Own S.us 76
+  us : Own S.us 79
   ps : Own S.ps 17
   ss : Own S.ss 2
   int : KV + 96 ≤ S.int ∧ S.int ≤ S.atop ∧ S.int % 16 = 0 ∧ S.atop - S.aroom ≤ S.int - 96
@@ -62,7 +62,7 @@ structure Spots.Fine (S : Spots) (N : Nat) : Prop where
   free : Linked.free (S.us :: S.ps :: S.ss :: S.T) (S.ss.at 2) = true
   table : Linked.sepAll S.T = true ∧ Linked.clear S.T S.hi N = true ∧ (S.T.all fun t => decide (KV ≤ t.1) && decide (t.top + 16 ≤ KV + 2 ^ 30)) = true
 instance (S : Spots) (N) : Decidable (S.Fine N) :=
-  decidable_of_iff (Own S.us 76 ∧ Own S.ps 17 ∧ Own S.ss 2 ∧ (KV + 96 ≤ S.int ∧ S.int ≤ S.atop ∧ S.int % 16 = 0 ∧ S.atop - S.aroom ≤ S.int - 96) ∧ (KV + S.aroom ≤ S.atop ∧ S.atop ≤ KV + 4092 * 4096 ∧ S.atop % 16 = 0 ∧ 96 ≤ S.aroom) ∧
+  decidable_of_iff (Own S.us 79 ∧ Own S.ps 17 ∧ Own S.ss 2 ∧ (KV + 96 ≤ S.int ∧ S.int ≤ S.atop ∧ S.int % 16 = 0 ∧ S.atop - S.aroom ≤ S.int - 96) ∧ (KV + S.aroom ≤ S.atop ∧ S.atop ≤ KV + 4092 * 4096 ∧ S.atop % 16 = 0 ∧ 96 ≤ S.aroom) ∧
     (S.atop - S.aroom ≤ S.lo ∧ S.hi ≤ S.atop ∧ S.lo + N + 16 ≤ S.hi ∧ S.hi % 8 = 0) ∧ (S.atop - S.aroom ≤ S.ksp ∧ S.ksp + 8 ≤ S.atop ∧ S.ksp % 8 = 0) ∧
     ((S.int ≤ S.lo ∨ S.hi ≤ S.int - 96) ∧ (S.int ≤ S.ksp ∨ S.ksp + 8 ≤ S.int - 96) ∧ (S.ksp + 8 ≤ S.lo ∨ S.hi ≤ S.ksp)) ∧
     Linked.sepAll (S.us :: S.ps :: S.ss :: S.T.filter fun t => !t.2.isEmpty) = true ∧ Linked.free (S.us :: S.ps :: S.ss :: S.T) (S.ss.at 2) = true ∧ Linked.sepAll S.T = true ∧ Linked.clear S.T S.hi N = true ∧ (S.T.all fun t => decide (KV ≤ t.1) && decide (t.top + 16 ≤ KV + 2 ^ 30)) = true)

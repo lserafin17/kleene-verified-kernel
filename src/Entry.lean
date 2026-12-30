@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: Apache-2.0
 /-
-  The machine code that enters and leaves the kernel.  Trap.lean assumes it (`Step.trap`); here it is written, 68 instructions, and proved.
+  The machine code that enters and leaves the kernel.  Trap.lean assumes it (`Step.trap`); here it is written, 71 instructions, and proved.
 
     Part 1  the code, as a list; testing/Stub.lean prints it for the assembler
     Part 2  the processor: what these instructions do, the table of interrupts, how the processor enters the kernel
@@ -41,11 +41,12 @@ abbrev kcr3 : Nat := 16760832
 /-- the selectors of the programs' segments, with privilege level 3 -/
 abbrev ucs : Nat := 35
 abbrev uss : Nat := 27
-/-- **The code.**  0: a system call; 3: the timer; 6, 7: something that the program did wrong, without and with an error code from
-    the processor; 8: common to all; 38: the way out; 63: nobody can run; 65: the start.  Before `trap` is called, CR3 gets the kernel's own top table. -/
+/-- **The code.**  0: a system call; 3: the timer; 6: the serial port; 9, 10: something that the program did wrong, without and with an error code from
+    the processor; 11: common to all; 41: the way out; 66: nobody can run; 68: the start.  Before `trap` is called, CR3 gets the kernel's own top table. -/
 def code : List Instr := [
-  .push 0, .push 0, .jmp 8,
-  .push 0, .push 1, .jmp 8,
+  .push 0, .push 0, .jmp 11,
+  .push 0, .push 1, .jmp 11,
+  .push 0, .push 3, .jmp 11,
   .push 0,
   .push 2,
   .st (fr 0) 0, .st (fr 1) 1, .st (fr 2) 2, .st (fr 3) 3, .st (fr 4) 4, .st (fr 5) 5, .st (fr 6) 6, .st (fr 8) 8, .st (fr 9) 9,
@@ -57,13 +58,13 @@ def code : List Instr := [
   .pop 0, .st (fr 7) 0,                 -- rsp
   .pop 0,                               -- ss
   .cld, .imm 0 kcr3, .cr3 0, .lea 5 0, .call "trap",
-  .test 0, .jz 63, .shl 0 12, .cr3 0,
+  .test 0, .jz 66, .shl 0 12, .cr3 0,
   .push uss, .pushm (fr 7), .pushm (fr 17), .push ucs, .pushm (fr 16),
   .ld 1 (fr 1), .ld 2 (fr 2), .ld 3 (fr 3), .ld 4 (fr 4), .ld 5 (fr 5), .ld 6 (fr 6), .ld 8 (fr 8), .ld 9 (fr 9), .ld 10 (fr 10),
   .ld 11 (fr 11), .ld 12 (fr 12), .ld 13 (fr 13), .ld 14 (fr 14), .ld 15 (fr 15), .ld 0 (fr 0),
   .iretq,
-  .hlt, .jmp 63,
-  .lea 5 0, .call "boot", .jmp 38]
+  .hlt, .jmp 66,
+  .lea 5 0, .call "boot", .jmp 41]
 
 /-! ## Part 2. The processor -/
 inductive Mode | user | kern (pc : Nat) | halted
@@ -141,8 +142,8 @@ def exec (y : Lay) (p : Nat) (pc : Nat) (s : Cpu) : Instr → Option Cpu
 /-- the exceptions for which the processor stores an error code -/
 def hasErr (v : Nat) : Bool := v ∈ [8, 10, 11, 12, 13, 14, 17, 21, 29, 30]
 /-- **The interrupt descriptor table**: for each vector where the kernel's code begins, and whether a program may use it with `int`.
-    Every gate disables interrupts.  Whatever comes from a device counts as the timer. -/
-def idt (v : Nat) : Nat × Bool := if v = 128 then (0, true) else if 32 ≤ v then (3, false) else if hasErr v then (7, false) else (6, false)
+    Every gate disables interrupts.  36 is the first serial port, line 4 of the interrupt controller; whatever else comes from a device counts as the timer. -/
+def idt (v : Nat) : Nat × Bool := if v = 128 then (0, true) else if v = 36 then (6, false) else if 32 ≤ v then (3, false) else if hasErr v then (10, false) else (9, false)
 /-- what interrupts a program: its own instruction `int n`, an exception, or a device -/
 inductive Event | int (n : Nat) | exc (v : Nat) | irq (v : Nat)
   deriving DecidableEq, Repr
@@ -150,7 +151,7 @@ def Event.ok : Event → Prop | .int n => n < 256 | .exc v => v < 32 | .irq v =>
 /-- the vector, and whether there is an error code.  A vector that `int` may not use leads to exception 13. -/
 def Event.vec : Event → Nat × Bool | .int n => if (idt n).2 then (n, false) else (13, true) | .exc v => (v, hasErr v) | .irq v => (v, false)
 /-- what `trap` should be told -/
-def Event.why : Event → Nat | .int n => if n = 128 then 0 else 2 | .exc _ => 2 | .irq _ => 1
+def Event.why : Event → Nat | .int n => if n = 128 then 0 else 2 | .exc _ => 2 | .irq v => if v = 36 then 3 else 1
 /-- **The processor enters the kernel**: it changes to the kernel's stack and stores five words there, perhaps an error code.
     `cs`, `ss`, `err`: whatever the processor finds or thinks. -/
 def deliver (y : Lay) (s : Cpu) (e : Event) (cs ss err : Nat) : Cpu :=
@@ -222,7 +223,7 @@ structure Starts (y : Lay) (p : Nat) (X : PMem) (H0 : Heap Val) (s : Cpu) : Prop
   sp : s.g 7 = y.top
   df : s.df = false
   cr3 : s.cr3 = kcr3
-  mode : s.mode = .kern 65
+  mode : s.mode = .kern 68
 /-- **what the machine can reach** -/
 inductive Reach (y : Lay) (p : Nat) (X : PMem) (H0 : Heap Val) : Cpu → Prop
   | start {s} : Starts y p X H0 s → Reach y p X H0 s
@@ -368,12 +369,12 @@ theorem store_all (r : Nat → Nat) : storeRegs p r h =
       repeat rw [if_neg (by omega)]
   | _ => rfl
 include T in
-/-- **instructions 8 to 36**: the registers are stored, the kernel's own page tables are in use, and everything is ready for the call -/
+/-- **instructions 11 to 39**: the registers are stored, the kernel's own page tables are in use, and everything is ready for the call -/
 theorem common_run {why : Nat} (KT : KTab X) (V : Sees p X h cr3) (H : Has18 p h f) (g7 : g 7 = b + 40) (r : Nat → Nat) (hr : ∀ i, i < 16 → i ≠ 7 → r i = g i)
     (s0 : stk (b + 40) = why) (s2 : stk (b + 56) = r 16) (s4 : stk (b + 72) = r 17) (s5 : stk (b + 80) = r 7)
     (L : ∀ g' : Nat → Nat, g' 4 = why → g' 5 = y.kv → g' 7 = y.top →
-      Leads y p Q ⟨X, storeRegs p r h, g', ip, fl, false, zf, kcr3, stk, .kern 37⟩) :
-    Leads y p Q ⟨X, h, g, ip, fl, df, zf, cr3, stk, .kern 8⟩ := by
+      Leads y p Q ⟨X, storeRegs p r h, g', ip, fl, false, zf, kcr3, stk, .kern 40⟩) :
+    Leads y p Q ⟨X, h, g, ip, fl, df, zf, cr3, stk, .kern 11⟩ := by
   iterate 15 refine i_st rfl (by decide) V H fun V H => ?_
   refine i_pop T rfl V g7 (by decide) (by decide) (by decide) fun g1 a1 b1 c1 => ?_
   refine i_pop T rfl V a1 (by decide) (by decide) (by decide) fun g2 a2 b2 c2 => ?_
@@ -402,8 +403,8 @@ end
 section
 variable {y : Lay} {p : Nat} {Q : Cpu → Prop} {b : Nat} (T : y.top = b + 96)
 /-- where the processor enters the kernel -/
-theorem Event.entry {e : Event} (o : e.ok) : e.vec.2 = false ∧ ((idt e.vec.1).1 = 0 ∧ e.why = 0 ∨ (idt e.vec.1).1 = 3 ∧ e.why = 1 ∨ (idt e.vec.1).1 = 6 ∧ e.why = 2) ∨
-    e.vec.2 = true ∧ (idt e.vec.1).1 = 7 ∧ e.why = 2 := by
+theorem Event.entry {e : Event} (o : e.ok) : e.vec.2 = false ∧ ((idt e.vec.1).1 = 0 ∧ e.why = 0 ∨ (idt e.vec.1).1 = 3 ∧ e.why = 1 ∨ (idt e.vec.1).1 = 9 ∧ e.why = 2 ∨ (idt e.vec.1).1 = 6 ∧ e.why = 3) ∨
+    e.vec.2 = true ∧ (idt e.vec.1).1 = 10 ∧ e.why = 2 := by
   cases e with
   | int n =>
     by_cases c : n = 128
@@ -415,21 +416,23 @@ theorem Event.entry {e : Event} (o : e.ok) : e.vec.2 = false ∧ ((idt e.vec.1).
   | exc v =>
     have o : v < 32 := o
     show hasErr v = false ∧ _ ∨ hasErr v = true ∧ _
-    have i : idt v = if hasErr v then (7, false) else (6, false) := by unfold idt; rw [if_neg (by omega), if_neg (by omega)]
+    have i : idt v = if hasErr v then (10, false) else (9, false) := by unfold idt; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
     cases c : hasErr v with
-    | true => exact .inr ⟨rfl, by show (idt v).1 = 7; rw [i, c]; rfl, rfl⟩
-    | false => exact .inl ⟨rfl, .inr (.inr ⟨by show (idt v).1 = 6; rw [i, c]; rfl, rfl⟩)⟩
+    | true => exact .inr ⟨rfl, by show (idt v).1 = 10; rw [i, c]; rfl, rfl⟩
+    | false => exact .inl ⟨rfl, .inr (.inr (.inl ⟨by show (idt v).1 = 9; rw [i, c]; rfl, rfl⟩))⟩
   | irq v =>
     have o : 32 ≤ v ∧ v < 256 ∧ v ≠ 128 := o
-    refine .inl ⟨rfl, .inr (.inl ⟨?_, rfl⟩)⟩
+    by_cases c : v = 36
+    · subst c; exact .inl ⟨rfl, .inr (.inr (.inr ⟨rfl, rfl⟩))⟩
+    refine .inl ⟨rfl, .inr (.inl ⟨?_, if_neg c⟩)⟩
     show (idt v).1 = 3
-    unfold idt; rw [if_neg o.2.2, if_pos o.1]
+    unfold idt; rw [if_neg o.2.2, if_neg c, if_pos o.1]
 theorem upd_at (f : Nat → Nat) (a c v) : upd f a v c = if c = a then v else f c := rfl
 include T in
 /-- **The way in**: from the interruption to the call of `trap`. -/
 theorem enter_run {s : Cpu} {e : Event} {cs ss err f} (o : e.ok) (KT : KTab s.X) (V : Sees p s.X s.h s.cr3) (H : Has18 p s.h f)
     (L : ∀ g stk zf, g 4 = e.why → g 5 = y.kv → g 7 = y.top →
-      Leads y p Q ⟨s.X, storeRegs p s.reg s.h, g, s.ip, s.fl, false, zf, kcr3, stk, .kern 37⟩) : Leads y p Q (deliver y s e cs ss err) := by
+      Leads y p Q ⟨s.X, storeRegs p s.reg s.h, g, s.ip, s.fl, false, zf, kcr3, stk, .kern 40⟩) : Leads y p Q (deliver y s e cs ss err) := by
   have r : ∀ {g : Nat → Nat}, (∀ i, i ≠ 7 → g i = s.g i) → ∀ i, i < 16 → i ≠ 7 → s.reg i = g i := fun h i hi h7 => by
     rw [h i h7]; exact if_pos hi
   have r7 : s.reg 7 = s.g 7 := rfl
@@ -442,7 +445,7 @@ theorem enter_run {s : Cpu} {e : Event} {cs ss err f} (o : e.ok) (KT : KTab s.X)
   · dsimp only
     rw [h2]
     simp only [Bool.false_eq_true, if_false]
-    rcases h with ⟨h1, w⟩ | ⟨h1, w⟩ | ⟨h1, w⟩ <;> rw [h1] <;> rw [w] at L
+    rcases h with ⟨h1, w⟩ | ⟨h1, w⟩ | ⟨h1, w⟩ | ⟨h1, w⟩ <;> rw [h1] <;> rw [w] at L
     · refine i_push T (n := 56) (k := 48) rfl V (upd_same _ _ _) rfl (by decide) (by decide) fun g1 a1 b1 => ?_
       refine i_push T (n := 48) (k := 40) rfl V a1 rfl (by decide) (by decide) fun g2 a2 b2 => ?_
       refine .one V rfl rfl rfl ⟨_, rfl, ?_⟩
@@ -455,6 +458,11 @@ theorem enter_run {s : Cpu} {e : Event} {cs ss err f} (o : e.ok) (KT : KTab s.X)
       all_goals simp [upd_at, r7, r16, r17]
     · refine i_push T (n := 56) (k := 48) rfl V (upd_same _ _ _) rfl (by decide) (by decide) fun g1 a1 b1 => ?_
       refine i_push T (n := 48) (k := 40) rfl V a1 rfl (by decide) (by decide) fun g2 a2 b2 => ?_
+      refine common_run T KT V H a2 s.reg (r fun i h => by show g2 i = _; rw [b2 i h, b1 i h, upd_ne _ _ h]) ?_ ?_ ?_ ?_ fun g' x1 x2 x3 => L g' _ _ x1 x2 x3
+      all_goals simp [upd_at, r7, r16, r17]
+    · refine i_push T (n := 56) (k := 48) rfl V (upd_same _ _ _) rfl (by decide) (by decide) fun g1 a1 b1 => ?_
+      refine i_push T (n := 48) (k := 40) rfl V a1 rfl (by decide) (by decide) fun g2 a2 b2 => ?_
+      refine .one V rfl rfl rfl ⟨_, rfl, ?_⟩
       refine common_run T KT V H a2 s.reg (r fun i h => by show g2 i = _; rw [b2 i h, b1 i h, upd_ne _ _ h]) ?_ ?_ ?_ ?_ fun g' x1 x2 x3 => L g' _ _ x1 x2 x3
       all_goals simp [upd_at, r7, r16, r17]
   · dsimp only
@@ -468,11 +476,11 @@ include T in
 theorem leave_run {X : PMem} {h : Heap Val} {g stk f : Nat → Nat} {ip fl cr3 c : Nat} {df zf : Bool} (V : Sees p X h cr3) (V' : c ≠ 0 → Sees p X h (c * 4096)) (H : Has18 p h f) (g0 : g 0 = c) (g7 : g 7 = y.top) (hc : c < 2 ^ 40)
     (low : c ≠ 0 → f 16 < 2 ^ 47) (leg : c ≠ 0 → legal (f 17) = true)
     (L : ∀ s' : Cpu, s'.X = X → s'.h = h → (c = 0 ∧ s'.mode = .halted ∨ c ≠ 0 ∧ s'.mode = .user ∧ s'.cr3 = c * 4096 ∧ ∀ i, i < 18 → s'.reg i = f i) → Q s') :
-    Leads y p Q ⟨X, h, g, ip, fl, df, zf, cr3, stk, .kern 38⟩ := by
+    Leads y p Q ⟨X, h, g, ip, fl, df, zf, cr3, stk, .kern 41⟩ := by
   refine .one V rfl rfl rfl ⟨_, rfl, ?_⟩
   refine .one V rfl rfl rfl ⟨_, rfl, ?_⟩
   subst g0
-  show Leads y p Q ⟨X, h, g, ip, fl, df, g 0 == 0, cr3, stk, .kern (if (g 0 == 0) = true then 63 else 40)⟩
+  show Leads y p Q ⟨X, h, g, ip, fl, df, g 0 == 0, cr3, stk, .kern (if (g 0 == 0) = true then 66 else 43)⟩
   by_cases z : g 0 = 0
   · rw [z]
     refine .one V rfl rfl rfl ⟨_, rfl, ?_⟩
@@ -480,10 +488,10 @@ theorem leave_run {X : PMem} {h : Heap Val} {g stk f : Nat → Nat} {ip fl cr3 c
   · rw [if_neg (by simpa using z)]
     have m : g 0 * 2 ^ 12 % 2 ^ 64 = g 0 * 4096 := Nat.mod_eq_of_lt (by omega)
     refine .one V rfl rfl rfl ⟨_, rfl, ?_⟩
-    show Leads y p Q ⟨X, h, upd g 0 (g 0 * 2 ^ 12 % 2 ^ 64), ip, fl, df, _, cr3, stk, .kern 41⟩
+    show Leads y p Q ⟨X, h, upd g 0 (g 0 * 2 ^ 12 % 2 ^ 64), ip, fl, df, _, cr3, stk, .kern 44⟩
     rw [m]
     refine .one V rfl rfl rfl ⟨_, if_pos (by show upd g 0 (g 0 * 4096) 0 % 4096 = 0 ∧ upd g 0 (g 0 * 4096) 0 < 2 ^ 52; rw [upd_same]; omega), ?_⟩
-    show Leads y p Q ⟨X, h, upd g 0 (g 0 * 4096), ip, fl, df, _, upd g 0 (g 0 * 4096) 0, stk, .kern 42⟩
+    show Leads y p Q ⟨X, h, upd g 0 (g 0 * 4096), ip, fl, df, _, upd g 0 (g 0 * 4096) 0, stk, .kern 45⟩
     rw [upd_same]
     have V := V' z
     refine i_push T (n := 96) (k := 88) rfl V (by rw [upd_ne _ _ (by decide), g7, T]) rfl (by decide) (by decide) fun g1 a1 _ => ?_
@@ -520,7 +528,7 @@ theorem Handled.flags (H : Handled S K why S' K1) (O : KOk S K) (hc : K.cur < 16
     by_cases e : K.cur = q
     · subst e; exact (congrArg legal (put_get (by decide))).trans f
     · exact (congrArg legal (put_other e (Nat.le_refl _) (by decide))).trans (F q l z)
-  rcases H with ⟨h0, _, a, ha, A, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl, a, _, rfl⟩ | ⟨_, _, rfl, a, _, N, rfl⟩
+  rcases H with ⟨h0, _, a, ha, A, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl, a, _, rfl⟩ | ⟨_, _, rfl, a, _, N, rfl⟩ | ⟨_, _, rfl, rfl⟩
   · have an : K.ready q ≠ 0 → legal ((K.answered a).regs (q * 18 + 17)) = true := fun z => (congrArg legal (upd_ne _ _ (by omega))).trans (sv z)
     split at z <;> rename_i c
     · rw [if_pos c]
@@ -537,6 +545,7 @@ theorem Handled.flags (H : Handled S K why S' K1) (O : KOk S K) (hc : K.cur < 16
   · exact sv ((over_ready O l).1 z).2
   · exact (congrArg legal (upd_ne _ _ (by omega))).trans (sv ((told_ready ((O.word _ hc).2 (O.run hc))).1 z))
   · exact (congrArg legal (upd_ne _ _ (by omega))).trans (sv ((napped_ne N ((O.word _ hc).2 (O.run hc))).1 z))
+  · exact sv ((roused_ne (K := K.saved K.cur) (O.word q l).2).1 z)
 theorem _root_.MIR.Calls.Paging.Process.Sys.word {e h : Heap Val} (I : Sys p e h S) {c n : Nat} (x : e (.ptr (p + c)) = some (.int n)) : word p h c = some n := by
   obtain ⟨_, _, j⟩ := I
   unfold Entry.word
@@ -586,7 +595,7 @@ theorem top_eq (y : Lay) : ∃ b, y.top = b + 96 := ⟨y.top - 96, by have := y.
 theorem after {m' : Mach} {S K} {g stk : Nat → Nat} {ip fl : Nat} {df zf : Bool} {X' : PMem} {h : Heap Val} (KT : KTab X) (I : Inv p H0 m' S K) (F : Flags K) (R : Reached p X H0 m')
     (eX : m'.X = X') (eh : m'.h = h) (er : m'.r = loadRegs p h) (fl17 : m'.c ≠ 0 → legal (m'.r 17) = true) (low : m'.c ≠ 0 → m'.r 16 < 2 ^ 47)
     (g0 : g 0 = m'.c) (g7 : g 7 = y.top) (L : ∀ s', Fine p X H0 s' m' → Q s') :
-    Leads y p Q ⟨X', h, g, ip, fl, df, zf, kcr3, stk, .kern 38⟩ := by
+    Leads y p Q ⟨X', h, g, ip, fl, df, zf, kcr3, stk, .kern 41⟩ := by
   obtain ⟨b, T⟩ := top_eq y
   subst eX eh
   have H : Has18 p m'.h K.frame := has18 I.sys
@@ -632,7 +641,23 @@ theorem Reached.snoc {m m' a} (R : Reached p X H0 m) (h : Trap.Step p m a m') : 
 theorem why_lt : ∀ e : Event, e.why < 2 ^ 64
   | .int n => by show (if n = 128 then 0 else 2) < _; split <;> decide
   | .exc _ => (by decide : 2 < 2 ^ 64)
-  | .irq _ => (by decide : 1 < 2 ^ 64)
+  | .irq v => by show (if v = 36 then 3 else 1) < _; split <;> decide
+/-- the kernel is told that a device has interrupted the program, whichever it was -/
+theorem beat_irq (v : Nat) : Beat (.trap (Event.irq v).why) := by
+  show Beat (.trap (if v = 36 then 3 else 1))
+  split
+  · exact .inr rfl
+  · exact .inl rfl
+theorem irq_ne (v : Nat) : (Event.irq v).why ≠ 0 := by
+  show (if v = 36 then 3 else 1) ≠ 0
+  split <;> decide
+/-- there are four reasons -/
+theorem why_lt4 : ∀ e : Event, e.why < 4
+  | .int n => by show (if n = 128 then 0 else 2) < _; split <;> decide
+  | .exc _ => (by decide : 2 < 4)
+  | .irq v => by show (if v = 36 then 3 else 1) < _; split <;> decide
+/-- an interrupt by a device doesn't end a program, at an address in the lower half -/
+theorem irq_goes_on (v : Nat) {r : Nat → Nat} (low : r 16 < 2 ^ 47) : ¬ Ended (Event.irq v).why r := tick ⟨beat_iff.1 (beat_irq v), low⟩
 /-- **An interrupt**: whatever interrupts a program, the kernel's code comes to an end, and then the machine is in a state to which `Step.trap`
     leads.  This is what `Trap.lean` assumes. -/
 theorem Fine.trap {s m e cs ss err} (F : Fine p X H0 s m) (u : s.mode = .user) (o : e.ok) :
@@ -998,7 +1023,7 @@ theorem away_cr3 {q m m'} (R : Reached p X H0 m) (l : live p m.h q) (A : Away p 
     have k0 := k (2 ^ 60) (.inr (by have := I.sys.good.1.win q lS.1; omega))
     have l1 : S1.live q := ⟨lS.1, by rw [k0.root]; exact lS.2⟩
     rw [ih (I1.live.2 l1) S1 K1 I1, I.sys.cr3 lS, I1.sys.cr3 l1, k0.root]
-theorem away_snoc {q m m' m'' a} (A : Away p q m m') (h : Trap.Step p m' a m'') (n : ¬ Running p m' q ∨ a = .trap 1 ∧ m'.r 16 < 2 ^ 47) : Away p q m m'' := by
+theorem away_snoc {q m m' m'' a} (A : Away p q m m') (h : Trap.Step p m' a m'') (n : ¬ Running p m' q ∨ Beat a ∧ m'.r 16 < 2 ^ 47) : Away p q m m'' := by
   induction A with
   | nil => exact .cons h n .nil
   | cons a b _ ih => exact .cons a b (ih h n)
@@ -1051,7 +1076,7 @@ theorem unnoticed {s v s1 s'} (R : Reach y p X H0 s) (low : s.ip < 2 ^ 47) (i : 
   rw [hc] at O
   have L := O.away F.reached r (by
     cases i with
-    | event _ o => exact (F.trap u o).imp fun _ ⟨_, F, st⟩ => ⟨_, F, .cons st (.inr ⟨rfl, l16⟩) .nil⟩)
+    | event _ o => exact (F.trap u o).imp fun _ ⟨_, F, st⟩ => ⟨_, F, .cons st (.inr ⟨beat_irq v, l16⟩) .nil⟩)
   cases L with
   | step k => obtain ⟨_, k⟩ := k; obtain ⟨_, k⟩ := k.kern; rw [u'] at k; cases k
   | here x _ =>
@@ -1157,7 +1182,7 @@ end
 def lay0 : Lay := ⟨KV + 16777184, KV + 2097152, 65536, 60000, fun pc => KV + 1048576 + 16 * (pc % 100), rfl, by decide, by decide, fun pc => by omega, by decide, by decide, by decide⟩
 example (p : Nat) (img : Nat → Nat) (h : ∀ i, i < 8192 → img i < 2 ^ 64) : ∃ s, Starts lay0 p X2 (image p img) s :=
   have ⟨Im, h0, j⟩ := image_only (p := p) h
-  ⟨⟨X2, h0, fun i => if i = 7 then KV + 2097152 else 4194304, 0, 0, false, false, kcr3, fun _ => 0, .kern 65⟩, tab2, rfl, j, ⟨img, Im⟩, (by decide : 4194304 + 65536 ≤ 2 ^ 47), rfl, rfl, rfl, rfl⟩
+  ⟨⟨X2, h0, fun i => if i = 7 then KV + 2097152 else 4194304, 0, 0, false, false, kcr3, fun _ => 0, .kern 68⟩, tab2, rfl, j, ⟨img, Im⟩, (by decide : 4194304 + 65536 ≤ 2 ^ 47), rfl, rfl, rfl, rfl⟩
 /-- **Why CR3 is changed before the call.**  With the page tables of a program, whose top table is one of the kernel's frames, no state is ready for a call: compiled code that
     fills this frame with zeros loses its own memory. -/
 example (y : Lay) (p : Nat) (s : Cpu) (h : 4096 ≤ s.cr3 / 4096 ∧ s.cr3 / 4096 < 4352) : ¬ Ready y p s := fun r => by
@@ -1174,8 +1199,8 @@ example (y : Lay) (s : Cpu) (u : s.mode = .user) (h : s.cr3 = 4096 * 4096) (z : 
   unfold kern at v
   rw [walk_succ, show ix (KV + 0) 3 = 511 by decide, z] at v
   split at v <;> simp at v
-/-- the timer's vector, used by a program itself, is an error and not the timer; and so is every other one but 128 -/
-example : (Event.int 32).why = 2 ∧ (idt (Event.int 32).vec.1).1 = 7 := by decide
+/-- the timer's vector, used by a program itself, is an error and not the timer, and nobody can pretend that something was typed (`int 36`); and so is every other one but 128 -/
+example : (Event.int 32).why = 2 ∧ (idt (Event.int 32).vec.1).1 = 10 ∧ (Event.int 36).why = 2 := by decide
 /-- flags with privileges for input and output, or with interrupts disabled, are not legal -/
 example : legal 0x3202 = false ∧ legal 0x002 = false ∧ legal 0x202 = true := by decide
 

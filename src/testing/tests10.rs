@@ -408,17 +408,18 @@ pub fn serve(k: &mut Kernel, me: usize, nr: usize, x: usize, y: usize, z: usize)
     }
     r
 }
-/// the program was interrupted, and its registers are in `frame`.  `why`: 0 for a system call, 1 for the timer, anything
-/// else for something that the program did wrong; then the process is over.  So it is if it asks for that, with 6 in rax, and if
+/// the program was interrupted, and its registers are in `frame`.  `why`: 0 for a system call, 1 for the timer, 3 for the
+/// serial port, anything else for something that the program did wrong; then the process is over.  So it is if it asks for that, with 6 in rax, and if
 /// it would go on in the upper half of the addresses, because the processor faults in the kernel if that returns to an address
 /// that isn't canonical.  A process that ends is noted for the one that has started it, which can ask with service 9 (`ended`).
-/// With service 10 a program sleeps (`nap`), until its window has been closed by a message, or until some process is over.
+/// With service 10 a program sleeps (`nap`), until its window has been closed by a message, or some process is over, or the port has interrupted,
+/// because a character is there.
 /// The answer is that of `resume`
 pub fn trap(k: &mut Kernel, why: usize) -> usize {
     let me = k.cur;
     if me >= 16 { return 0; }
     save(k, me);
-    if why > 1 || k.frame[16] >= 1 << 47 || (why == 0 && k.frame[0] == 6) {
+    if (why > 1 && why != 3) || k.frame[16] >= 1 << 47 || (why == 0 && k.frame[0] == 6) {
         k.ready[me] = 0;
         k.held[me] = 0;
         leave(k, me);
@@ -438,6 +439,8 @@ pub fn trap(k: &mut Kernel, why: usize) -> usize {
         if nr == 0 { if r < 16 { start(k, r, x); adopt(k, me, r); } }
         // the window of `x` is closed now
         if nr == 3 { if r == 0 || r > 5 { wake(k, x, x + 1); } }
+    } else if why == 3 {
+        wake(k, 0, 16);
     }
     let q = pick(k, me);
     resume(k, q)

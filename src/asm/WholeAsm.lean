@@ -230,7 +230,7 @@ theorem last_round {m0 l' oa s1 s} (D : Does U (l' ++ [⟨s1.h, s1.g 4, s.h, s.g
   obtain ⟨a1, rfl, rfl⟩ := handover_inj e1
   obtain ⟨kept, eX', _, _, ok⟩ := Trap.Entry.UserCode.history_back H
   obtain ⟨g1, G1⟩ := hist_good H ⟨s1.h, s1.g 4, s.h, s.g 0⟩ (List.mem_append.2 (.inr (List.mem_singleton.2 rfl)))
-  have hw : s.g 0 < 3 := G1.ok.2.2.2
+  have hw : s.g 0 < 4 := G1.ok.2.2.2
   have d := D.last
   rw [Nat.zero_add] at le tr Tk
   unfold Leaves at le

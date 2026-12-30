@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """Alters the machine code of UserCode.lean, one or two instructions at a time, and checks whether the proofs still accept it.   python3 testing/mutate12.py [NUMBER] [SEED]   (from src/, after `lake build UserCode`)
-Instructions 0 to 35 are those of Entry.lean, which mutate11.py alters; here most changes are to the others."""
+Instructions 0 to 38 are those of Entry.lean, which mutate11.py alters; here most changes are to the others."""
 import os, random, re, subprocess, sys, tempfile
 n = int(sys.argv[1]) if len(sys.argv) > 1 else 60
 rng = random.Random(int(sys.argv[2]) if len(sys.argv) > 2 else 1)
@@ -11,12 +11,12 @@ out = subprocess.run(["lake", "env", "lean", "--run", "Show12.lean"], capture_ou
 os.remove("Show12.lean")
 short = lambda t: re.sub(r"MIR\.Calls\.Paging\.Process\.Trap\.Entry\.(UserCode\.)?U?Instr\.", ".", t).strip()
 code = [short(l) for l in out.strip().split("\n")]
-assert len(code) == 76, len(code)
+assert len(code) == 79, len(code)
 muts = []
 for i, x in enumerate(code):
-    weight = 1 if i < 36 else 3
+    weight = 1 if i < 39 else 3
     alts = [[(i, ".mov 0 0")]] if x != ".mov 0 0" else []             # leave it out (a copy of rax to itself)
-    if i + 1 < 76 and code[i + 1] != x: alts.append([(i, code[i + 1]), (i + 1, x)])       # exchange it with the next one
+    if i + 1 < 79 and code[i + 1] != x: alts.append([(i, code[i + 1]), (i + 1, x)])       # exchange it with the next one
     for m in re.finditer(r"\d+", x):                                 # another number: register, word, place or constant
         a = int(m.group())
         for b in {a + 1, a - 1, a ^ 4} if a < 200 else {a + 1, a - 1, a + 4096}:

@@ -291,7 +291,7 @@ theorem story_said {U s s'} {t : List event} {o : List Trap.Io} (h : Story X img
       obtain ⟨g1, G⟩ := g R (.head _)
       have W := stored_whole G.after
       rw [← show R.h' = _ from G.ok.2.2.1] at W
-      have hw : R.why < 3 := G.ok.2.2.2
+      have hw : R.why < 4 := G.ok.2.2.2
       have q1 : ∀ i, i < 18 → frameOf R.h' i = s1.r i := fun i li => by
         have li' : 131141 + i < 131463 := by omega
         exact (((lv _ li').trans (stored_reg li)).symm.trans ((congrArg (fun q : (Nat → Integers.int64) × Integers.int64 => u64n (q.1 (131141 + i))) DR).trans (u64n_L (W.num_lt li')))).symm

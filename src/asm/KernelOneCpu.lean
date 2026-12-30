@@ -99,7 +99,7 @@ theorem next_hist (T : KTab X) {l : List Round} {o : List Trap.Io} {m1 w w' c s0
     cases H.leads with
     | here Q =>
       obtain ⟨_, _, _, _, s2, m, F, u1, ok⟩ := Q
-      obtain ⟨r', T', m', st, R', h1, h2⟩ := Trap.Entry.UserCode.trap_ready F u1 ok.2.2.1 (by have h : s.g 0 < 3 := ok.2.2.2; omega : s.g 0 < 2 ^ 64) T2 R e
+      obtain ⟨r', T', m', st, R', h1, h2⟩ := Trap.Entry.UserCode.trap_ready F u1 ok.2.2.1 (by have h : s.g 0 < 4 := ok.2.2.2; omega : s.g 0 < 2 ^ 64) T2 R e
       exact ⟨m', R', eh'.trans h1.symm, ec.trans h2.symm, by rw [h2]; exact nz⟩
 /-- **From the call the code of `user` gets to a program**, and nowhere else: what `call_leads` in `UserCode.lean` shows, said more exactly -/
 theorem entry_leads {s : Cpu} {H0} (KT : KTab X) (C : Called u s) (eX : s.X = X) {m} (R : Trap.Entry.UserCode.Ready' 0 X H0 m) (eh : s.h = m.h) (ec : s.g 4 = m.c) (z : m.c ≠ 0) :
@@ -354,6 +354,7 @@ theorem inside_wire {m1 s0 c mem1} (P : OneCpu.Placed u code) (I : OneCpu.Inside
   | status h co => cases no h co
   | fetch h co => cases no h co
   | send h co => cases no h co
+  | arm h co => cases no h co
   | comp => cases eb; rfl
   | write => cases eb; rfl
   | event => cases eb; rfl
@@ -374,6 +375,7 @@ theorem ended_stops [End] (st : code stop = none) (E : Ended b) {b'} : ¬ Go u c
   | status _ c => cases co.symm.trans c
   | fetch _ c => cases co.symm.trans c
   | send _ c => cases co.symm.trans c
+  | arm _ c => cases co.symm.trans c
   | comp h => cases e1.symm.trans h
   | write h => cases e1.symm.trans h
   | event h => cases e1.symm.trans h

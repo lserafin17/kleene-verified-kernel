@@ -42,7 +42,7 @@ unsafe extern "C" fn getc() -> u64 {
 static mut LOG: [u64; 1 + 3 * 8192] = [0; 1 + 3 * 8192];
 #[no_mangle]
 unsafe extern "C" fn note(k: *const u64, why: u64) {
-    if why == 1 || why == 0 && *k.add(131141) != 6 { return }
+    if why == 1 || why == 3 || why == 0 && *k.add(131141) != 6 { return }
     let q = *k.add(131124);
     let mut t = *k.add(131076 + q as usize) - 1;
     let mut there = true;
@@ -64,7 +64,7 @@ unsafe extern "C" fn ktrap(k: &mut Kernel, why: usize) -> usize {
     core::arch::naked_asm!("pushfq", "pop rax", "test eax, 0x400", "jnz 2f", "lea rax, [rsp + 8]", "test al, 15", "jnz 2f", "mov rax, cr3", "cmp rax, 0xffc000", "jne 2f", "jmp {t}", "2: mov byte ptr [rip + PANICKED], 1", "3: cli", "hlt", "jmp 3b", t = sym ktrap2)
 }
 unsafe extern "C" fn ktrap2(k: &mut Kernel, why: usize) -> usize {
-    COUNT[if why < 2 { why } else { 2 }] += 1;
+    COUNT[if why < 4 { why } else { 2 }] += 1;
     note(k as *const Kernel as *const u64, why as u64);
     // as in the main loop of clight/KernelMain.lean
     let c = console(k, why);

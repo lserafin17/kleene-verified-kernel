@@ -6,9 +6,9 @@
   when programs have got the processor 16 times, at the latest, whatever the others do.
 
     Part 1  steps of the machine, and how often a program has got the processor on the way (`AlongN`); a property of the state of Trap.lean that may depend on this number (`AlongN.track`)
-    Part 2  the bound (`user_turn`, `user_awaited`)
+    Part 2  the bound (`user_turn`, `user_awaited`), and the same for every process, asleep or not, after the serial port has interrupted (`user_typed`, `user_typed_awaited`)
 
-  Main theorems: user_turn, user_awaited.  asm/KernelNotices.lean carries them to the kernel in the finished file.
+  Main theorems: user_turn, user_awaited, user_typed, user_typed_awaited.  asm/KernelNotices.lean carries them to the kernel in the finished file.
 -/
 import UserView
 open FailKAT
@@ -33,10 +33,6 @@ theorem AlongN.along {ph k w ph'} (P : AlongN u p A ph k w ph') : Along u p A ph
   induction P with
   | nil => exact .nil
   | snoc _ g a ih => have := ih.trans (.cons g a .nil); rwa [List.append_nil] at this
-theorem why_lt3 : ∀ e : Event, e.why < 3
-  | .int n => by show (if n = 128 then 0 else 2) < _; split <;> decide
-  | .exc _ => (by decide : 2 < 3)
-  | .irq _ => (by decide : 1 < 3)
 /-- `Keeps` in UserView.lean, for a property that may depend on this number; it is one more for the next program -/
 def KeepsN (u : ULay) (p : Nat) (X : PMem) (H0 : Heap Val) (A : Cpu → Cpu → Prop) (T : Nat → List Io → Mach → Prop) : Prop := ∀ s m d s' k w, Fine p X H0 s m → UStep u.int p s d s' → A s s' → T k w m →
   (∀ m' b, Trap.Step p m b m' → (∀ why, b ≠ .trap why) → T k w m') ∧ ∀ e, d = .event e → ∀ o1 r' m', Talks e.why m.r o1 r' → Trap.Step p { m with r := r' } (.trap e.why) m' → T (k + 1) (w ++ o1) m'
@@ -209,7 +205,63 @@ theorem user_awaited {s0 s e s1 k o' s0' s' o1 h} (H : Hist u p X H0 pc m0 l o (
       obtain ⟨r', T', m', st, R', h1, h2⟩ := trap_ready F2 u2 eh (by omega : s'.g 0 < 2 ^ 64) Tk R (a := 0) e'
       exact (halts_empty R'.reached h2).1 _ (t _ r' m' T' st).1
     | _ => cases eo
+/-- where the page tables of a process are is a small number -/
+theorem root_small {s0 s q} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (md : s.mode = .user) (l : live p s.h q) : cr3 p s.h q * 4096 < 2 ^ 64 := by
+  obtain ⟨m, F⟩ : ∃ m, Fine p X H0 s m := by
+    cases H.leads with
+    | step m' => rw [md] at m'; cases m'
+    | here Q => obtain ⟨_, _, _, _, m, _, F, _⟩ := Q; exact ⟨m, F⟩
+  obtain ⟨S, K, I, _⟩ := F.reached.inv
+  rw [← F.shows.h] at l ⊢
+  have l := I.live.1 l
+  have := root_le I.sys.good.1 l
+  rw [I.sys.cr3 l]; omega
+/-- after an interrupt by the serial port, whoever ran: every process that is there then is awake, and gets its turn -/
+theorem typed_after {s m q} (F : Fine p X H0 s m) (md : s.mode = .user) (l : live p s.h q) (low : s.ip < 2 ^ 47 ∨ s.cr3 ≠ cr3 p s.h q * 4096) {o1 r' m'} (Tk : Talks (Event.why (.irq 36)) m.r o1 r') (st : Trap.Step p { m with r := r' } (.trap (Event.why (.irq 36))) m') :
+    Soon p q (cr3 p s.h q * 4096) 1 m' := by
+  have l : live p m.h q := by rw [F.shows.h]; exact l
+  have R1 := Tk.reached (F.user.1 md) F.reached
+  have ⟨a, c⟩ := trap_keeps R1 (q := q) l (by
+    rcases low with low | n
+    · exact .inr (mt Tk.ended.1 (irq_goes_on 36 (by rw [F.shows.r md 16 (by decide)]; exact low)))
+    · refine .inl fun r => n ?_
+      rw [(F.runs md).1, ← F.shows.h]; exact congrArg (· * 4096) r.2) st
+  refine ⟨a, typed_wakes R1 st a, by rw [c, ← F.shows.h], ?_⟩
+  have : dist (num m'.h (p + 131124)) q < 16 := Nat.mod_lt _ (by decide)
+  omega
+/-- **When something is typed, everybody gets a turn soon, also whoever sleeps**: the serial port interrupts the program that runs, and `q` is any process that is there.  Then `q` runs at the 16th time that a program gets the processor, at the latest, whatever the others do.  (The program that is interrupted must be at an address in the lower half, or it ends.) -/
+theorem user_typed {s0 s s1 q k o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (i : UStep u.int p s (.event (.irq 36)) s1) (lq : live p s.h q) (low : s.ip < 2 ^ 47 ∨ s.cr3 ≠ cr3 p s.h q * 4096)
+    (P : AlongN u p (Not (cr3 p s.h q * 4096)) (.code s0 s1) k o' (.code s0' s')) (u' : s'.mode = .user) : k ≤ 16 ∧ (k = 16 → s'.cr3 = cr3 p s.h q * 4096) := by
+  have md := i.isUser
+  obtain ⟨m, F⟩ : ∃ m, Fine p X H0 s m := by
+    cases H.leads with
+    | step m' => rw [md] at m'; cases m'
+    | here Q => obtain ⟨_, _, _, _, m, _, F, _⟩ := Q; exact ⟨m, F⟩
+  obtain ⟨m', F', a, b, c, d⟩ := P.arrives (T := fun k _ m => Soon p q (cr3 p s.h q * 4096) k m) H F i (fun _ r' m' Tk st => typed_after F md lq low Tk st) keeps_soon u'
+  refine ⟨by omega, fun e => ?_⟩
+  have z : dist (num m'.h (p + 131124)) q = 0 := by omega
+  rw [(F'.runs u').1, runs_cur F'.reached (F'.user.1 u') a z]; exact c
+/-- ... and the kernel doesn't come to its end before that -/
+theorem user_typed_awaited {s0 s s1 q k o' s0' s' o1 h} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (i : UStep u.int p s (.event (.irq 36)) s1) (lq : live p s.h q) (low : s.ip < 2 ^ 47 ∨ s.cr3 ≠ cr3 p s.h q * 4096)
+    (P : AlongN u p (Not (cr3 p s.h q * 4096)) (.code s0 s1) k o' (.back s0' s')) : ¬ CStep u p (.back s0' s') o1 (some (.done h)) := by
+  intro g
+  have md := i.isUser
+  obtain ⟨m, F⟩ : ∃ m, Fine p X H0 s m := by
+    cases H.leads with
+    | step m' => rw [md] at m'; cases m'
+    | here Q => obtain ⟨_, _, _, _, m, _, F, _⟩ := Q; exact ⟨m, F⟩
+  cases (P.lead (T := fun k _ m => Soon p q (cr3 p s.h q * 4096) k m) H F i (fun _ r' m' Tk st => typed_after F md lq low Tk st) keeps_soon).2 with
+  | here Q =>
+    obtain ⟨_, s2, m2, F2, u2, eh, hw, t⟩ := Q
+    generalize eo : some (Phase.done h) = q at g
+    cases g with
+    | stop _ Tk R e' =>
+      obtain ⟨r', T', m', st, R', h1, h2⟩ := trap_ready F2 u2 eh (by omega : s'.g 0 < 2 ^ 64) Tk R (a := 0) e'
+      exact (halts_empty R'.reached h2).1 _ (t _ r' m' T' st).1
+    | _ => cases eo
 end
 end MIR.Calls.Paging.Process.Trap.Entry.UserCode
 #print axioms MIR.Calls.Paging.Process.Trap.Entry.UserCode.user_turn
 #print axioms MIR.Calls.Paging.Process.Trap.Entry.UserCode.user_awaited
+#print axioms MIR.Calls.Paging.Process.Trap.Entry.UserCode.user_typed
+#print axioms MIR.Calls.Paging.Process.Trap.Entry.UserCode.user_typed_awaited

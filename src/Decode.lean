@@ -213,9 +213,10 @@ theorem go_same {u} {code code' : XCode} {s : Proc} {o} (h : s.prog = none → c
   | status p c a b => exact .status p ((h p).symm.trans c) a b
   | fetch p c a b => exact .fetch p ((h p).symm.trans c) a b
   | send p c a b => exact .send p ((h p).symm.trans c) a b
+  | arm p c a => exact .arm p ((h p).symm.trans c) a
   | early p c a b => exact .early p ((h p).symm.trans c) a b
   | busy p c a b => exact .busy p ((h p).symm.trans c) a b
-  | elsewhere p c a => exact .elsewhere p (c.imp (fun c => ⟨(h p).symm.trans c.1, c.2⟩) fun c => (h p).symm.trans c) a
+  | elsewhere p c a => exact .elsewhere p (c.imp (fun c => ⟨(h p).symm.trans c.1, c.2⟩) fun c => ⟨(h p).symm.trans c.1, c.2⟩) a
   | lost p c => exact .lost p ((h p).symm.trans c)
   | blind p n => exact .blind p n
   | comp p l => exact .comp p l

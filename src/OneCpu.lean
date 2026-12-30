@@ -104,6 +104,8 @@ def Proc.env (s : Proc) (any : Flags) : Env := ⟨fun a => s.at a .read, fun a =
 def Proc.iret (s : Proc) : Option Proc :=
   let w := fun i => rdN s.st.mem 8 (s.st.g 7 + W (8 * i))
   if may (fun a => s.at a .read) 40 (s.st.g 7) ∧ w 0 < 2 ^ 47 ∧ w 1 = ucs ∧ legal (w 2) ∧ w 4 = uss then some { s with st := s.st.put 7 (W (w 3)), ip := W (w 0), prog := some (W (w 2)) } else none
+/-- **Bytes that make the serial port interrupt** when a character has come in: 1 in its second register (0x3f9), for that and nothing else, and 11 in its fifth (0x3fc), which lets its interrupts out -/
+def Arms (p v : Nat) : Prop := p = 0x3f9 ∧ v = 1 ∨ p = 0x3fc ∧ v = 11
 def XOp.io : XOp → Bool | .inb | .outb => true | _ => false
 /-- **What an instruction does** that has nothing to do with the port; `n` is the address behind it; `none` is a fault -/
 def Proc.exec (s : Proc) (any : Flags) (n : Word) : XOp → Option Proc
@@ -135,9 +137,11 @@ inductive Act (u : ULay) (code : XCode) : Proc → Option Proc → Prop
       Act u code s (some { s with st := s.al c, ip := n, port := { s.port with got := none, wire := s.port.wire ++ [.inp c] } })
   | send {s n} : s.prog = none → code s.ip = some (.outb, n) → (s.st.g 3).toNat % 65536 = dataPort → s.port.free = true →
       Act u code s (some { s with ip := n, port := { s.port with free := false, wire := s.port.wire ++ [.out ((s.st.g 0).toNat % 256)] } })
+  -- otherwise the port does what it did before.  When it interrupts isn't said: `event` allows it at any moment
+  | arm {s n} : s.prog = none → code s.ip = some (.outb, n) → Arms ((s.st.g 3).toNat % 65536) ((s.st.g 0).toNat % 256) → Act u code s (some { s with ip := n })
   | early {s n} : s.prog = none → code s.ip = some (.inb, n) → (s.st.g 3).toNat % 65536 = dataPort → s.port.got = none → Act u code s none
   | busy {s n} : s.prog = none → code s.ip = some (.outb, n) → (s.st.g 3).toNat % 65536 = dataPort → s.port.free = false → Act u code s none
-  | elsewhere {s n} : s.prog = none → (code s.ip = some (.inb, n) ∧ (s.st.g 3).toNat % 65536 ≠ statusPort ∨ code s.ip = some (.outb, n)) → (s.st.g 3).toNat % 65536 ≠ dataPort → Act u code s none
+  | elsewhere {s n} : s.prog = none → (code s.ip = some (.inb, n) ∧ (s.st.g 3).toNat % 65536 ≠ statusPort ∨ code s.ip = some (.outb, n) ∧ ¬ Arms ((s.st.g 3).toNat % 65536) ((s.st.g 0).toNat % 256)) → (s.st.g 3).toNat % 65536 ≠ dataPort → Act u code s none
   | lost {s} : s.prog = none → code s.ip = none → Act u code s none
   -- an instruction has at most 15 bytes
   | blind {s} : s.prog = none → ¬ (∀ j, j < 16 → s.at (s.ip + W j) .exec = true) → Act u code s none
@@ -177,7 +181,7 @@ def tr (u : ULay) : UInstr → Option XOp
   | .ret => some (.op .ret)
 /-- the code of `user` is where the layout says -/
 def Placed (u : ULay) (code : XCode) : Prop := ∀ pc i, ucode[pc]? = some i → ∃ o, tr u i = some o ∧ code (W (u.int.loc pc)) = some (o, W (u.int.loc (pc + 1)))
-theorem ucode_len : ucode.length = 76 := by decide
+theorem ucode_len : ucode.length = 79 := by decide
 
 /-! ### The same state in both models -/
 /-- **`b` shows what `c` shows**: registers, the words of the kernel's structure, those of the two stacks and of `ksp`, the kernel's own page tables, and CR3 -/
@@ -271,8 +275,8 @@ end
 /-! ## Part 4. Every instruction
 
 ### Where the code of `user` is, and what is in rsp -/
-/-- how many bytes are in use at each instruction, below the top of the stack for interrupts (up to 37), or below the caller's rsp (from 38 on) -/
-def depths : List Nat := [40, 48, 56, 40, 48, 56, 40, 48, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 48, 40, 32, 32, 24, 16, 16, 8, 8, 0, 0, 0, 0, 0,
+/-- how many bytes are in use at each instruction, below the top of the stack for interrupts (up to 40), or below the caller's rsp (from 41 on) -/
+def depths : List Nat := [40, 48, 56, 40, 48, 56, 40, 48, 56, 40, 48, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 48, 40, 32, 32, 24, 16, 16, 8, 8, 0, 0, 0, 0, 0,
   48, 40, 32, 24, 16, 8, 0, 0, 8, 16, 24, 32, 40, 48, 48, 48, 48, 48, 56, 64, 72, 80, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88]
 abbrev dep (pc : Nat) : Nat := depths.getD pc 0
 /-- which register an instruction changes, besides rsp -/
@@ -282,10 +286,10 @@ def sets : UInstr → Option Nat
 /-- one of the 18 words for registers in the kernel's structure -/
 abbrev isFr (c : Nat) : Prop := 131141 ≤ c ∧ c < 131159
 /-- nothing special happens here to rax, rsi, CR3 or the choice of the stack -/
-abbrev usual (pc : Nat) : Prop := pc ∉ [34, 35, 36, 37, 44, 51, 52, 53, 54, 75]
+abbrev usual (pc : Nat) : Prop := pc ∉ [37, 38, 39, 40, 47, 54, 55, 56, 57, 78]
 /-- what is computed about the code: at instruction `pc`, which is `i` -/
 def fits (pc : Nat) (i : UInstr) : Bool :=
-  decide (pc < 76) && (match i with
+  decide (pc < 79) && (match i with
   | .old (.push n) => decide (usual pc ∧ n < 2 ^ 31 ∧ dep (pc + 1) = dep pc + 8)
   | .old (.pushm c) => decide (usual pc ∧ isFr c ∧ dep (pc + 1) = dep pc + 8)
   | .pushr r => decide (usual pc ∧ r < 16 ∧ dep (pc + 1) = dep pc + 8)
@@ -293,42 +297,42 @@ def fits (pc : Nat) (i : UInstr) : Bool :=
   | .old (.st c r) => decide (usual pc ∧ isFr c ∧ r < 16 ∧ dep (pc + 1) = dep pc)
   | .old (.ld r c) => decide (usual pc ∧ isFr c ∧ r < 16 ∧ r ≠ 7 ∧ dep (pc + 1) = dep pc)
   | .old .cld => decide (usual pc ∧ dep (pc + 1) = dep pc)
-  | .old (.jmp l) => decide (l = 8 ∧ pc < 38 ∧ dep l = dep pc)
-  | .old (.imm r n) => decide (r = 0 ∧ n = kcr3 ∧ pc = 34)
-  | .old (.shl r n) => decide (r = 0 ∧ n = 12 ∧ pc = 53)
-  | .old (.cr3 r) => decide (r = 0 ∧ (pc = 35 ∨ pc = 54))
-  | .old .iretq => decide (pc = 75)
-  | .mov d r => decide (d = 0 ∧ r = 4 ∧ (pc = 36 ∨ pc = 52))
-  | .stsp => decide (pc = 51)
-  | .ldsp => decide (pc = 37)
-  | .ret => decide (pc = 44)
-  | _ => false) && decide (dep pc ≤ 88 ∧ (pc < 38 → dep pc ≤ 56) ∧ (45 ≤ pc → pc < 52 → sets i ≠ some 4))
-theorem all_fit : (List.range 76).all (fun pc => match ucode[pc]? with | some i => fits pc i | none => false) = true := by decide +kernel
+  | .old (.jmp l) => decide (l = 11 ∧ pc < 41 ∧ dep l = dep pc)
+  | .old (.imm r n) => decide (r = 0 ∧ n = kcr3 ∧ pc = 37)
+  | .old (.shl r n) => decide (r = 0 ∧ n = 12 ∧ pc = 56)
+  | .old (.cr3 r) => decide (r = 0 ∧ (pc = 38 ∨ pc = 57))
+  | .old .iretq => decide (pc = 78)
+  | .mov d r => decide (d = 0 ∧ r = 4 ∧ (pc = 39 ∨ pc = 55))
+  | .stsp => decide (pc = 54)
+  | .ldsp => decide (pc = 40)
+  | .ret => decide (pc = 47)
+  | _ => false) && decide (dep pc ≤ 88 ∧ (pc < 41 → dep pc ≤ 56) ∧ (48 ≤ pc → pc < 55 → sets i ≠ some 4))
+theorem all_fit : (List.range 79).all (fun pc => match ucode[pc]? with | some i => fits pc i | none => false) = true := by decide +kernel
 theorem fit_at {pc i} (h : ucode[pc]? = some i) : fits pc i = true := by
-  have l : pc < 76 := by
+  have l : pc < 79 := by
     have := (List.getElem?_eq_some_iff.1 h).1; rwa [ucode_len] at this
   have := List.all_eq_true.1 all_fit pc (List.mem_range.2 l)
   rwa [h] at this
 /-- **What is true at instruction `pc`** of the code, in a call that began in state `s0` -/
 structure Where (u : ULay) (s0 c : Cpu) (pc : Nat) : Prop where
-  lt : pc < 76
-  sp : c.g 7 + dep pc = if pc < 38 then u.int.top else s0.g 7
-  ksp : pc < 38 → c.stk u.ksp + 48 = s0.g 7
-  cr3 : c.cr3 = if pc < 36 ∨ 55 ≤ pc then s0.g 4 * 4096 else kcr3
-  r4 : 45 ≤ pc → pc ≤ 52 → c.g 4 = s0.g 4
-  r0 : (pc = 35 → c.g 0 = kcr3) ∧ (pc = 53 → c.g 0 = s0.g 4) ∧ (pc = 54 → c.g 0 = s0.g 4 * 4096)
+  lt : pc < 79
+  sp : c.g 7 + dep pc = if pc < 41 then u.int.top else s0.g 7
+  ksp : pc < 41 → c.stk u.ksp + 48 = s0.g 7
+  cr3 : c.cr3 = if pc < 39 ∨ 58 ≤ pc then s0.g 4 * 4096 else kcr3
+  r4 : 48 ≤ pc → pc ≤ 55 → c.g 4 = s0.g 4
+  r0 : (pc = 38 → c.g 0 = kcr3) ∧ (pc = 56 → c.g 0 = s0.g 4) ∧ (pc = 57 → c.g 0 = s0.g 4 * 4096)
 section
 variable {u : ULay} {p : Nat} {b : Proc} {c c' s0 : Cpu} {pc : Nat} {i : UInstr} {o : XOp}
-theorem Where.next (w : Where u s0 c pc) (n : usual pc) (l : pc + 1 < 76) (sp : c'.g 7 + dep (pc + 1) = c.g 7 + dep pc) (st : pc < 38 → c'.stk u.ksp = c.stk u.ksp) (cr : c'.cr3 = c.cr3) (r4 : 45 ≤ pc → pc < 52 → c'.g 4 = c.g 4) : Where u s0 c' (pc + 1) := by
+theorem Where.next (w : Where u s0 c pc) (n : usual pc) (l : pc + 1 < 79) (sp : c'.g 7 + dep (pc + 1) = c.g 7 + dep pc) (st : pc < 41 → c'.stk u.ksp = c.stk u.ksp) (cr : c'.cr3 = c.cr3) (r4 : 48 ≤ pc → pc < 55 → c'.g 4 = c.g 4) : Where u s0 c' (pc + 1) := by
   simp only [usual, List.mem_cons, List.not_mem_nil, or_false, not_or] at n
   have a := w.sp; have b := w.cr3
   refine ⟨l, ?_, fun h => (congrArg (· + 48) (st (by omega))).trans (w.ksp (by omega)), ?_, fun h1 h2 => (r4 (by omega) (by omega)).trans (w.r4 (by omega) (by omega)), by omega, by omega, by omega⟩
   · rw [sp, a]
-    by_cases h : pc < 38
+    by_cases h : pc < 41
     · rw [if_pos h, if_pos (by omega)]
     · rw [if_neg h, if_neg (by omega)]
   · rw [cr, b]
-    by_cases h : pc < 36 ∨ 55 ≤ pc
+    by_cases h : pc < 39 ∨ 58 ≤ pc
     · rw [if_pos h, if_pos (by omega)]
     · rw [if_neg h, if_neg (by omega)]
 /-- every address of the kernel can be used in every way -/
@@ -367,8 +371,8 @@ structure Next (u : ULay) (p : Nat) (s0 : Cpu) (b : Proc) (c : Cpu) (i : UInstr)
   ret : i = .ret → b'.prog = none ∧ b'.df = c'.df ∧ b'.ip.toNat = c'.ip
   go : i ≠ .ret → There u b' c' ∧ match c'.mode with | .kern pc' => Where u s0 c' pc' | _ => c'.cr3 = s0.g 4 * 4096
 /-- where a push goes -/
-theorem Where.room (C : Called u s0) (w : Where u s0 c pc) (l : dep (pc + 1) = dep pc + 8) (h : (pc < 38 → pc + 1 < 38 ∧ dep (pc + 1) ≤ 56) ∧ dep (pc + 1) ≤ 88) :
-    (u.int.top - 96 ≤ c.g 7 - 8 ∧ c.g 7 - 8 + 8 ≤ u.int.top ∧ pc < 38 ∨ s0.g 7 ≤ c.g 7 - 8 + 88 ∧ c.g 7 - 8 + 8 ≤ s0.g 7 ∧ 38 ≤ pc) ∧ 8 ≤ c.g 7 := by
+theorem Where.room (C : Called u s0) (w : Where u s0 c pc) (l : dep (pc + 1) = dep pc + 8) (h : (pc < 41 → pc + 1 < 41 ∧ dep (pc + 1) ≤ 56) ∧ dep (pc + 1) ≤ 88) :
+    (u.int.top - 96 ≤ c.g 7 - 8 ∧ c.g 7 - 8 + 8 ≤ u.int.top ∧ pc < 41 ∨ s0.g 7 ≤ c.g 7 - 8 + 88 ∧ c.g 7 - 8 + 8 ≤ s0.g 7 ∧ 41 ≤ pc) ∧ 8 ≤ c.g 7 := by
   obtain ⟨g1, g2, g3, g4, _, g6⟩ := geo u
   have a := w.sp; have b := C.lo; have d := u.own_in; have k := kv_num
   have e := u.int_in
@@ -377,8 +381,8 @@ theorem R_val {r : Nat} (h : r < 16) : (R r).val = r := Nat.mod_eq_of_lt h
 theorem abs_at {a : Nat} {s : Machine.St} : (abs a).at s = W a := by simp [Machine.Addr.at]
 theorem stk_other {q v : Nat} {f : Nat → Nat} {a : Nat} (h : a ≠ q) : upd f q v a = f a := MIR.Calls.upd_ne _ _ h
 /-- a push of `v`, whatever `v` is -/
-theorem push_next (S : Same u p b c) (V : Free b) (C : Called u s0) (w : Where u s0 c pc) (md : c.mode = .kern pc) (Th : b.prog = none ∧ b.df = c.df) {v : Nat} (l : v < 2 ^ 64) (n : usual pc) (d8 : dep (pc + 1) = dep pc + 8) (l1 : pc + 1 < 76)
-    (d : dep (pc + 1) ≤ 88 ∧ (pc + 1 < 38 → dep (pc + 1) ≤ 56)) (ni : i ≠ .ret) {o' : Machine.Op} {any}
+theorem push_next (S : Same u p b c) (V : Free b) (C : Called u s0) (w : Where u s0 c pc) (md : c.mode = .kern pc) (Th : b.prog = none ∧ b.df = c.df) {v : Nat} (l : v < 2 ^ 64) (n : usual pc) (d8 : dep (pc + 1) = dep pc + 8) (l1 : pc + 1 < 79)
+    (d : dep (pc + 1) ≤ 88 ∧ (pc + 1 < 41 → dep (pc + 1) ≤ 56)) (ni : i ≠ .ret) {o' : Machine.Op} {any}
     (ex : (if may (b.env any).wr 8 (b.st.g Machine.rsp - 8) then some ({ b.st.put Machine.rsp (b.st.g Machine.rsp - 8) with mem := wrN b.st.mem 8 (b.st.g Machine.rsp - 8) v }, W (u.int.loc (pc + 1))) else none : Option (Machine.St × Word)) = Machine.exec (b.env any) (W (u.int.loc (pc + 1))) o' b.st)
     (e : (Trap.Entry.pushv u.all p c v).map (Trap.Entry.goto · (pc + 1)) = some c') :
     ∃ b', b.exec any (W (u.int.loc (pc + 1))) (.op o') = some b' ∧ Next u p s0 b c i b' c' := by
@@ -426,7 +430,7 @@ theorem put_next (S : Same u p b c) (Th : b.prog = none ∧ b.df = c.df) (ni : i
   have := S.put (R r) x e (i := 0) (d := true) (po := b.port) (pr := none) (ip := 0) (fl := 0) (df := true) (zf := true) (md := .user)
   rw [R_val hr] at this
   exact ⟨⟨this.regs, S.words, S.stack, S.ktab, S.cr3⟩, .refl, rfl, rfl, rfl, fun h => absurd h ni, fun _ => ⟨⟨Th.1, rfl, Th.2⟩, w⟩⟩
-theorem next_lt (n : usual pc) (l : pc < 76) : pc + 1 < 76 := by simp only [usual, List.mem_cons, List.not_mem_nil, or_false, not_or] at n; omega
+theorem next_lt (n : usual pc) (l : pc < 79) : pc + 1 < 79 := by simp only [usual, List.mem_cons, List.not_mem_nil, or_false, not_or] at n; omega
 theorem upd7 {f : Nat → Nat} {r v : Nat} (h : r ≠ 7) : upd f r v 7 = f 7 := MIR.Calls.upd_ne f (k := r) (i := 7) v (Ne.symm h)
 /-- **Every instruction of `user` does in one model what it does in the other** -/
 theorem step_ok (S : Same u p b c) (V : Free b) (C : Called u s0) (r4 : s0.g 4 < 4352) (w : Where u s0 c pc) (md : c.mode = .kern pc) (Th : b.prog = none ∧ b.df = c.df) (hi : ucode[pc]? = some i) (e : uexec u p pc c i = some c') (T : tr u i = some o) (any : Flags) :
@@ -442,7 +446,7 @@ theorem step_ok (S : Same u p b c) (V : Free b) (C : Called u s0) (r4 : s0.g 4 <
   simp only [Bool.and_eq_true, decide_eq_true_eq] at F
   obtain ⟨⟨_, F⟩, D1, D2, D3⟩ := F
   -- the instruction goes on with the next one, and only a register but rsp changes, or nothing
-  have dn : ∀ pc, pc < 76 → dep pc ≤ 88 ∧ (pc < 38 → dep pc ≤ 56) := by decide
+  have dn : ∀ pc, pc < 79 → dep pc ≤ 88 ∧ (pc < 41 → dep pc ≤ 56) := by decide
   cases i with
   | old j =>
     cases j with
@@ -533,21 +537,21 @@ theorem step_ok (S : Same u p b c) (V : Free b) (C : Called u s0) (r4 : s0.g 4 <
       cases T; cases e
       obtain ⟨rfl, n2, n3⟩ := of_decide_eq_true F
       have a := w.sp; have q := w.cr3; have z := w.ksp n2
-      have n4 : pc < 34 := by
-        have : ∀ pc, pc < 38 → 34 ≤ pc → dep 8 ≠ dep pc := by decide
+      have n4 : pc < 37 := by
+        have : ∀ pc, pc < 41 → 37 ≤ pc → dep 11 ≠ dep pc := by decide
         exact Decidable.byContradiction fun h => this pc n2 (by omega) n3
       rw [if_pos n2] at a; rw [if_pos (by omega)] at q
       exact ⟨_, rfl, ⟨⟨S.regs, S.words, S.stack, S.ktab, S.cr3⟩, .refl, rfl, rfl, rfl, nofun, fun _ => ⟨⟨Th.1, rfl, Th.2⟩, ⟨by omega, by rw [n3]; exact a, fun _ => z, q, by omega, by omega, by omega, by omega⟩⟩⟩⟩
     | imm r n =>
       cases T; cases e
       obtain ⟨rfl, rfl, rfl⟩ := of_decide_eq_true F
-      refine ⟨_, rfl, put_next (i := .old (.imm 0 kcr3)) (pc := 34) (r := 0) (n := kcr3) (x := W kcr3) (fl := b.st.fl) S Th nofun (by decide) (by decide) ⟨by decide, w.sp, fun _ => w.ksp (by decide), w.cr3, by omega, fun _ => MIR.Calls.upd_same c.g 0 kcr3, by omega, by omega⟩⟩
+      refine ⟨_, rfl, put_next (i := .old (.imm 0 kcr3)) (pc := 37) (r := 0) (n := kcr3) (x := W kcr3) (fl := b.st.fl) S Th nofun (by decide) (by decide) ⟨by decide, w.sp, fun _ => w.ksp (by decide), w.cr3, by omega, fun _ => MIR.Calls.upd_same c.g 0 kcr3, by omega, by omega⟩⟩
     | shl r n =>
       cases T; cases e
       obtain ⟨rfl, rfl, rfl⟩ := of_decide_eq_true F
       have g0 := w.r0.2.1 rfl
       have x : (b.st.g 0).toNat = c.g 0 := S.regs 0
-      refine ⟨_, rfl, put_next (i := .old (.shl 0 12)) (pc := 53) (r := 0) (fl := any) S Th nofun (by decide) ?_ ⟨by decide, w.sp, by omega, w.cr3, by omega, by omega, by omega, fun _ => ?_⟩⟩
+      refine ⟨_, rfl, put_next (i := .old (.shl 0 12)) (pc := 56) (r := 0) (fl := any) S Th nofun (by decide) ?_ ⟨by decide, w.sp, by omega, w.cr3, by omega, by omega, by omega, fun _ => ?_⟩⟩
       · show ((BitVec.setWidth 64 (b.st.g 0)) <<< (12 % 64)).toNat = _
         rw [BitVec.setWidth_eq, BitVec.toNat_shiftLeft, x, Nat.shiftLeft_eq]
       · show upd c.g 0 (c.g 0 * 2 ^ 12 % 2 ^ 64) 0 = _
@@ -608,7 +612,7 @@ theorem step_ok (S : Same u p b c) (V : Free b) (C : Called u s0) (r4 : s0.g 4 <
     cases e
     have x : (b.st.g 7).toNat = c.g 7 := S.regs 7
     have S1 := S.push (q := u.ksp) (v := c.g 7) u.ksp_in (by rw [← x]; exact (b.st.g _).isLt)
-    refine ⟨⟨{ b.st with mem := wrN b.st.mem 8 (W u.ksp) (c.g 7) }, b.df, b.cr3, W (u.int.loc 52), b.prog, b.port⟩, ?_, ⟨⟨S1.regs, S1.words, S1.stack, S1.ktab, S1.cr3⟩, .wr (by omega) (by omega), rfl, rfl, rfl, nofun, fun _ => ⟨⟨Th.1, rfl, Th.2⟩, ?_⟩⟩⟩
+    refine ⟨⟨{ b.st with mem := wrN b.st.mem 8 (W u.ksp) (c.g 7) }, b.df, b.cr3, W (u.int.loc 55), b.prog, b.port⟩, ?_, ⟨⟨S1.regs, S1.words, S1.stack, S1.ktab, S1.cr3⟩, .wr (by omega) (by omega), rfl, rfl, rfl, nofun, fun _ => ⟨⟨Th.1, rfl, Th.2⟩, ?_⟩⟩⟩
     · show (Machine.exec _ _ (.store .q (abs u.ksp) 7) _).map _ = _
       rw [store_ok V (by omega) (by omega), x]; rfl
     · exact ⟨by decide, w.sp, by omega, w.cr3, fun _ _ => w.r4 (by decide) (by decide), by omega, by omega, by omega⟩
@@ -619,7 +623,7 @@ theorem step_ok (S : Same u p b c) (V : Free b) (C : Called u s0) (r4 : s0.g 4 <
     split at e
     case isFalse => cases e
     cases e
-    refine ⟨_, ?_, put_next (i := .ldsp) (pc := 37) (r := 7) (n := c.stk u.ksp) (fl := b.st.fl) (x := W (wd b.st.mem u.ksp)) S Th nofun (by decide) (by rw [W_nat (wd_lt _ _)]; exact S.stack _ u.ksp_in) ?_⟩
+    refine ⟨_, ?_, put_next (i := .ldsp) (pc := 40) (r := 7) (n := c.stk u.ksp) (fl := b.st.fl) (x := W (wd b.st.mem u.ksp)) S Th nofun (by decide) (by rw [W_nat (wd_lt _ _)]; exact S.stack _ u.ksp_in) ?_⟩
     · show (Machine.exec _ _ (.load .q false 7 (abs u.ksp)) _).map _ = _
       rw [load_ok V (by omega) (by omega)]; rfl
     · exact ⟨by decide, by show upd c.g 7 (c.stk u.ksp) 7 + 48 = _; rw [MIR.Calls.upd_same]; exact w.ksp (by decide), by omega, w.cr3, by omega, by omega, by omega, by omega⟩
@@ -753,8 +757,8 @@ theorem deliver_ok (S : Same u p b c) (C : Called u s0) (Sv : Saved u s0 c.stk) 
     · subst h; exact W_nat (by omega)
     · have h' : r.val ≠ 7 := fun e => h (Fin.ext e)
       rw [if_neg h, if_neg h']; exact S.regs r
-  have wh : ∀ {q j stk zf df}, (q = 0 ∧ j = 40 ∨ q = 3 ∧ j = 40 ∨ q = 6 ∧ j = 40 ∨ q = 7 ∧ j = 48) → stk u.ksp = c.stk u.ksp → Where u s0 ⟨c.X, c.h, upd c.g 7 (u.int.top - j), c.ip, c.fl, df, zf, c.cr3, stk, .kern q⟩ q := fun {q j stk zf df} h e => by
-    have dq : dep q = j ∧ q < 8 := by rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> decide
+  have wh : ∀ {q j stk zf df}, (q = 0 ∧ j = 40 ∨ q = 3 ∧ j = 40 ∨ q = 9 ∧ j = 40 ∨ q = 6 ∧ j = 40 ∨ q = 10 ∧ j = 48) → stk u.ksp = c.stk u.ksp → Where u s0 ⟨c.X, c.h, upd c.g 7 (u.int.top - j), c.ip, c.fl, df, zf, c.cr3, stk, .kern q⟩ q := fun {q j stk zf df} h e => by
+    have dq : dep q = j ∧ q < 11 := by rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> decide
     refine ⟨by omega, ?_, fun _ => (congrArg (· + 48) e).trans Sv.ksp, by rw [if_pos (by omega)]; exact cr, by omega, by omega, by omega, by omega⟩
     show upd c.g 7 (u.int.top - j) 7 + dep q = _
     rw [MIR.Calls.upd_same, if_pos (by omega)]; omega
@@ -766,7 +770,7 @@ theorem deliver_ok (S : Same u p b c) (C : Called u s0) (Sv : Saved u s0 c.stk) 
   rcases Trap.Entry.Event.entry ok with ⟨h2, h⟩ | ⟨h2, h, _⟩
   · rw [h2]
     simp only [Bool.false_eq_true, if_false]
-    exact ⟨fin S5 (.inl rfl), by simp, Y5, _, rfl, wh (by rcases h with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ <;> rw [h] <;> simp) k5⟩
+    exact ⟨fin S5 (.inl rfl), by simp, Y5, _, rfl, wh (by rcases h with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ <;> rw [h] <;> simp) k5⟩
   · rw [h2, h]
     simp only [if_true]
     refine ⟨fin (S5.push (o 48 (by omega)) err.isLt) (.inr rfl), by simp, Y5.trans (.wr (by omega) (by omega)), _, rfl, wh (by simp) ?_⟩
@@ -801,7 +805,7 @@ theorem Inside.start (H : Hist u p X H0 pc m0 l io (.code s0 s0)) (S : Same u p 
   obtain ⟨C, T, r1, r2, r3⟩ := call_known H
   refine ⟨H, S, ?_, eX, ⟨r1, r2, r3 _⟩, ?_, .refl⟩
   · unfold There; rw [C.mode]; exact ⟨h1, h2, h3⟩
-  · rw [C.mode]; show Where u s0 s0 45; exact ⟨by decide, rfl, by omega, C.cr3, fun _ _ => rfl, by omega, by omega, by omega⟩
+  · rw [C.mode]; show Where u s0 s0 48; exact ⟨by decide, rfl, by omega, C.cr3, fun _ _ => rfl, by omega, by omega, by omega⟩
 theorem Inside.port (I : Inside u p X H0 pc m0 l io s0 mem0 b c) (d : Uart) : Inside u p X H0 pc m0 l io s0 mem0 { b with port := d } c :=
   ⟨I.hist, ⟨I.same.regs, I.same.words, I.same.stack, I.same.ktab, I.same.cr3⟩, I.there, I.X, I.root, I.pos, I.stay⟩
 /-- the kernel can be reached all the time -/
@@ -854,7 +858,7 @@ theorem Inside.act (P : Placed u code) (I : Inside u p X H0 pc m0 l io s0 mem0 b
           have g := Trap.Entry.UserCode.CStep.ret (u := u) (p := p) (s0 := s0) md hi
           rw [e] at g
           obtain ⟨a1, a2, a3⟩ := N.ret rfl
-          have q44 : q = 44 := by
+          have q47 : q = 47 := by
             have := fit_at hi
             unfold fits at this
             simp only [Bool.and_eq_true, decide_eq_true_eq] at this
@@ -864,7 +868,7 @@ theorem Inside.act (P : Placed u code) (I : Inside u p X H0 pc m0 l io s0 mem0 b
             split at e
             · cases e; rfl
             · cases e
-          exact .inr ⟨c', g, Hist.step I.hist g (.inr rfl), N.same, a1, a2, a3, N.same.cr3.trans (ecr.trans (by have := Ps.cr3; subst q44; exact this)), I.stay.trans N.stay⟩
+          exact .inr ⟨c', g, Hist.step I.hist g (.inr rfl), N.same, a1, a2, a3, N.same.cr3.trans (ecr.trans (by have := Ps.cr3; subst q47; exact this)), I.stay.trans N.stay⟩
         · have g := Trap.Entry.UserCode.CStep.one (u := u) (p := p) (s0 := s0) md hi h
           rw [e] at g
           obtain ⟨a1, a2⟩ := N.go h
@@ -873,9 +877,10 @@ theorem Inside.act (P : Placed u code) (I : Inside u p X H0 pc m0 l io s0 mem0 b
     | status _ co' => cases co.symm.trans co'; cases tr_io eo
     | fetch _ co' => cases co.symm.trans co'; cases tr_io eo
     | send _ co' => cases co.symm.trans co'; cases tr_io eo
+    | arm _ co' => cases co.symm.trans co'; cases tr_io eo
     | early _ co' => cases co.symm.trans co'; cases tr_io eo
     | busy _ co' => cases co.symm.trans co'; cases tr_io eo
-    | elsewhere _ co' => rcases co' with ⟨co', _⟩ | co' <;> (cases co.symm.trans co'; cases tr_io eo)
+    | elsewhere _ co' => rcases co' with ⟨co', _⟩ | ⟨co', _⟩ <;> (cases co.symm.trans co'; cases tr_io eo)
     | lost _ co' => cases co.symm.trans co'
     | blind _ n =>
       refine absurd (fun j hj => ?_) n
@@ -902,6 +907,7 @@ theorem Inside.act (P : Placed u code) (I : Inside u p X H0 pc m0 l io s0 mem0 b
     | status h => cases t1.symm.trans h
     | fetch h => cases t1.symm.trans h
     | send h => cases t1.symm.trans h
+    | arm h => cases t1.symm.trans h
     | early h => cases t1.symm.trans h
     | busy h => cases t1.symm.trans h
     | elsewhere h => cases t1.symm.trans h
@@ -1160,9 +1166,10 @@ theorem compiled_go {u : ULay} {code : XCode} {cc : Machine.Code} {rd wr : Word 
     | status _ co' => cases co.symm.trans co'
     | fetch _ co' => cases co.symm.trans co'
     | send _ co' => cases co.symm.trans co'
+    | arm _ co' => cases co.symm.trans co'
     | early _ co' => cases co.symm.trans co'
     | busy _ co' => cases co.symm.trans co'
-    | elsewhere _ co' => rcases co' with ⟨co', _⟩ | co' <;> cases co.symm.trans co'
+    | elsewhere _ co' => rcases co' with ⟨co', _⟩ | ⟨co', _⟩ <;> cases co.symm.trans co'
     | lost _ co' => cases co.symm.trans co'
     | blind _ nx =>
       refine absurd (fun j hj => ?_) nx
@@ -1322,6 +1329,10 @@ theorem Doing.act {u' : ULay} (P : PlacedIo y code) (T : KTab s0.X) (cr : s0.cr3
     have g : PStep y u p c b.port _ := .send md hi e s
     rw [← g0] at g
     exact ⟨_, rfl, .inl ⟨_, g, R3 _ _ g, ⟨S.regs, S.words, S.stack, S.ktab, S.cr3⟩, I.prog, I.df, I.zf, fun q' e => by cases e; rfl, I.mem⟩⟩
+  | arm _ co' e =>
+    cases i <;> cases co.symm.trans co'
+    rw [g3] at e
+    exact absurd (.elsewhere md (.inr hi) (by rcases e with ⟨e, _⟩ | ⟨e, _⟩ <;> rw [e] <;> decide)) R1
   | early _ co' e s =>
     cases i <;> cases co.symm.trans co'
     rw [g3] at e; exact absurd (.early md hi e s) R1
@@ -1330,7 +1341,7 @@ theorem Doing.act {u' : ULay} (P : PlacedIo y code) (T : KTab s0.X) (cr : s0.cr3
     rw [g3] at e; exact absurd (.busy md hi e s) R1
   | elsewhere _ co' e =>
     rw [g3] at co' e
-    rcases co' with ⟨co', a⟩ | co' <;> cases i <;> cases co.symm.trans co'
+    rcases co' with ⟨co', a⟩ | ⟨co', a⟩ <;> cases i <;> cases co.symm.trans co'
     · exact absurd (.elsewhere md (.inl ⟨hi, a⟩) e) R1
     · exact absurd (.elsewhere md (.inr hi) e) R1
   | lost _ co' => cases co.symm.trans co'
@@ -1478,7 +1489,7 @@ theorem exists_same (u : ULay) (p : Nat) (c : Cpu) (hg : ∀ r, r < 16 → c.g r
     show (if _ then _ else if _ then _ else _) = _
     rw [if_neg (by omega), if_neg (fun h => by have := on_iff.1 h; omega), show 2305843009213693952 - 268435456 + j - (2305843009213693952 - 268435456) = j by omega]
 /-- a place for all the kernel's own code -/
-def code0 : XCode := fun a => match (List.range 76).find? (fun q => W (UserCode.ulay0.int.loc q) == a) with
+def code0 : XCode := fun a => match (List.range 79).find? (fun q => W (UserCode.ulay0.int.loc q) == a) with
   | some q => ((ucode[q]?).bind (tr UserCode.ulay0)).map (·, W (UserCode.ulay0.int.loc (q + 1)))
   | none => match (List.range 17).find? (fun q => W (Port.play0.loc q) == a) with
     | some q => (pcode[q]?).map fun i => (trp Port.play0 i, W (Port.play0.loc (q + 1)))
@@ -1486,9 +1497,9 @@ def code0 : XCode := fun a => match (List.range 76).find? (fun q => W (UserCode.
 theorem placed0 : Placed UserCode.ulay0 code0 ∧ PlacedIo Port.play0 code0 := by
   constructor
   · intro q i hi
-    have l : q < 76 := by have := (List.getElem?_eq_some_iff.1 hi).1; rwa [ucode_len] at this
-    have f : (List.range 76).find? (fun r => W (UserCode.ulay0.int.loc r) == W (UserCode.ulay0.int.loc q)) = some q := by
-      have : ∀ q, q < 76 → (List.range 76).find? (fun r => W (UserCode.ulay0.int.loc r) == W (UserCode.ulay0.int.loc q)) = some q := by decide +kernel
+    have l : q < 79 := by have := (List.getElem?_eq_some_iff.1 hi).1; rwa [ucode_len] at this
+    have f : (List.range 79).find? (fun r => W (UserCode.ulay0.int.loc r) == W (UserCode.ulay0.int.loc q)) = some q := by
+      have : ∀ q, q < 79 → (List.range 79).find? (fun r => W (UserCode.ulay0.int.loc r) == W (UserCode.ulay0.int.loc q)) = some q := by decide +kernel
       exact this q l
     have t : ∀ i ∈ ucode, (tr UserCode.ulay0 i).isSome = true := by decide +kernel
     obtain ⟨o, e⟩ := Option.isSome_iff_exists.1 (t i (List.mem_of_getElem? hi))
@@ -1496,7 +1507,7 @@ theorem placed0 : Placed UserCode.ulay0 code0 ∧ PlacedIo Port.play0 code0 := b
     unfold code0; rw [f]; dsimp only; rw [hi]; show ((tr _ i).map _) = _; rw [e]; rfl
   · intro q i hi
     have l : q < 17 := (List.getElem?_eq_some_iff.1 hi).1
-    have f : ∀ q, q < 17 → (List.range 76).find? (fun r => W (UserCode.ulay0.int.loc r) == W (Port.play0.loc q)) = none ∧ (List.range 17).find? (fun r => W (Port.play0.loc r) == W (Port.play0.loc q)) = some q := by decide +kernel
+    have f : ∀ q, q < 17 → (List.range 79).find? (fun r => W (UserCode.ulay0.int.loc r) == W (Port.play0.loc q)) = none ∧ (List.range 17).find? (fun r => W (Port.play0.loc r) == W (Port.play0.loc q)) = some q := by decide +kernel
     unfold code0; rw [(f q l).1, (f q l).2]; dsimp only; rw [hi]; rfl
 /-- **The hypotheses of the theorems can be met**, for every image of the first program: a place for the code, and a state on bytes in which `user` is called for the first time -/
 theorem possible (p : Nat) (img : Nat → Nat) (h : ∀ i, i < 8192 → img i < 2 ^ 64) : ∃ m s b, Inside UserCode.ulay0 p X2 (Trap.image p img) 4194304 m [] [] s b.st.mem b s := by

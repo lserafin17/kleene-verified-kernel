@@ -514,12 +514,12 @@ theorem whole_event_path (C : CompiledKernel complete cfg sel inl ra en img pc t
       exact nz _ r1 mt' T1 st h2
     | _ => cases eq
 /-- nothing is written or read after an interrupt by a device -/
-theorem irq_quiet {r r1 : Nat → Nat} {o1} (T : Trap.Talks 1 r o1 r1) : o1 = [] ∧ r1 = r := by
-  have a : Trap.asked 1 r = 256 := rfl
+theorem irq_quiet {v : Nat} {r r1 : Nat → Nat} {o1} (T : Trap.Talks (Trap.Entry.Event.irq v).why r o1 r1) : o1 = [] ∧ r1 = r := by
+  have a : Trap.asked (Trap.Entry.Event.irq v).why r = 256 := (if_neg fun h => Trap.Entry.irq_ne v h.1).trans (if_neg fun h => Trap.Entry.irq_ne v h.1)
   cases T with
   | quiet => exact ⟨rfl, rfl⟩
   | out h => rw [a] at h; omega
-  | inp h => cases h.1
+  | inp h => exact absurd h.1 (Trap.Entry.irq_ne v)
 /-- **Every process that is awake gets there**, if the timer interrupts the others; with at most `n` calls of `user` more -/
 theorem whole_turn_path (C : CompiledKernel complete cfg sel inl ra en img pc tp) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (hp : pc + 65536 ≤ 2 ^ 47) {q c} : ∀ (n : Nat) {l b ofs m k s0 s O mt}, TWHist cfg tp u img X l (.call b ofs m k s0 s) O →
     l.length + n ≤ 2 ^ 64 → Trap.Entry.Fine 0 X (Trap.image 0 img) s mt → s.mode = .user → live 0 mt.h q → Trap.awake 0 mt q → cr3 0 mt.h q * 4096 = c → Trap.dist (num mt.h (0 + 131124)) q < n →
@@ -533,10 +533,10 @@ theorem whole_turn_path (C : CompiledKernel complete cfg sel inl ra en img pc tp
       have a := (Trap.undisturbed F.reached lv (.cons st (.inl r) .nil)).1
       ⟨a, Trap.sleeps_itself F.reached lv ab st (fun h => r h.1) (fun h => r h.2.1), (Trap.trap_keeps F.reached lv (.inl r) st).2⟩
     obtain ⟨R, o1, r1, b2, ofs2, m2, k2, s2, s3, O3, mt3, P, u3, F3, T1, st⟩ := whole_event_path (A := Not c) C hi hp H (by omega) F i rfl fun _ _ m' T1 st z => by
-      obtain ⟨_, rfl⟩ := irq_quiet T1
+      obtain ⟨_, rfl⟩ := irq_quiet (v := 32) T1
       have ⟨a, _⟩ := after st
       exact Trap.halts_idle (Trap.Entry.Reached.snoc F.reached st) z a (Trap.live_able (Trap.Entry.Reached.snoc F.reached st) a)
-    obtain ⟨rfl, rfl⟩ := irq_quiet T1
+    obtain ⟨rfl, rfl⟩ := irq_quiet (v := 32) T1
     obtain ⟨a3, b3, c3⟩ := after st
     have g : TWStep cfg (Ge tp) u img (.call b ofs m k s0 s) O [] [] (some (.call b ofs m k s0 _, _)) := .code (.user i nofun)
     have H3 := P.hist ((List.append_nil l) ▸ H.go g)
@@ -556,15 +556,15 @@ theorem whole_comes_back (C : CompiledKernel complete cfg sel inl ra en img pc t
   obtain ⟨mt, F⟩ := Trap.Entry.Tlb.hist_fine Hs md
   obtain ⟨hc, q, r⟩ := F.runs md
   have l16 : mt.r 16 < 2 ^ 47 := by rw [F.shows.r md 16 (by decide)]; exact low
-  have after : ∀ {m'}, Trap.Step 0 mt (.trap 1) m' → live 0 m'.h q ∧ Trap.awake 0 m' q ∧ cr3 0 m'.h q = cr3 0 mt.h q := fun st =>
-    have A : Trap.Away 0 q mt _ := .cons st (.inr ⟨rfl, l16⟩) .nil
+  have after : ∀ {m'}, Trap.Step 0 mt (.trap (Trap.Entry.Event.irq v).why) m' → live 0 m'.h q ∧ Trap.awake 0 m' q ∧ cr3 0 m'.h q = cr3 0 mt.h q := fun st =>
+    have A : Trap.Away 0 q mt _ := .cons st (.inr ⟨Trap.Entry.beat_irq v, l16⟩) .nil
     have a := (Trap.undisturbed F.reached r.1 A).1
-    ⟨a, Trap.sleeps_itself F.reached r.1 (Trap.runs_awake F.reached r) st (fun ⟨_, w, e, E⟩ => Trap.tick ⟨rfl, l16⟩ ((show w = 1 by injection e with e; exact e.symm) ▸ E)) (fun h => absurd h.1 (by intro h; injection h with h; cases h)), Trap.Entry.away_cr3 F.reached r.1 A⟩
+    ⟨a, Trap.sleeps_itself F.reached r.1 (Trap.runs_awake F.reached r) st (fun ⟨_, w, e, E⟩ => Trap.Entry.irq_goes_on v l16 ((show w = _ by injection e with e; exact e.symm) ▸ E)) (fun h => absurd h.1 (by intro h; injection h with h; exact Trap.Entry.irq_ne v h)), Trap.Entry.away_cr3 F.reached r.1 A⟩
   obtain ⟨R, o1, r1, b2, ofs2, m2, k2, s2, s3, O3, mt3, P, u3, F3, T1, st⟩ := whole_event_path (A := Not s.cr3) C hi hp H (by omega) F i rfl fun _ _ m' T1 st z => by
-    obtain ⟨_, rfl⟩ := irq_quiet T1
+    obtain ⟨_, rfl⟩ := irq_quiet (v := v) T1
     have ⟨a, _⟩ := after st
     exact Trap.halts_idle (Trap.Entry.Reached.snoc F.reached st) z a (Trap.live_able (Trap.Entry.Reached.snoc F.reached st) a)
-  obtain ⟨rfl, rfl⟩ := irq_quiet T1
+  obtain ⟨rfl, rfl⟩ := irq_quiet (v := v) T1
   obtain ⟨a3, b3, c3⟩ := after st
   have H3 := P.hist ((List.append_nil l) ▸ H.go (.code (.user i nofun)))
   obtain ⟨l', b', ofs', m', k', s0', s', O', P', n', e⟩ := whole_turn_path C hi hp 16 H3 (by rw [List.length_append]; show l.length + 1 + 16 ≤ _; omega) F3 u3 a3 b3 (c := s.cr3) (by rw [c3, hc, ← r.2]) (Nat.mod_lt _ (by decide))
@@ -605,7 +605,7 @@ theorem whole_calls_back (C : CompiledKernel complete cfg sel inl ra en img pc t
   have i2 : UStep u.int 0 s3 (.event (.exc 13)) (Trap.Entry.deliver u.int s3 (.exc 13) 0 0 0) := .event u3 (by decide : 13 < 32)
   have after2 : ∀ {m'}, Trap.Step 0 mt3 (.trap 2) m' → live 0 m'.h q ∧ Trap.awake 0 m' q ∧ cr3 0 m'.h q = cr3 0 mt3.h q := fun st2 =>
     have ⟨a, c⟩ := Trap.trap_keeps F3.reached a3 (.inl nr) st2
-    ⟨a, Trap.wakes F3.reached st2 (.inl ⟨x, rx, 2, rfl, .inl (Nat.le_refl 2)⟩) a, c⟩
+    ⟨a, Trap.wakes F3.reached st2 (.inl ⟨x, rx, 2, rfl, .inl ⟨Nat.le_refl 2, by decide⟩⟩) a, c⟩
   obtain ⟨R2, o2, r2, b4, ofs4, m4, k4, s4, s5, O5, mt5, P2, u5, F5, T2, st2⟩ := whole_event_path (A := Not s.cr3) C hi hp H3 (by rw [List.length_append]; show l.length + 1 + 1 ≤ _; omega) F3 i2 rfl fun _ _ m' T2 st2 z => by
     obtain ⟨_, rfl⟩ := exc_quiet T2
     have ⟨a, _⟩ := after2 st2

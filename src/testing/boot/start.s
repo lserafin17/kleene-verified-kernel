@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Start-up code: from the state in which QEMU starts a PVH kernel (32 bits, no paging) to 64 bits with the kernel mapped at
-# -2 GB, segments, interrupt table, task state segment, interrupt controllers and timer.  The tables are data, which link.ld makes.
+# -2 GB, segments, interrupt table, task state segment, interrupt controllers, timer and serial port.  The tables are data, which link.ld makes.
 # Verified, as bytes: `start32` and `start64l` are `front` in Early.lean, what follows is `boot` in StartUp.lean (asm/KernelStarts.lean).
 .set V, 0xffffffff80000000
 .section .note.Xen,"a",@note
@@ -47,7 +47,7 @@ start64:
     mov $40, %eax
     ltr %ax
     lidt idtr(%rip)
-    # interrupt controllers: vectors 32 to 47, no acknowledgement needed (AEOI), only the timer
+    # interrupt controllers: vectors 32 to 47, no acknowledgement needed (AEOI), only the timer and the first serial port
 .macro tell v, p
     mov $\v, %eax
     out %al, $\p
@@ -60,17 +60,25 @@ start64:
     tell 2, 0xa1
     tell 3, 0x21
     tell 3, 0xa1
-    tell 0xfe, 0x21
+    tell 0xee, 0x21
     tell 0xff, 0xa1
     tell 0x34, 0x43
     mov divisor(%rip), %eax
     out %al, $0x40
     shr $8, %eax
     out %al, $0x40
+    # the serial port interrupts when a character has come in: its register for that, and the output that lets its interrupts out
+.macro arm v, p
+    mov $\p, %edx
+    mov $\v, %eax
+    out %al, (%dx)
+.endm
+    arm 1, 0x3f9
+    arm 11, 0x3fc
     # build_cc.sh puts something else in place of the next three lines
     lea stack_top(%rip), %rsp
     mov $0x400000, %esi
-    jmp stub_65
+    jmp stub_68
 .section .rodata
 .globl gdtr32
 gdtr32: .word 8*7-1

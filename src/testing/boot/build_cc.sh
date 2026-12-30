@@ -77,7 +77,7 @@ jnz 1f
 movq %cr3, %rcx
 cmpq \$0xffc000, %rcx
 jne 1f
-cmpq \$2, %rax
+cmpq \$3, %rax
 ja 1f
 leaq COUNT(%rip), %rcx
 incq (%rcx,%rax,8)
@@ -122,7 +122,7 @@ open('kernel_cc.rs', 'w').write(s)
 s = open('start.s').read()
 a = '''    lea stack_top(%rip), %rsp
     mov \$0x400000, %esi
-    jmp stub_65
+    jmp stub_68
 '''
 assert a in s
 # the processor uses \`stack_top\` when it enters the kernel; the program has a stack of its own

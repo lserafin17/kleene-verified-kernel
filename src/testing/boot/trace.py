@@ -41,7 +41,7 @@ def trace(out, limit, rng):
     trips = 0
     try:
         g = Gdb()
-        S = {run.sym("stub_%d" % i) + V: i for i in range(68)}
+        S = {run.sym("stub_%d" % i) + V: i for i in range(71)}
         A = {i: a for a, i in S.items()}
         top, K = run.sym("stack_top") + V, run.sym("KERNEL") + V
         def kstate():
@@ -55,29 +55,33 @@ def trace(out, limit, rng):
             """from the first instruction of the entry code until a program runs again"""
             while True:
                 s = kstate(); put("S", s)
-                if s[0] in (37, 66):
+                if s[0] in (40, 69):
                     g.cmd("Z1,%x,1" % A[s[0] + 1]); g.cmd("c"); g.cmd("z1,%x,1" % A[s[0] + 1])
-                elif s[0] == 63: put("H", []); return False
+                elif s[0] == 66: put("H", []); return False
                 else:
                     g.step()
-                    if s[0] == 62:
+                    if s[0] == 65:
                         r = g.regs(); put("U", r[:18] + [g.cr3()]); return r
-        g.cmd("Z1,%x,1" % A[65]); g.cmd("c"); g.cmd("z1,%x,1" % A[65])
+        g.cmd("Z1,%x,1" % A[68]); g.cmd("c"); g.cmd("z1,%x,1" % A[68])
         # the kernel's own page tables, as they are in the memory, and where the instructions are
-        put("B", [K, top] + g.mem(V + (4092 * 512 + 511) * 8, 1) + g.mem(V + (4094 * 512 + 510) * 8, 1) + [w for i in range(0, 512, 64) for w in g.mem(V + 4093 * 4096 + 8 * i, 64)] + [A[i] for i in range(68)])
+        put("B", [K, top] + g.mem(V + (4092 * 512 + 511) * 8, 1) + g.mem(V + (4094 * 512 + 510) * 8, 1) + [w for i in range(0, 512, 64) for w in g.mem(V + 4093 * 4096 + 8 * i, 64)] + [A[i] for i in range(71)])
         r = kernel(); cr3, fresh = 0, True
         while r and trips < limit:
             u, cr3 = r, g.cr3() if fresh else cr3
             fresh = False
             # what is the next instruction?
             m = g.cmd("m%x,2" % u[16])
-            g.step(rng.random() < 0.01); r = g.regs()
+            irq = rng.random() < 0.01
+            # in single steps the timer is always waiting, and it comes before the serial port; so half of the times it is switched off
+            if irq: q.hmp("o /b 0x21 " + rng.choice(["0xef", "0xee"]))
+            g.step(irq); r = g.regs()
             if r[16] in S:
                 i = S[r[16]]; trips += 1
                 # a device can come first, before an instruction `int` is executed; then the stored address is that of this instruction, not of the next
-                first = i == 3 and g.mem(r[7], 1)[0] == u[16]
-                kind = (2, 32) if first else (0, 128 if m[:2] == "cd" and m[2:] == "80" else int(m[2:], 16)) if m[:2] == "cd" else (0, 3) if m[:2] == "cc" else (2, 32) if i == 3 else (1, 0 if i == 6 else 13)
-                st = g.mem(r[7], 1)[0] if i == 7 else 0
+                dev = {3: (2, 32), 6: (2, 36)}.get(i)
+                first = dev and g.mem(r[7], 1)[0] == u[16]
+                kind = dev if first else (0, 128 if m[:2] == "cd" and m[2:] == "80" else int(m[2:], 16)) if m[:2] == "cd" else (0, 3) if m[:2] == "cc" else dev or (1, 0 if i == 9 else 13)
+                st = g.mem(r[7], 1)[0] if i == 10 else 0
                 put("D", u[:18] + [u[18], u[19], cr3, *kind, st])
                 r = kernel(); fresh = True
     except (EOFError, socket.timeout) as e: out.write("X\n"); print("lost QEMU:", repr(e))

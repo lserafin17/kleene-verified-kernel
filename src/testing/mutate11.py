@@ -8,27 +8,30 @@ S = open("Entry.lean").read()
 a = S.index("def code : List Instr := ["); b = S.index("/-! ## Part 2.")
 head, body, rest = S[:a], S[a:b], S[b:]
 ins = [(m.start(), m.end()) for m in re.finditer(r'\.(?:push|pushm|pop|st|ld|lea|call|test|jz|jmp|imm|shl|cr3)(?: (?:\([^)]*\)|"[a-z]*"|\w+))+|\.cld|\.iretq|\.hlt', body)]
-assert len(ins) == 68, len(ins)
+assert len(ins) == 71, len(ins)
 def rep(i, t): return head + body[:ins[i][0]] + t + body[ins[i][1]:] + rest
 M = []
 for i, (u, v) in enumerate(ins):
     t = body[u:v]
-    if i == 64: continue                                            # never executed
+    if i == 67: continue                                            # never executed
     M.append((f"{i}: {t} left out", rep(i, f".jmp {i + 1}")))
     if m := re.match(r"\.st \(fr (\d+)\) (\d+)", t):
         M.append((f"{i}: {t} stores the next register", rep(i, f".st (fr {m[1]}) {(int(m[2]) + 1) % 16}")))
         M.append((f"{i}: {t} stores to the next place", rep(i, f".st (fr {(int(m[1]) + 1) % 18}) {m[2]}")))
     if m := re.match(r"\.ld (\d+) \(fr (\d+)\)", t): M.append((f"{i}: {t} loads the next word", rep(i, f".ld {m[1]} (fr {int(m[2]) + 1})")))
     if m := re.match(r"\.pushm \(fr (\d+)\)", t): M.append((f"{i}: {t} takes the word before", rep(i, f".pushm (fr {int(m[1]) - 1})")))
-for i, t in [(1, ".push 1"), (1, ".push 2"), (4, ".push 0"), (4, ".push 2"), (7, ".push 0"), (7, ".push 1"), (0, ".push 5"), (2, ".jmp 9"), (5, ".jmp 9"), (39, ".jz 38"), (40, ".shl 0 11"), (42, ".push 16"), (45, ".push 8"), (45, ".push uss"), (67, ".jmp 40"), (67, ".jmp 37"), (37, '.call "boot"'),
-             (34, ".imm 0 16764928"), (34, ".imm 0 16769024"), (34, ".imm 0 16777216"), (34, ".imm 0 16760833"), (34, ".imm 1 kcr3")]:
+for i, t in [(1, ".push 1"), (1, ".push 2"), (4, ".push 0"), (4, ".push 2"), (4, ".push 3"), (7, ".push 0"), (7, ".push 1"), (7, ".push 2"), (8, ".jmp 12"), (10, ".push 0"), (10, ".push 1"), (0, ".push 5"), (2, ".jmp 12"), (5, ".jmp 12"), (42, ".jz 41"), (43, ".shl 0 11"), (45, ".push 16"), (48, ".push 8"), (48, ".push uss"), (70, ".jmp 43"), (70, ".jmp 40"), (37, '.call "boot"'),
+             (37, ".imm 0 16764928"), (37, ".imm 0 16769024"), (37, ".imm 0 16777216"), (37, ".imm 0 16760833"), (37, ".imm 1 kcr3")]:
     M.append((f"{i}: {body[ins[i][0]:ins[i][1]]} becomes {t}", rep(i, t)))
 def sub(x, y): assert rest.index(x) < rest.index("/-! ## Part 3."), x; M.append((f"{x} becomes {y}".replace("\n", ""), head + body + rest.replace(x, y, 1)))
 sub("then (3, false) else if hasErr v", "then (3, true) else if hasErr v")
 sub("if v = 128 then (0, true)", "if v = 128 then (0, false)")
-sub("if hasErr v then (7, false) else", "if hasErr v then (6, false) else")
-sub("else (6, false)\n", "else (7, false)\n")
-sub("else (6, false)\n", "else (6, true)\n")
+sub("if hasErr v then (10, false) else", "if hasErr v then (9, false) else")
+sub("else (9, false)\n", "else (10, false)\n")
+sub("else (9, false)\n", "else (9, true)\n")
+sub("if v = 36 then (6, false)", "if v = 36 then (3, false)")
+sub("if v = 36 then (6, false)", "if v = 36 then (6, true)")
+sub("if v = 36 then (6, false)", "if v = 37 then (6, false)")
 sub("else if 32 ≤ v then (3, false)", "else if 33 ≤ v then (3, false)")
 def proofs(src):
     with tempfile.TemporaryDirectory() as d:

@@ -214,6 +214,14 @@ def patient(rng, n, ends):
 def last(ends):
     """sleeps again and again until the answer is 1: then nobody else is awake"""
     return "xorl %r14d, %r14d\n1:\n" + NAP + "cmpq $1, %rax; je 2f; ja 9f; jmp 1b\n" + f"2: cmpq ${ends + 2}, %r14; ja 9f\n" + done("0x600d") + "9:\n" + done("0xbad")
+def dozer(i, to, words, most):
+    """like `reader`, but sleeps when there is no character.  Somebody else, `receiver`, is awake until it has a message from all of these, so the answer is always 0.  Each answer 0 needs a character, a message or the end of a process, so there are not more than `most`.  If a
+    character woke nobody, it would sleep for ever, and `receiver` would wait for ever"""
+    s = f"xorl %r14d, %r14d\n1: movq $8, %rax; int $0x80\n" + check(0) + "cmpq $256, %rdi; ja 9f; jne 2f\n" + NAP + check(0) + "jmp 1b\n"
+    s += f"2: movq %rdi, %r13; orq ${i << 6}, %rdi; movq $7, %rax; int $0x80\n" + check(0) + f"cmpq $63, %r13; jne 1b\ncmpq ${most}, %r14; ja 9f\n"
+    for j, x in enumerate(words): s += f"movabs ${x}, %rax; movq %rax, ({D+0x400+8*j})\n"
+    s += "3:\n" + sysc(3, to, D + 0x400, 8) + "cmpq $5, %rax; je 3b\n" + check(0)
+    return s + done("0x600d") + "9:\n" + done("0xbad")
 def evil(code): return "movq $0x800000, %rsp\n" + code + "\n" + done("0xbad")
 def privileged(rng):
     """flags that a program can't change stay as they are, also through the kernel"""
@@ -240,6 +248,9 @@ def scenario(name, seed):
     if name == "sleep":        # senders that don't sleep; two that sleep in turn; one that waits for processes; one that waits until nobody else is awake
         a, t = sender(rng, 1, 6); b, u = sender(rng, 1, 6); n = rng.choice([1, 20, 60]); m = rng.choice([5, 30]); ends = m + 8
         return [(sleepy(12, ends), 0x600d, (t + u) % 2**64), (a, 0x600d, None), (pair(True, 4, n, ends), 0x600d, None), (pair(False, 3, n, ends), 0x600d, None), (b, 0x600d, None), (patient(rng, m, ends), 0x600d, None), (last(ends), 0x600d, None)]
+    if name == "typed":        # several programs sleep until something is typed; one is awake until all of them have ended their work.  It is the first, so that their messages can't get into the window of its loader
+        n = rng.randrange(1, 5); ws = [[rng.getrandbits(64) | 1 for _ in range(8)] for _ in range(n)]; most = len(incoming(n, seed)) + n + 5
+        return [(receiver(n), 0x600d, sum(map(sum, ws)) % 2**64)] + [(dozer(i, 1, ws[i], most), 0x600d, ("reads", n, seed)) for i in range(n)] + [(spin(rng, 300), 0x600d, None)]
     if name == "stop": return [(evil(rng.choice(list(EVIL.values()))), 0, None) for _ in range(2)]     # everything is over soon
     if name.startswith("evil"):
         ks = list(EVIL)[int(name[4:]) * 6:][:6]
@@ -248,8 +259,9 @@ def scenario(name, seed):
 def typed(ps):
     """what comes in at the serial port: random characters below 63, and a 63 for each program that reads"""
     n = max([t[1] for _, _, t in ps if isinstance(t, tuple)], default=0)
-    if not n: return b""
-    rng = random.Random(1000 + next(t[2] for _, _, t in ps if isinstance(t, tuple)))
+    return incoming(n, next(t[2] for _, _, t in ps if isinstance(t, tuple))) if n else b""
+def incoming(n, seed):
+    rng = random.Random(1000 + seed)
     return bytes(rng.randrange(63) for _ in range(rng.choice([0, 5, 100, 700]))) + b"\x3f" * n
 def assemble(src, at=0x400000):
     open("prog.s", "w").write(".text\n.code64\n" + src)

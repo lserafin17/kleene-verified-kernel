@@ -37,7 +37,7 @@ abbrev rdi : Reg := 5
 /-- no program runs whose page tables are at `c`.  (A condition on the step from `b` to `b'`, if a program runs in `b`) -/
 def Elsewhere (c : Word) (b _ : Proc) : Prop := b.cr3 ≠ c
 /-- **The program that runs in `b` ends with this step**: the processor enters the kernel, and that is because of an exception, or the program has got to the upper half, or it has asked for its end: `int 128` with 6 in rax -/
-def Over (u : ULay) (b b' : Proc) : Prop := b'.prog = none ∧ (b'.ip = W (u.int.loc 6) ∨ b'.ip = W (u.int.loc 7) ∨ 2 ^ 47 ≤ b.ip.toNat ∨ b'.ip = W (u.int.loc 0) ∧ b.st.g rax = 6)
+def Over (u : ULay) (b b' : Proc) : Prop := b'.prog = none ∧ (b'.ip = W (u.int.loc 9) ∨ b'.ip = W (u.int.loc 10) ∨ 2 ^ 47 ≤ b.ip.toNat ∨ b'.ip = W (u.int.loc 0) ∧ b.st.g rax = 6)
 /-- the program whose page tables are at `c` doesn't end -/
 def Lasts (u : ULay) (c : Word) (b b' : Proc) : Prop := b.cr3 = c → ¬ Over u b b'
 /-- a condition on steps of this machine says at least what one says about the other -/
@@ -59,17 +59,19 @@ theorem means_lasts {u : ULay} {c : Word} : Means u (Lasts u c) (Lives u c.toNat
           show (if (Trap.Entry.idt n).2 then (n, false) else (13, true)) = _
           rw [if_neg]; unfold Trap.Entry.idt; rw [if_neg e]; split
           · nofun
-          · split <;> nofun
+          · split
+            · nofun
+            · split <;> nofun
         rw [this] at i; exact .inr (.inl i)
     | exc v =>
       have ok : v < 32 := ok
       have i : b'.ip = W (u.int.loc (Trap.Entry.idt v).1) := i
       unfold Trap.Entry.idt at i
-      rw [if_neg (by omega), if_neg (by omega)] at i
+      rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)] at i
       split at i
       · exact .inr (.inl i)
       · exact .inl i
-    | irq v => exact absurd E (by show ¬ 2 ≤ 1; decide)
+    | irq v => have := Trap.beat_iff.1 (Trap.Entry.beat_irq v); omega
   · exact .inr (.inr (.inl (by rw [tip]; exact E)))
   · refine .inr (.inr (.inr ⟨?_, BitVec.eq_of_toNat_eq ((S.regs rax).trans E')⟩))
     cases ev with
@@ -78,7 +80,7 @@ theorem means_lasts {u : ULay} {c : Word} : Means u (Lasts u c) (Lives u c.toNat
       · subst e; exact i
       · exact absurd E (by show (if n = 128 then 0 else 2) ≠ 0; rw [if_neg e]; decide)
     | exc v => cases E
-    | irq v => cases E
+    | irq v => exact absurd E (Trap.Entry.irq_ne v)
 
 /-! ## Part 2. One step -/
 section
@@ -381,22 +383,27 @@ theorem Begun.left (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (big : 
     | status q => cases q.symm.trans ef'
     | fetch q => cases q.symm.trans ef'
     | send q => cases q.symm.trans ef'
+    | arm q => cases q.symm.trans ef'
     | comp q => have := Option.some.inj eo; rw [this] at z; cases z
     | write q => have := Option.some.inj eo; rw [this] at z; exact absurd (z.symm.trans ef') nofun
     | @event f' e cs ss err q ok => exact ⟨e, g, f, d, cs, ss, err, ef, ow, ok, by cases q.symm.trans ef'; exact Option.some.inj eo⟩
     | _ => cases eo
 
-/-- **While a program runs, the timer can interrupt it**, at any moment: so there are such steps, whatever has happened before -/
-theorem Begun.timer (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (big : n < 2 ^ 64) (h : t.x.p.prog.isSome) : ∃ t1, Interrupted u t (.irq 32) t1 := by
+/-- **While a program runs, the timer (32) and the serial port (36) can interrupt it**, at any moment: so there are such steps, whatever has happened before -/
+theorem Begun.device (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (big : n < 2 ^ 64) (h : t.x.p.prog.isSome) {v : Nat} (hv : v = 32 ∨ v = 36) : ∃ t1, Interrupted u t (.irq v) t1 := by
   obtain ⟨Ck, hi, B, Rm, F, Fi, s, H, n0⟩ := Bg
   obtain ⟨R', s⟩ := tlb_runs Ck hi B Rm F Fi s H n0 R (by omega)
   have V := ((R'.inv Ck hi B (by omega)).mid (by omega)).free B.tab
   have S := Fi.set s.1 V
   obtain ⟨f, ef⟩ := Option.isSome_iff_exists.1 h
-  have c : t.x.comes (.irq 32) := ⟨by decide, .inr (.inr (.inl (by rw [s.1.regs.pic1]; exact ⟨0, by decide, rfl, .inl (by decide)⟩)))⟩
-  have ok : (Event.irq 32).ok := ⟨by decide, by decide, by decide⟩
-  have g : StartUp.Step t.x _ := .mk (d := t.x.p.port) (Trap.Entry.Port.Own.refl _) (.event (x := t.x.uart t.x.p.port) (f := f) (e := .irq 32) (cs := 0) (ss := 0) (err := 0) ef c)
-  have q : (t.x.uart t.x.p.port).enter f (.irq 32) 0 0 0 = some (OneCpu.Proc.deliver u t.x.p f (.irq 32) 0 0 0) := StartUp.enter_is S V ok
+  have c : t.x.comes (.irq v) := ⟨by omega, .inr (.inr (.inl (by
+    rw [s.1.regs.pic1]
+    rcases hv with rfl | rfl
+    · exact ⟨0, by decide, rfl, .inl (by decide)⟩
+    · exact ⟨4, by decide, rfl, .inl (by decide)⟩)))⟩
+  have ok : (Event.irq v).ok := ⟨by omega, by omega, by omega⟩
+  have g : StartUp.Step t.x _ := .mk (d := t.x.p.port) (Trap.Entry.Port.Own.refl _) (.event (x := t.x.uart t.x.p.port) (f := f) (e := .irq v) (cs := 0) (ss := 0) (err := 0) ef c)
+  have q : (t.x.uart t.x.p.port).enter f (.irq v) 0 0 0 = some (OneCpu.Proc.deliver u t.x.p f (.irq v) 0 0 0) := StartUp.enter_is S V ok
   rw [q] at g
   exact ⟨_, .step g, f, t.x.p.port, 0, 0, 0, ef, Trap.Entry.Port.Own.refl _, ok, rfl⟩
 
@@ -414,12 +421,21 @@ def Alike (t t' : TFull) (va : Nat) (a : X86.Acc) : Prop := ∀ M M', Uses t.old
 def Resumed (t t' : TFull) (but : List Reg) : Prop := (∀ r, r ∉ but → t'.x.p.st.g r = t.x.p.st.g r) ∧ t'.x.p.ip = t.x.p.ip ∧ t'.x.p.prog = t.x.p.prog
 /-- memory is as it was, for the program, except in its window -/
 def Undisturbed (u : ULay) (t t' : TFull) : Prop := ∃ q, Who u t.x.p q ∧ ∀ va a, Beside u t.x.p q va → Alike t t' va a
+/-- CR3 for the process `q`: the kernel's table has the frame of its top table -/
+def topOf (u : ULay) (b : Proc) (q : Nat) : Word := W ((kword u b (131076 + q) + 4095) * 4096)
 /-- **What a program notices**, from the state `t0` on, for ever.  In each case: `t` is any state that the machine gets to, in which a program runs, at an address in the lower half; it is interrupted; then any number of steps follow, of the kernel and of other programs, but none of this one; and in `t'` it runs again -/
 structure Notices (X : X86.PMem) (img : Nat → Nat) (u : ULay) (t0 : TFull) : Prop where
   /-- a program is left by an interrupt only -/
   left : ∀ {n t t1}, RunsT u t0 n t → n < 2 ^ 64 → t.x.p.prog.isSome → TStep t (some t1) → t1.x.p.prog = none → ∃ e, Interrupted u t e t1
   /-- the timer can interrupt it at any moment -/
   timer : ∀ {n t}, RunsT u t0 n t → n < 2 ^ 64 → t.x.p.prog.isSome → ∃ t1, Interrupted u t (.irq 32) t1
+  /-- ... and so can the serial port, which does it when a character has come in -/
+  port : ∀ {n t}, RunsT u t0 n t → n < 2 ^ 64 → t.x.p.prog.isSome → ∃ t1, Interrupted u t (.irq 36) t1
+  /-- **when something is typed, everybody runs soon, also whoever sleeps**: `q` is a process that is there when the port interrupts, whoever runs then.  It runs at the 16th time that a program gets the processor, at the latest.  (If it is the one that is interrupted, at an address in the lower half) -/
+  typed : ∀ {n t t1 n' k' t' q}, RunsT u t0 n t → Interrupted u t (.irq 36) t1 → q < 16 → kword u t.x.p (131076 + q) ≠ 0 → t.x.p.ip.toNat < 2 ^ 47 ∨ t.x.p.cr3 ≠ topOf u t.x.p q → Passes u (Elsewhere (topOf u t.x.p q)) t1 n' k' t' → n + n' < 2 ^ 64 →
+    k' ≤ 16 ∧ (k' = 16 → t'.x.p.prog.isSome → t'.x.p.cr3 = topOf u t.x.p q)
+  /-- ... and the kernel doesn't come to its end before that -/
+  typed_awaited : ∀ {n t t1 n' k' t' q}, RunsT u t0 n t → Interrupted u t (.irq 36) t1 → q < 16 → kword u t.x.p (131076 + q) ≠ 0 → t.x.p.ip.toNat < 2 ^ 47 ∨ t.x.p.cr3 ≠ topOf u t.x.p q → Passes u (Elsewhere (topOf u t.x.p q)) t1 n' k' t' → n + n' < 2 ^ 64 → ¬ Ended t'.x.p
   /-- **an interrupt by a device isn't noticed**: all registers are as they were, and so is what the program finds in its memory, except in its window; and nothing has gone over the wire for it -/
   unnoticed : ∀ {n t v t1 n' k' t'}, RunsT u t0 n t → Interrupted u t (.irq v) t1 → Passes u (Elsewhere t.x.p.cr3) t1 n' k' t' → n + n' < 2 ^ 64 → t'.x.p.prog.isSome → t'.x.p.cr3 = t.x.p.cr3 → t.x.p.ip.toNat < 2 ^ 47 →
     Resumed t t' [] ∧ Undisturbed u t t'
@@ -499,12 +515,10 @@ theorem goes_on_ {b : Proc} {f : Word} {c : Cpu} (M : Mirror X u b f c) (low : b
   have ne : ∀ x : Nat, x < 2 ^ 64 → b.st.g rax ≠ BitVec.ofNat 64 x → c.g 0 ≠ x := fun x lx n e => n (BitVec.eq_of_toNat_eq (by rw [ra, e, BitVec.toNat_ofNat, Nat.mod_eq_of_lt lx]))
   have low : c.ip < 2 ^ 47 := M.ip ▸ low
   rcases ev with ⟨v, rfl⟩ | ⟨rfl, n6, n10⟩
-  · refine ⟨?_, nofun⟩
-    show ¬ (2 ≤ 1 ∨ 2 ^ 47 ≤ c.ip ∨ 1 = 0 ∧ c.g 0 = 6)
-    omega
+  · exact ⟨Trap.Entry.irq_goes_on v low, fun h => absurd h (Trap.Entry.irq_ne v)⟩
   · refine ⟨?_, fun _ => ne 10 (by decide) n10⟩
     have := ne 6 (by decide) n6
-    show ¬ (2 ≤ 0 ∨ 2 ^ 47 ≤ c.ip ∨ 0 = 0 ∧ c.g 0 = 6)
+    show ¬ ((2 ≤ 0 ∧ 0 ≠ 3) ∨ 2 ^ 47 ≤ c.ip ∨ 0 = 0 ∧ c.g 0 = 6)
     omega
 /-- the kernel doesn't end while the program waits for its turn -/
 theorem Begun.awaited_ (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (I : Interrupted u t e t1) (Q : Passes u (Elsewhere t.x.p.cr3) t1 n' k' t') (low : t.x.p.ip.toNat < 2 ^ 47) (ev : (∃ v, e = .irq v) ∨ e = .int 128 ∧ t.x.p.st.g rax ≠ 6 ∧ t.x.p.st.g rax ≠ 10) (big : n + n' < 2 ^ 64) : ¬ Ended t'.x.p := fun E => by
@@ -540,10 +554,57 @@ theorem Begun.turn_ (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (I : I
     | none =>
       rw [begins_none ez]
       exact ⟨(ih (by omega)).1, fun _ h => by first | cases h | (rw [ez] at h; cases h)⟩
+omit [End] in
+/-- a process of the kernel's table, in the other model -/
+theorem Mirror.there {b : Proc} {f : Word} {c : Cpu} (M : Mirror X u b f c) {q} (hq : q < 16) (h : kword u b (131076 + q) ≠ 0) : live 0 c.h q ∧ topOf u b q = W (cr3 0 c.h q * 4096) := by
+  have e := M.word (i := 131076 + q) (by omega)
+  rw [show 0 + (131076 + q) = 0 + 131076 + q by omega] at e
+  exact ⟨⟨hq, by rw [← e]; exact h⟩, by unfold topOf; rw [e]; rfl⟩
+/-- the kernel doesn't end while somebody who has been woken waits for its turn -/
+theorem Begun.typed_awaited_ (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (I : Interrupted u t (.irq 36) t1) {q} (hq : q < 16) (there : kword u t.x.p (131076 + q) ≠ 0) (low : t.x.p.ip.toNat < 2 ^ 47 ∨ t.x.p.cr3 ≠ topOf u t.x.p q)
+    (Q : Passes u (Elsewhere (topOf u t.x.p q)) t1 n' k' t') (big : n + n' < 2 ^ 64) : ¬ Ended t'.x.p := fun E => by
+  obtain ⟨f, ef⟩ := Option.isSome_iff_exists.1 I.prog
+  have R1 := runsT_prog R I.prog I.1
+  obtain ⟨Ck, hi, B, Rm, F, Fi, s, H, n0⟩ := Bg
+  have Go' := (tlb_runs Ck hi B Rm F Fi s H n0 (Q.runs R1) (by omega)).1
+  obtain ⟨m1, l, o, s0, c, c1, Hs, i, M, _, F1⟩ := follow_event Ck hi B means_elsewhere (tlb_runs Ck hi B Rm F Fi s H n0 R (by omega)).1 ef I.2 (Q.paths Ck hi B Rm F Fi s H n0 R1 (by omega)) (by omega)
+  cases F1 with
+  | user K _ _ _ I' _ _ => exact absurd (I'.safe B.user_).2.choose_spec (ended_stops B.stop E)
+  | io K _ on_ D _ _ => exact absurd (D.safe (u' := u) B.io B.tab K.calm.cr3 on_).2.choose_spec (ended_stops B.stop E)
+  | kern K H' Al =>
+    obtain ⟨h, g⟩ := K.stops Ck hi B (by omega) E.2 H'
+    obtain ⟨lv, et⟩ := M.there hq there
+    have small := Trap.Entry.UserCode.root_small Hs M.user lv
+    rw [et, OneCpu.W_nat small] at Al
+    refine Trap.Entry.UserCode.user_typed_awaited Hs i lv (low.imp (fun h => M.ip ▸ h) fun h e => h ?_) Al g
+    rw [et]; exact BitVec.eq_of_toNat_eq (by rw [M.same.cr3, e, OneCpu.W_nat small])
+/-- after an interrupt by the port: the number of times that programs get the processor before `q` does -/
+theorem Begun.typed_ (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (I : Interrupted u t (.irq 36) t1) {q} (hq : q < 16) (there : kword u t.x.p (131076 + q) ≠ 0) (low : t.x.p.ip.toNat < 2 ^ 47 ∨ t.x.p.cr3 ≠ topOf u t.x.p q)
+    (Q : Passes u (Elsewhere (topOf u t.x.p q)) t1 n' k' t') : n + n' < 2 ^ 64 → k' ≤ 16 ∧ (k' = 16 → t'.x.p.prog.isSome → t'.x.p.cr3 = topOf u t.x.p q) := by
+  obtain ⟨f, ef⟩ := Option.isSome_iff_exists.1 I.prog
+  have run : ∀ {n' k' t' f'}, Passes u (Elsewhere (topOf u t.x.p q)) t1 n' k' t' → n + n' < 2 ^ 64 → t'.x.p.prog = some f' → k' ≤ 16 ∧ (k' = 16 → t'.x.p.cr3 = topOf u t.x.p q) := fun {n' k' t' f'} Q big ef' => by
+    obtain ⟨⟨m1, l, o, s0, c, c1, w, s0', c', Hs, i, P, M, M', _⟩, _, _⟩ := Bg.between means_elsewhere R I Q big ef ef'
+    obtain ⟨lv, et⟩ := M.there hq there
+    have small := Trap.Entry.UserCode.root_small Hs M.user lv
+    rw [et, OneCpu.W_nat small] at P
+    obtain ⟨a, b⟩ := Trap.Entry.UserCode.user_typed Hs i lv (low.imp (fun h => M.ip ▸ h) fun h e => h (by rw [et]; exact BitVec.eq_of_toNat_eq (by rw [M.same.cr3, e, OneCpu.W_nat small]))) P M'.user
+    exact ⟨a, fun h => by rw [et]; exact BitVec.eq_of_toNat_eq (by rw [M'.same.cr3, b h, OneCpu.W_nat small])⟩
+  induction Q with
+  | nil => exact fun _ => ⟨Nat.zero_le _, fun h => by cases h⟩
+  | @snoc n1 k1 y1 z Q ne g co ih =>
+    intro big
+    cases ez : z.x.p.prog with
+    | some fz => obtain ⟨a, b⟩ := run (Q.snoc ne g co) big ez; exact ⟨a, fun h _ => b h⟩
+    | none =>
+      rw [begins_none ez]
+      exact ⟨(ih (by omega)).1, fun _ h => by first | cases h | (rw [ez] at h; cases h)⟩
 /-- **Main theorem, for compiled kernels** -/
 theorem Begun.notices (Bg : Begun cf N img p X u y t0) : Notices X img u t0 where
   left := fun R big h g z => Bg.left R big h g z
-  timer := fun R big h => Bg.timer R big h
+  timer := fun R big h => Bg.device R big h (.inl rfl)
+  port := fun R big h => Bg.device R big h (.inr rfl)
+  typed := fun R I hq there low Q big => Bg.typed_ R I hq there low Q big
+  typed_awaited := fun R I hq there low Q big => Bg.typed_awaited_ R I hq there low Q big
   turn := fun R I Q big low ev => Bg.turn_ R I Q low ev big
   awaited := fun R I Q big low ev => Bg.awaited_ R I Q low ev big
   unnoticed := fun {n t v t1 n' k' t'} R I Q big h' cr low => by

@@ -46,7 +46,7 @@ def run(timeout=60):
         if q.mem(sym("PANICKED"), 1) != b"\0": return "panic", None, None, None
         n = struct.unpack("<Q", q.mem(sym("LOG"), 8))[0]
         l = struct.unpack(f"<{3 * n}Q", q.mem(sym("LOG") + 8, 24 * n))
-        return None, struct.unpack("<3Q", q.mem(sym("COUNT"), 24)), k, [l[3 * i:3 * i + 3] for i in range(n)]
+        return None, struct.unpack("<4Q", q.mem(sym("COUNT"), 32)), k, [l[3 * i:3 * i + 3] for i in range(n)]
     except (EOFError, OSError): return "QEMU ended (triple fault)", None, None, None
     finally: q.close()
 written = read = 0     # characters in all runs
@@ -83,9 +83,9 @@ def judge(ps, timeout=60):
     if any(k[131447:131463]): bad.append("frames are counted for a process that isn't there")
     if any(k[:4]): bad.append(f"frames are lost: {sum(bin(x).count('1') for x in k[:4])}")
     return "; ".join(bad), count + (len(log),)
-SCEN = ["spin", "memory", "message", "family", "generations", "greedy", "stop", "console", "input", "parent", "sleep"] + [f"evil{i}" for i in range((len(programs.EVIL) + 5) // 6)]
+SCEN = ["spin", "memory", "message", "family", "generations", "greedy", "stop", "console", "input", "parent", "sleep", "typed"] + [f"evil{i}" for i in range((len(programs.EVIL) + 5) // 6)]
 if __name__ == "__main__":
-    n, tot, fails = 0, [0, 0, 0, 0], 0
+    n, tot, fails = 0, [0] * 5, 0
     os.environ.pop("KEEP", None)
     for seed in range(int(sys.argv[1]) if len(sys.argv) > 1 else 3):
         for name in SCEN:
@@ -95,5 +95,5 @@ if __name__ == "__main__":
             e, c = judge(ps)
             n += 1; fails += bool(e)
             if c: tot = [a + b for a, b in zip(tot, c)]
-            print(name, seed, "calls, timer, faults, ends:", c, e or "ok", flush=True)
-    print(f"{n} runs, {fails} wrong; {tot[0]} system calls, {tot[1]} timer interrupts, {tot[2]} faults, {tot[3]} processes have ended, {written} characters written, {read} read")
+            print(name, seed, "calls, timer, faults, port, ends:", c, e or "ok", flush=True)
+    print(f"{n} runs, {fails} wrong; {tot[0]} system calls, {tot[1]} timer interrupts, {tot[2]} faults, {tot[3]} interrupts by the serial port, {tot[4]} processes have ended, {written} characters written, {read} read")

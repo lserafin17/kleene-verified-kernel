@@ -37,11 +37,11 @@ theorem Low.rom {S : Spots} {N : Nat} {r : Nat × Nat} (L : Low S N r) (ok : S.F
   · show x.toNat < S.int - 96 ∨ _; omega
   · show x.toNat < S.ksp ∨ _; omega
   · show x.toNat < S.lo ∨ _; omega
-/-- the bytes in the order of their addresses: the start-up code, with instructions 93 and 94 of the list, comes first -/
-def inOrder (l : List (Nat × List Nat)) : List (Nat × List Nat) := (l.drop 93).take 2 ++ (l.take 93 ++ l.drop 95)
+/-- the bytes in the order of their addresses: the start-up code, with instructions 96 and 97 of the list, comes first -/
+def inOrder (l : List (Nat × List Nat)) : List (Nat × List Nat) := (l.drop 96).take 2 ++ (l.take 96 ++ l.drop 98)
 theorem in_order {l : List (Nat × List Nat)} {x} (h : x ∈ l) : x ∈ inOrder l := by
-  have e : l = l.take 93 ++ ((l.drop 93).take 2 ++ l.drop 95) := by
-    rw [show l.drop 95 = (l.drop 93).drop 2 by rw [List.drop_drop], List.take_append_drop, List.take_append_drop]
+  have e : l = l.take 96 ++ ((l.drop 96).take 2 ++ l.drop 98) := by
+    rw [show l.drop 98 = (l.drop 96).drop 2 by rw [List.drop_drop], List.take_append_drop, List.take_append_drop]
   rw [e] at h
   unfold inOrder
   simp only [List.mem_append] at h ⊢

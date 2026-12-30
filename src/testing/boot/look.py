@@ -41,10 +41,12 @@ def entry(g, q, e, y, img):
         g.cmd("s"); t = q.hmp("info registers")
         if f("EIP" if "EIP=" in t else "RIP") != a: bad.append(f"instruction {i} of the start-up code leads elsewhere"); break
         if i == 14 and (f("CR0") | 16, f("CR4"), f("EFER"), f("CR3"), "CS64" in t) != (0x80010015, 0x20, 0xd00, 4092 * 4096, True): bad.append("not as Early.lean says at start64")
+    t9 = q.hmp("i /b 0x3f9") + q.hmp("i /b 0x3fc")
+    if [int(x.split("=")[1], 16) for x in t9.replace("\r", "").splitlines() if "=" in x] != [1, 11]: bad.append("the serial port doesn't interrupt")
     row = lambda n: [int(x, 16) for x in t[t.index(n + "=") + len(n) + 1:].split()[:2]]
     if row("GDT") != [s["gdt"], 55] or row("IDT") != [s["IDT"], 4095] or [int(x, 16) for x in t[t.index("TR =") + 4:].split()[:3]] != [40, s["tss"], 103]: bad.append("GDTR, IDTR or TR")
     p = {m[0]: m for m in re.findall(r"pic(\d): .*?imr=(\w+).*?irq_base=(\w+)", q.hmp("info pic"))}
-    if [int(x, 16) for x in p["0"][1:] + p["1"][1:]] != [0xfe, 32, 0xff, 40]: bad.append("the interrupt controllers")
+    if [int(x, 16) for x in p["0"][1:] + p["1"][1:]] != [0xee, 32, 0xff, 40]: bad.append("the interrupt controllers")
     return bad
 def look(opt, ps, e, y):
     bad = []; img = open("image.bin", "rb").read()

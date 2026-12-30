@@ -58,7 +58,7 @@ def spots(e, opt):
     for n, k, c in names(opt):
         a = y[f"f{n}"]
         T.append(f"(0x{a:x}, [1117240])" if k == "v" else f"(0x{a:x}, [])" if k == "x" else place(a, e.lengths(a, c)))
-    assert all(max(e.lengths(y[f], n)) < 16 for f, n in (("ustub_0", 76), ("port_0", 17)))
+    assert all(max(e.lengths(y[f], n)) < 16 for f, n in (("ustub_0", 79), ("port_0", 17)))
     # the start-up code: `lea own_top(%rip), %rsp` in front of the `call` of the kernel
     call = [a for a in e.addr if e.ins[a].startswith("call") and e.ins[a].endswith("<f64>")]; assert len(call) == 1
     lea = max(a for a in e.addr if a < call[0]); assert norm(e, e.ins[lea], [0, 0]) == f"leaq [;;;{y['own_top']}] %rsp", e.ins[lea]
@@ -70,7 +70,7 @@ def spots(e, opt):
     for a in code: norm(e, e.ins[a], cs)
     cs = sorted(set(cs[2:])); pre = "Opt." if opt == "true" else ""
     # the start-up code from `start64` up to the `lea`, and its data; nobody writes to what is between `rom[0]` and `rom[1]`, where the processor's tables are too
-    s64 = [a for a in e.addr if y["start64"] <= a < lea]; assert len(s64) == 40; at = lambda n: f"{n} := 0x{y[n]:x}"
+    s64 = [a for a in e.addr if y["start64"] <= a < lea]; assert len(s64) == 46; at = lambda n: f"{n} := 0x{y[n]:x}"
     book = f"def {pre}book : StartUp.Book := {{ code := 0x{y['start64']:x}, len := {place(0, e.lengths(y['start64'], len(s64)))[6:-1]}, {at('gdtr')}, {at('idtr')}, {at('gdt')}, idt := 0x{y['IDT']:x}, {at('tss')}, div := 0x{y['divisor']:x}, top := 0x{it:x} }}\n" + \
         f"def {pre}bootBytes : List (List Nat) := [" + ", ".join("[" + ", ".join(map(str, e.bytes(a, e.next[a] - a))) + "]" for a in s64) + "]\n"
     # ... and what comes before `start64`, of which objdump can't read the part with 32 bits
@@ -78,7 +78,7 @@ def spots(e, opt):
     book += f"def {pre}front : Early.Front := {{ code := 0x{y['start32']:x}, len := {fl}, gdtr := 0x{y['gdtr32']:x}, low := 0x{y['low_pdpt']:x} }}\n" + \
         f"def {pre}frontBytes : List (List Nat) := [" + ", ".join("[" + ", ".join(map(str, e.bytes(y["start32"] + sum(fl[:i]), n))) + "]" for i, n in enumerate(fl)) + "]\n"
     rom = (y["start64"], max([y["IDT"] + 4096] + [e.next[a] for a in code] + [a + 8 for a, _ in cs]))
-    return "{\n  T := [" + ",\n    ".join(T) + f"],\n  us := {place(y['ustub_0'], e.lengths(y['ustub_0'], 76))},\n  ps := {place(y['port_0'], e.lengths(y['port_0'], 17))},\n  ss := {place(lea, e.lengths(lea, 2))},\n" + \
+    return "{\n  T := [" + ",\n    ".join(T) + f"],\n  us := {place(y['ustub_0'], e.lengths(y['ustub_0'], 79))},\n  ps := {place(y['port_0'], e.lengths(y['port_0'], 17))},\n  ss := {place(lea, e.lengths(lea, 2))},\n" + \
         f"  int := 0x{it:x}, ksp := 0x{ks:x}, lo := 0x{lo:x}, hi := 0x{hi:x}, atop := 0x{top:x}, aroom := 0x{top - low:x} }}\n" + \
         f"def {pre}consts : List (Nat × Nat) := [" + ", ".join(f"(0x{a:x}, {v})" for a, v in cs) + f"]\ndef {pre}rom : Nat × Nat := (0x{rom[0]:x}, 0x{rom[1]:x})\n" + book
 def make():

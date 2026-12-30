@@ -34,23 +34,27 @@ theorem lives_irq {u : ULay} {c : Nat} {s : Cpu} {v cs ss err : Nat} (ok : (Even
   have md : Mode.kern (idt v).1 = Mode.kern (idt e.vec.1).1 := congrArg Cpu.mode q
   injection md with md
   obtain ⟨h1, _, h2⟩ := ok
-  rw [show idt v = (3, false) by unfold idt; rw [if_neg h2, if_pos h1]] at md
-  have three : ∀ n, n < 32 → (idt n).1 ≠ 3 := by decide
+  have lv : (idt v).1 = 3 ∨ (idt v).1 = 6 := by
+    by_cases c : v = 36
+    · subst c; exact .inr rfl
+    · unfold idt; rw [if_neg h2, if_neg c, if_pos h1]; exact .inl rfl
+  have three : ∀ n, n < 32 → (idt n).1 ≠ 3 ∧ (idt n).1 ≠ 6 := by decide
   cases e with
-  | irq w =>
-    show ¬ (2 ≤ 1 ∨ 2 ^ 47 ≤ s.ip ∨ 1 = 0 ∧ _)
-    omega
-  | exc w => exact absurd md.symm (three w ok')
+  | irq w => exact irq_goes_on w low
+  | exc w => have t := three w ok'; have md : (idt v).1 = (idt w).1 := md; omega
   | int n =>
     by_cases h : n = 128
-    · subst h; cases md
-    · refine absurd md.symm ?_
+    · subst h; have md : (idt v).1 = 0 := md; omega
+    · have t := three 13 (by decide)
       rw [show (Event.int n).vec = (13, true) by
         show (if (idt n).2 then (n, false) else (13, true)) = _
         rw [if_neg]; unfold idt; rw [if_neg h]; split
         · nofun
-        · split <;> nofun]
-      exact three 13 (by decide)
+        · split
+          · nofun
+          · split <;> nofun] at md
+      have md : (idt v).1 = (idt 13).1 := md
+      omega
 section
 variable {u : ULay} {p : Nat} {X : PMem} {H0 : Heap Val} {pc : Nat} {m0 : Mach} {l : List Round} {o : List Io} {T : List Io → Mach → Prop} {A : Cpu → Cpu → Prop}
 theorem Along.trans {a b c o'} (P : Along u p A a o b) (Q : Along u p A b o' c) : Along u p A a (o ++ o') c := by
@@ -60,7 +64,7 @@ theorem Along.trans {a b c o'} (P : Along u p A a o b) (Q : Along u p A b o' c) 
 /-- what is carried along: while a program runs, and `w` has been written and read on the way, the state of Trap.lean has the property `T w`; and when `user` has returned, it has it after the next character, if the program asks for one, and `trap` -/
 def Carries (p : Nat) (X : PMem) (H0 : Heap Val) (T : List Io → Mach → Prop) (w : List Io) : Phase → Prop
   | .code _ s => s.mode = .user ∧ ∃ m, Fine p X H0 s m ∧ T w m
-  | .back _ s => s.X = X ∧ ∃ s1 m, Fine p X H0 s1 m ∧ s1.mode = .user ∧ s.h = storeRegs p m.r m.h ∧ s.g 0 < 3 ∧ ∀ o1 r' m', Talks (s.g 0) m.r o1 r' → Trap.Step p { m with r := r' } (.trap (s.g 0)) m' → T (w ++ o1) m'
+  | .back _ s => s.X = X ∧ ∃ s1 m, Fine p X H0 s1 m ∧ s1.mode = .user ∧ s.h = storeRegs p m.r m.h ∧ s.g 0 < 4 ∧ ∀ o1 r' m', Talks (s.g 0) m.r o1 r' → Trap.Step p { m with r := r' } (.trap (s.g 0)) m' → T (w ++ o1) m'
   | .done _ => True
 /-- **A call of `user`** gets to the program that `c` names, and nothing has happened in Trap.lean (`call_leads` says only that no more has happened than a program can do) -/
 theorem call_fine {s m} (KT : KTab X) (C : Called u s) (eX : s.X = X) (R : Ready' p X H0 m) (eh : s.h = m.h) (ec : s.g 4 = m.c) (z : m.c ≠ 0) :
@@ -85,10 +89,7 @@ theorem event_carries {s0 s m e s1 w} (H : Hist u p X H0 pc m0 l o (.code s0 s))
     have md := i.isUser
     refine ⟨eX.trans F.eX, s, m, F, md, ?_, ?_, fun o1 r' m' T st => t o1 r' m' (g0 ▸ T) (g0 ▸ st)⟩
     · rw [eh, F.shows.h]; exact store_congr fun i hi => (F.shows.r md i hi).symm
-    · rw [g0]; cases e with
-      | int n => show (if n = 128 then 0 else 2) < 3; split <;> decide
-      | exc _ => exact (by decide : 2 < 3)
-      | irq _ => exact (by decide : 1 < 3)
+    · rw [g0]; exact why_lt4 e
 /-- `T` is kept by whatever happens in Trap.lean: when a program does something, from `s` to `s'` as `A` says, in Trap.lean by the step `b` from `m` to `m'`; and when it is interrupted, by the next character, if it asks for one, and `trap` -/
 def Keeps (u : ULay) (p : Nat) (X : PMem) (H0 : Heap Val) (A : Cpu → Cpu → Prop) (T : List Io → Mach → Prop) : Prop := ∀ s m d s' w, Fine p X H0 s m → UStep u.int p s d s' → A s s' → T w m →
   (∀ m' b, Trap.Step p m b m' → (∀ why, b ≠ .trap why) → T w m') ∧ ∀ e, d = .event e → ∀ o1 r' m', Talks e.why m.r o1 r' → Trap.Step p { m with r := r' } (.trap e.why) m' → T (w ++ o1) m'
@@ -327,8 +328,8 @@ theorem user_unnoticed {s0 s v s1 o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code
   obtain ⟨hc, q, r⟩ := F.runs md
   have l16 : m.r 16 < 2 ^ 47 := by rw [F.shows.r md 16 (by decide)]; exact low
   obtain ⟨m', F', _, A⟩ := P.arrives (T := fun w m' => True ∧ Away p q m m') (H.go (.user i)) (event_carries H F i fun _ r' _ T st => by
-    obtain rfl := T.same fun a => by cases a.1
-    exact ⟨trivial, .cons st (.inr ⟨rfl, l16⟩) .nil⟩) (keeps_away (B := fun _ => True) F.reached r.1 (by rw [hc, ← r.2]) fun _ _ h => h) u'
+    obtain rfl := T.same fun a => irq_ne v a.1
+    exact ⟨trivial, .cons st (.inr ⟨beat_irq v, l16⟩) .nil⟩) (keeps_away (B := fun _ => True) F.reached r.1 (by rw [hc, ← r.2]) fun _ _ h => h) u'
   obtain ⟨a, b, c, d, e⟩ := fine_unnoticed F md r A F' u' c'
   exact ⟨a, b, c, q, d, e⟩
 /-- **A page that a program gives back is gone**: it has 5 in rax and an address in rdi, and executes `int 128`.  When it runs again for the first time and finds 0 in rax, there was a page at the address, and now every access there
@@ -525,7 +526,7 @@ theorem event_path {s0 s m e s1 o1 r1} (H : Hist u p X H0 pc m0 l o (.code s0 s)
     rw [List.nil_append, List.append_nil] at Q
     exact ⟨_, s', m1, Q, u', F', st1⟩
 /-- after an interrupt by a device nothing is written or read -/
-theorem quiet_irq (r : Nat → Nat) : Talks 1 r [] r := .quiet rfl
+theorem quiet_irq (v : Nat) (r : Nat → Nat) : Talks (Event.irq v).why r [] r := .quiet ((if_neg fun h => irq_ne v h.1).trans (if_neg fun h => irq_ne v h.1))
 /-- the number of the process that runs is a step closer to `q` after an interrupt -/
 theorem closer {m m' q why} (R : Reached p X H0 m) (l : live p m.h q) (a : awake p m' q) (nr : ¬ Running p m q) (st : Trap.Step p m (.trap why) m') :
     dist (num m'.h (p + 131124)) q < dist (num m.h (p + 131124)) q := by
@@ -552,7 +553,7 @@ theorem turn_path {q c} : ∀ (n : Nat) {l o s0 s m}, Hist u p X H0 pc m0 l o (.
     have after : ∀ {m'}, Trap.Step p m (.trap 1) m' → live p m'.h q ∧ awake p m' q ∧ cr3 p m'.h q = cr3 p m.h q := fun st =>
       have a := (undisturbed F.reached lv (.cons st (.inl r) .nil)).1
       ⟨a, sleeps_itself F.reached lv ab st (fun h => r h.1) (fun h => r h.2.1), (trap_keeps F.reached lv (.inl r) st).2⟩
-    obtain ⟨s2, s3, m3, P, u3, F3, st⟩ := event_path (A := Not c) H F i (quiet_irq _) fun m' st z =>
+    obtain ⟨s2, s3, m3, P, u3, F3, st⟩ := event_path (A := Not c) H F i (quiet_irq 32 _) fun m' st z =>
       have ⟨a, b, _⟩ := after st
       halts_idle (Reached.snoc F.reached st) z a (live_able (Reached.snoc F.reached st) a)
     obtain ⟨a3, b3, c3⟩ := after st
@@ -572,11 +573,11 @@ theorem user_comes_back {s0 s v s1} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (
     | here Q => obtain ⟨_, _, _, _, m, _, F, _⟩ := Q; exact ⟨m, F⟩
   obtain ⟨hc, q, r⟩ := F.runs md
   have l16 : m.r 16 < 2 ^ 47 := by rw [F.shows.r md 16 (by decide)]; exact low
-  have after : ∀ {m'}, Trap.Step p m (.trap 1) m' → live p m'.h q ∧ awake p m' q ∧ cr3 p m'.h q = cr3 p m.h q := fun st =>
-    have A : Away p q m _ := .cons st (.inr ⟨rfl, l16⟩) .nil
+  have after : ∀ {m'}, Trap.Step p m (.trap (Event.irq v).why) m' → live p m'.h q ∧ awake p m' q ∧ cr3 p m'.h q = cr3 p m.h q := fun st =>
+    have A : Away p q m _ := .cons st (.inr ⟨beat_irq v, l16⟩) .nil
     have a := (undisturbed F.reached r.1 A).1
-    ⟨a, sleeps_itself F.reached r.1 (runs_awake F.reached r) st (fun ⟨_, w, e, E⟩ => tick ⟨rfl, l16⟩ ((show w = 1 by injection e with e; exact e.symm) ▸ E)) (fun h => absurd h.1 (by intro h; injection h with h; cases h)), away_cr3 F.reached r.1 A⟩
-  obtain ⟨s2, s3, m3, P, u3, F3, st⟩ := event_path (A := Not s.cr3) H F i (quiet_irq _) fun m' st z =>
+    ⟨a, sleeps_itself F.reached r.1 (runs_awake F.reached r) st (fun ⟨_, w, e, E⟩ => irq_goes_on v l16 ((show w = _ by injection e with e; exact e.symm) ▸ E)) (fun h => absurd h.1 (by intro h; injection h with h; exact irq_ne v h)), away_cr3 F.reached r.1 A⟩
+  obtain ⟨s2, s3, m3, P, u3, F3, st⟩ := event_path (A := Not s.cr3) H F i (quiet_irq v _) fun m' st z =>
     have ⟨a, b, _⟩ := after st
     halts_idle (Reached.snoc F.reached st) z a (live_able (Reached.snoc F.reached st) a)
   obtain ⟨a3, b3, c3⟩ := after st

@@ -17,7 +17,7 @@ def ofPic (X : X86.PMem) (y : Lay) (v : Array Nat) : Cpu :=
 /-- the layout that the linker has chosen, if it is as `Lay` demands -/
 def lay (kv top : Nat) (loc : Array Nat) : Option Lay :=
   let f := fun pc => let a := loc.getD pc 0; if KV ≤ a ∧ a + 16 ≤ KV + 4092 * 4096 then a else KV
-  if h : kv + 32 = KV + 4096 * 4096 ∧ KV + 65536 ≤ top ∧ top ≤ KV + 4092 * 4096 ∧ top % 16 = 0 ∧ (List.range 68).all (fun pc => f pc = loc.getD pc 0) then
+  if h : kv + 32 = KV + 4096 * 4096 ∧ KV + 65536 ≤ top ∧ top ≤ KV + 4092 * 4096 ∧ top % 16 = 0 ∧ (List.range 71).all (fun pc => f pc = loc.getD pc 0) then
     some ⟨kv, top, 65536, 60000, f, h.1, h.2.1, h.2.2.1, fun pc => by simp only [f]; split <;> omega, h.2.2.2.1, by decide, by omega⟩
   else none
 /-- the kernel's own tables, as QEMU has them in its memory -/
@@ -36,7 +36,7 @@ partial def main : IO UInt32 := do
   let mut bad := 0
   let mut trips := 0
   let mut calls := 0
-  let mut seen : Array Bool := Array.replicate 68 false
+  let mut seen : Array Bool := Array.replicate 71 false
   repeat
     let l ← inp.getLine
     if l.isEmpty then break
@@ -44,7 +44,7 @@ partial def main : IO UInt32 := do
     let v := ((ws.drop 1).filterMap String.toNat?).toArray
     match ws.head! with
     | "B" =>
-      match lay v[0]! v[1]! (v.extract 516 584) with
+      match lay v[0]! v[1]! (v.extract 516 587) with
       | some z => y := z
       | none => bad := bad + 1; IO.println "the linker's layout isn't one of `Lay`"
       X := tables v
@@ -106,5 +106,5 @@ partial def main : IO UInt32 := do
       | some i => s := exec y 0 w[0]! (ofPic X y w) i
       | none => s := none
     | _ => bad := bad + 1; IO.println l
-  IO.println s!"{trips} times into the kernel, {calls} calls, {n} states compared, {mapped} instructions fetched through the page tables, {bad} differences; {(seen.toList.filter id).length} of {code.length} instructions met, not {(List.range 68).filter fun i => !seen[i]!}"
+  IO.println s!"{trips} times into the kernel, {calls} calls, {n} states compared, {mapped} instructions fetched through the page tables, {bad} differences; {(seen.toList.filter id).length} of {code.length} instructions met, not {(List.range 71).filter fun i => !seen[i]!}"
   return if bad = 0 then 0 else 1

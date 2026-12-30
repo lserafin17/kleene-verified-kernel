@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: Apache-2.0
 /-
   User mode as a function call.  `KernelMain.lean` (in clight/) makes the kernel one closed C program, which hands over to the programs in user mode
-  by calling the external function `why = user(&kernel, c)`.  Here is the machine code of `user`, 76 instructions, and the proof that it does what is assumed there.
+  by calling the external function `why = user(&kernel, c)`.  Here is the machine code of `user`, 79 instructions, and the proof that it does what is assumed there.
   Most instructions are those of `Entry.lean`, in another order: first the way out, with the caller's registers kept on the caller's stack, then the way in.
 
     Part 1  the code, as a list; testing/Stub.lean prints it for the assembler
@@ -29,13 +29,13 @@ open MIR X86
 /-- the instructions of Entry.lean and six more: store a register on the stack, copy a register, store rsp in a word `KSP` of static memory and load it, and return -/
 inductive UInstr | old (i : Instr) | pushr (r : Nat) | mov (d r : Nat) | stsp | ldsp | ret
   deriving DecidableEq, Repr
-/-- **The code.**  0 to 35 are the instructions 0 to 35 of `code`, the way in, up to the kernel's own page tables; then the reason goes to rax, and the caller's registers come back.
-    `user` itself begins at 45: it keeps the six registers that belong to the caller, remembers where, and takes the way out, instructions 40 to 62 of `code`. -/
-def ucode : List UInstr := (code.take 36).map .old ++
+/-- **The code.**  0 to 38 are the instructions 0 to 38 of `code`, the way in, up to the kernel's own page tables; then the reason goes to rax, and the caller's registers come back.
+    `user` itself begins at 48: it keeps the six registers that belong to the caller, remembers where, and takes the way out, instructions 43 to 65 of `code`. -/
+def ucode : List UInstr := (code.take 39).map .old ++
   [.mov 0 4, .ldsp, .old (.pop 15), .old (.pop 14), .old (.pop 13), .old (.pop 12), .old (.pop 6), .old (.pop 1), .ret,
-   .pushr 1, .pushr 6, .pushr 12, .pushr 13, .pushr 14, .pushr 15, .stsp, .mov 0 4] ++ ((code.drop 40).take 23).map .old
+   .pushr 1, .pushr 6, .pushr 12, .pushr 13, .pushr 14, .pushr 15, .stsp, .mov 0 4] ++ ((code.drop 43).take 23).map .old
 /-- where `user` begins -/
-abbrev entry : Nat := 45
+abbrev entry : Nat := 48
 /-- the registers that a function has to give back, by the calling convention, besides rsp: rbx, rbp, r12 to r15 -/
 abbrev callee : List Nat := [1, 6, 12, 13, 14, 15]
 
@@ -136,7 +136,7 @@ def handed (p : Nat) (X : PMem) (h : Heap Val) (c : Nat) : Mach := ⟨X, h, load
 /-- the running program computes and writes, any number of times, until it is interrupted -/
 def ByUser (as : List Act) : Prop := ∀ a ∈ as, ∀ why, a ≠ .trap why
 /-- **What `user` should do**, seen by its caller: from what is handed over, a program gets to `s1` by steps of Trap.lean, and its registers are stored in the kernel's structure -/
-def Round.ok (p : Nat) (X : PMem) (r : Round) (s1 : Mach) : Prop := r.c ≠ 0 ∧ (∃ as, Life p (handed p X r.h r.c) as s1 ∧ ByUser as) ∧ r.h' = storeRegs p s1.r s1.h ∧ r.why < 3
+def Round.ok (p : Nat) (X : PMem) (r : Round) (s1 : Mach) : Prop := r.c ≠ 0 ∧ (∃ as, Life p (handed p X r.h r.c) as s1 ∧ ByUser as) ∧ r.h' = storeRegs p s1.r s1.h ∧ r.why < 4
 /-- **a history of the running system**, from `s` to `s'`: in each round a program does something, a character is written or read, if it asks for that, and then `trap` runs -/
 inductive Rounds (p : Nat) (X : PMem) : Mach → List Round → List Io → Mach → Prop
   | nil {s} : Rounds p X s [] [] s
@@ -232,11 +232,11 @@ theorem i_pushm {k n i} (c : ucode[pc]? = some (.old (.pushm (fr i)))) (hi : i <
     Lead u p Q (.code s0 ⟨X, h, g, ip, fl, df, zf, cr3, stk, .kern pc⟩) :=
   i_pushv T c nofun V g7 hn a l (congrArg (Option.map _) (congrArg (Option.bind · _) (i_rd (y := u.all) hi V H) : _)) L
 include T in
-/-- **instructions 8 to 35**: the registers are stored, the kernel's own page tables are in use, and rsi has the reason -/
+/-- **instructions 11 to 38**: the registers are stored, the kernel's own page tables are in use, and rsi has the reason -/
 theorem common_run {why : Nat} (KT : KTab X) (V : Sees p X h cr3) (H : Has18 p h f) (g7 : g 7 = b + 40) (r : Nat → Nat) (hr : ∀ i, i < 16 → i ≠ 7 → r i = g i)
     (s0' : stk (b + 40) = why) (s2 : stk (b + 56) = r 16) (s4 : stk (b + 72) = r 17) (s5 : stk (b + 80) = r 7)
-    (L : ∀ g' : Nat → Nat, g' 4 = why → Lead u p Q (.code s0 ⟨X, storeRegs p r h, g', ip, fl, false, zf, kcr3, stk, .kern 36⟩)) :
-    Lead u p Q (.code s0 ⟨X, h, g, ip, fl, df, zf, cr3, stk, .kern 8⟩) := by
+    (L : ∀ g' : Nat → Nat, g' 4 = why → Lead u p Q (.code s0 ⟨X, storeRegs p r h, g', ip, fl, false, zf, kcr3, stk, .kern 39⟩)) :
+    Lead u p Q (.code s0 ⟨X, h, g, ip, fl, df, zf, cr3, stk, .kern 11⟩) := by
   iterate 15 refine i_st rfl (by decide) V H fun V H => ?_
   refine i_pop T rfl V g7 (by decide) (by decide) (by decide) fun g1 a1 b1 c1 => ?_
   refine i_pop T rfl V a1 (by decide) (by decide) (by decide) fun g2 a2 b2 c2 => ?_
@@ -263,10 +263,10 @@ theorem common_run {why : Nat} (KT : KTab X) (V : Sees p X h cr3) (H : Has18 p h
 end
 section
 variable {u : ULay} {p : Nat} {Q : Phase → Prop} {s0 : Cpu} {b : Nat}
-/-- **The way in**: from the interruption to instruction 36.  Only the processor's own stack has been used. -/
+/-- **The way in**: from the interruption to instruction 39.  Only the processor's own stack has been used. -/
 theorem enter_run (T : u.int.top = b + 96) {s : Cpu} {e : Event} {cs ss err f} (o : e.ok) (KT : KTab s.X) (V : Sees p s.X s.h s.cr3) (H : Has18 p s.h f)
     (L : ∀ g stk zf, g 4 = e.why → (∀ a, a < b ∨ b + 96 ≤ a → stk a = s.stk a) →
-      Lead u p Q (.code s0 ⟨s.X, storeRegs p s.reg s.h, g, s.ip, s.fl, false, zf, kcr3, stk, .kern 36⟩)) : Lead u p Q (.code s0 (deliver u.int s e cs ss err)) := by
+      Lead u p Q (.code s0 ⟨s.X, storeRegs p s.reg s.h, g, s.ip, s.fl, false, zf, kcr3, stk, .kern 39⟩)) : Lead u p Q (.code s0 (deliver u.int s e cs ss err)) := by
   have O := u.room_int T
   have r : ∀ {g : Nat → Nat}, (∀ i, i ≠ 7 → g i = s.g i) → ∀ i, i < 16 → i ≠ 7 → s.reg i = g i := fun h i hi h7 => by
     rw [h i h7]; exact if_pos hi
@@ -281,7 +281,7 @@ theorem enter_run (T : u.int.top = b + 96) {s : Cpu} {e : Event} {cs ss err f} (
   · dsimp only
     rw [h2]
     simp only [Bool.false_eq_true, if_false]
-    rcases h with ⟨h1, w⟩ | ⟨h1, w⟩ | ⟨h1, w⟩ <;> rw [h1] <;> rw [w] at L
+    rcases h with ⟨h1, w⟩ | ⟨h1, w⟩ | ⟨h1, w⟩ | ⟨h1, w⟩ <;> rw [h1] <;> rw [w] at L
     · refine i_push O (n := 56) (k := 48) rfl V (upd_same _ _ _) rfl (by decide) (by decide) fun g1 a1 b1 => ?_
       refine i_push O (n := 48) (k := 40) rfl V a1 rfl (by decide) (by decide) fun g2 a2 b2 => ?_
       refine .one V rfl rfl nofun ⟨_, rfl, ?_⟩
@@ -298,6 +298,13 @@ theorem enter_run (T : u.int.top = b + 96) {s : Cpu} {e : Event} {cs ss err f} (
       all_goals simp [upd_at, r7, r16, r17]
     · refine i_push O (n := 56) (k := 48) rfl V (upd_same _ _ _) rfl (by decide) (by decide) fun g1 a1 b1 => ?_
       refine i_push O (n := 48) (k := 40) rfl V a1 rfl (by decide) (by decide) fun g2 a2 b2 => ?_
+      refine common_run O KT V H a2 s.reg (r fun i h => by show g2 i = _; rw [b2 i h, b1 i h, upd_ne _ _ h]) ?_ ?_ ?_ ?_ fun g' x1 => L g' _ _ x1 fun a h => ?_
+      rotate_right
+      · obtain ⟨f1, f2, f3, f4, f5, f6, f7⟩ := far h; simp [upd_at, f1, f2, f3, f4, f5, f6, f7]
+      all_goals simp [upd_at, r7, r16, r17]
+    · refine i_push O (n := 56) (k := 48) rfl V (upd_same _ _ _) rfl (by decide) (by decide) fun g1 a1 b1 => ?_
+      refine i_push O (n := 48) (k := 40) rfl V a1 rfl (by decide) (by decide) fun g2 a2 b2 => ?_
+      refine .one V rfl rfl nofun ⟨_, rfl, ?_⟩
       refine common_run O KT V H a2 s.reg (r fun i h => by show g2 i = _; rw [b2 i h, b1 i h, upd_ne _ _ h]) ?_ ?_ ?_ ?_ fun g' x1 => L g' _ _ x1 fun a h => ?_
       rotate_right
       · obtain ⟨f1, f2, f3, f4, f5, f6, f7⟩ := far h; simp [upd_at, f1, f2, f3, f4, f5, f6, f7]
@@ -332,9 +339,9 @@ theorem Saved.int (C : Called u s0) {stk stk' : Nat → Nat} (S : Saved u s0 stk
   · exact (w (by decide)).trans S.r12
   · exact (w (by decide)).trans S.rbp
   · exact (w (by decide)).trans S.rbx
-/-- **Instructions 36 to 44**: back to the caller, which finds everything as it left it -/
+/-- **Instructions 39 to 47**: back to the caller, which finds everything as it left it -/
 theorem return_run (C : Called u s0) {X : PMem} {h : Heap Val} {g stk : Nat → Nat} {ip fl : Nat} {zf : Bool} (KT : KTab X) (S : Saved u s0 stk)
-    (L : ∀ s, s.X = X → s.h = h → s.g 0 = g 4 → Kept u p s0 s → Q (.back s0 s)) : Lead u p Q (.code s0 ⟨X, h, g, ip, fl, false, zf, kcr3, stk, .kern 36⟩) := by
+    (L : ∀ s, s.X = X → s.h = h → s.g 0 = g 4 → Kept u p s0 s → Q (.back s0 s)) : Lead u p Q (.code s0 ⟨X, h, g, ip, fl, false, zf, kcr3, stk, .kern 39⟩) := by
   have V : Sees p X h kcr3 := own_sees KT _
   obtain ⟨b, e⟩ : ∃ b, s0.g 7 = b + 88 := ⟨s0.g 7 - 88, by have := C.lo; omega⟩
   have O := C.room e
@@ -342,8 +349,8 @@ theorem return_run (C : Called u s0) {X : PMem} {h : Heap Val} {g stk : Nat → 
   have s15 := S.r15; have s14 := S.r14; have s13 := S.r13; have s12 := S.r12; have s6 := S.rbp; have s1 := S.rbx
   rw [k] at s15 s14 s13 s12 s6 s1
   refine .one V rfl rfl nofun ⟨_, rfl, ?_⟩
-  refine .one V rfl rfl nofun ⟨_, if_pos (Sees.at (s := ⟨X, h, upd g 0 (g 4), ip, fl, false, zf, kcr3, stk, .kern 37⟩) V _ (Lay.on_in u.ksp_in).1 (Lay.on_in u.ksp_in).2), ?_⟩
-  show Lead u p Q (.code s0 ⟨X, h, upd (upd g 0 (g 4)) 7 (stk u.ksp), ip, fl, false, zf, kcr3, stk, .kern 38⟩)
+  refine .one V rfl rfl nofun ⟨_, if_pos (Sees.at (s := ⟨X, h, upd g 0 (g 4), ip, fl, false, zf, kcr3, stk, .kern 40⟩) V _ (Lay.on_in u.ksp_in).1 (Lay.on_in u.ksp_in).2), ?_⟩
+  show Lead u p Q (.code s0 ⟨X, h, upd (upd g 0 (g 4)) 7 (stk u.ksp), ip, fl, false, zf, kcr3, stk, .kern 41⟩)
   refine i_pop O (k := 40) rfl V (by rw [upd_same]; exact k) (by decide) (by decide) (by decide) fun g1 a1 b1 c1 => ?_
   refine i_pop O rfl V a1 (by decide) (by decide) (by decide) fun g2 a2 b2 c2 => ?_
   refine i_pop O rfl V a2 (by decide) (by decide) (by decide) fun g3 a3 b3 c3 => ?_
@@ -351,8 +358,8 @@ theorem return_run (C : Called u s0) {X : PMem} {h : Heap Val} {g stk : Nat → 
   refine i_pop O rfl V a4 (by decide) (by decide) (by decide) fun g5 a5 b5 c5 => ?_
   refine i_pop O rfl V a5 (by decide) (by decide) (by decide) fun g6 a6 b6 c6 => ?_
   have o : u.all.on (g6 7) = true := by rw [a6]; exact O _ (by decide) (by decide)
-  refine .det (ph' := .back s0 { X := X, h := h, g := upd g6 7 (g6 7 + 8), ip := stk (g6 7), fl := fl, df := false, zf := zf, cr3 := kcr3, stk := stk, mode := .kern 44 }) V rfl rfl
-    (fun o' _ h' => by rw [h' rfl]; exact congrArg (Option.map _) (if_pos ⟨o, Sees.at (s := ⟨X, h, g6, ip, fl, false, zf, kcr3, stk, .kern 44⟩) V _ (Lay.on_in o).1 (Lay.on_in o).2⟩)) (.here (L _ rfl rfl ?_ ⟨?_, ?_, ?_, S.above, rfl, own_sees KT⟩))
+  refine .det (ph' := .back s0 { X := X, h := h, g := upd g6 7 (g6 7 + 8), ip := stk (g6 7), fl := fl, df := false, zf := zf, cr3 := kcr3, stk := stk, mode := .kern 47 }) V rfl rfl
+    (fun o' _ h' => by rw [h' rfl]; exact congrArg (Option.map _) (if_pos ⟨o, Sees.at (s := ⟨X, h, g6, ip, fl, false, zf, kcr3, stk, .kern 47⟩) V _ (Lay.on_in o).1 (Lay.on_in o).2⟩)) (.here (L _ rfl rfl ?_ ⟨?_, ?_, ?_, S.above, rfl, own_sees KT⟩))
   · show upd g6 7 (g6 7 + 8) 0 = _
     rw [upd_ne _ _ (by decide), c6 _ (by decide) (by decide), c5 _ (by decide) (by decide), c4 _ (by decide) (by decide), c3 _ (by decide) (by decide), c2 _ (by decide) (by decide),
       c1 _ (by decide) (by decide), upd_ne _ _ (by decide), upd_same]
@@ -380,7 +387,7 @@ theorem saved_stk {s : Cpu} (e : s.g 7 = b + 88) (kb : u.ksp < b ∨ b + 96 ≤ 
   all_goals simp only [upd_at]
   all_goals repeat rw [if_neg (by omega)]
   all_goals first | exact if_pos trivial | rfl
-/-- **The way out**: from the call to the program that `c` names, instructions 45 to 75 -/
+/-- **The way out**: from the call to the program that `c` names, instructions 48 to 78 -/
 theorem leave_run {s : Cpu} (C : Called u s) {f : Nat → Nat} (KT : KTab s.X) (z : s.g 4 ≠ 0) (V' : Sees p s.X s.h (s.g 4 * 4096)) (H : Has18 p s.h f) (hc : s.g 4 < 2 ^ 40)
     (low : f 16 < 2 ^ 47) (leg : legal (f 17) = true)
     (L : ∀ s' : Cpu, s'.X = s.X → s'.h = s.h → s'.mode = .user → s'.cr3 = s.g 4 * 4096 → (∀ i, i < 18 → s'.reg i = f i) → Saved u s s'.stk → Q (.code s s')) :
@@ -408,16 +415,16 @@ theorem leave_run {s : Cpu} (C : Called u s) {f : Nat → Nat} (KT : KTab s.X) (
   refine i_pushr O (n := 48) (k := 40) rfl V a5 rfl (by decide) (by decide) fun g6 a6 b6 => ?_
   rw [b1 _ (by decide), b2 _ (by decide), b1 _ (by decide), b3 _ (by decide), b2 _ (by decide), b1 _ (by decide), b4 _ (by decide), b3 _ (by decide), b2 _ (by decide), b1 _ (by decide),
     b5 _ (by decide), b4 _ (by decide), b3 _ (by decide), b2 _ (by decide), b1 _ (by decide)]
-  refine .one V rfl rfl nofun ⟨_, if_pos (Sees.at (s := ⟨X, h, g6, ip, fl, df, zf, kcr3, _, .kern 51⟩) V _ (Lay.on_in u.ksp_in).1 (Lay.on_in u.ksp_in).2), ?_⟩
+  refine .one V rfl rfl nofun ⟨_, if_pos (Sees.at (s := ⟨X, h, g6, ip, fl, df, zf, kcr3, _, .kern 54⟩) V _ (Lay.on_in u.ksp_in).1 (Lay.on_in u.ksp_in).2), ?_⟩
   refine .one V rfl rfl nofun ⟨_, rfl, ?_⟩
   refine .one V rfl rfl nofun ⟨_, rfl, ?_⟩
   have g64 : g6 4 = g 4 := by rw [b6 _ (by decide), b5 _ (by decide), b4 _ (by decide), b3 _ (by decide), b2 _ (by decide), b1 _ (by decide)]
   have m : g 4 * 2 ^ 12 % 2 ^ 64 = g 4 * 4096 := Nat.mod_eq_of_lt (by omega)
-  show Lead u p Q (.code s0 ⟨X, h, upd (upd g6 0 (g6 4)) 0 (upd g6 0 (g6 4) 0 * 2 ^ 12 % 2 ^ 64), ip, fl, df, zf, kcr3, upd _ u.ksp (g6 7), .kern 54⟩)
+  show Lead u p Q (.code s0 ⟨X, h, upd (upd g6 0 (g6 4)) 0 (upd g6 0 (g6 4) 0 * 2 ^ 12 % 2 ^ 64), ip, fl, df, zf, kcr3, upd _ u.ksp (g6 7), .kern 57⟩)
   rw [upd_same, g64, m, a6]
   have t : upd (upd g6 0 (g 4)) 0 (g 4 * 4096) 0 = g 4 * 4096 := upd_same _ _ _
   refine .one V rfl rfl nofun ⟨_, if_pos (show upd (upd g6 0 (g 4)) 0 (g 4 * 4096) 0 % 4096 = 0 ∧ upd (upd g6 0 (g 4)) 0 (g 4 * 4096) 0 < 2 ^ 52 by rw [t]; omega), ?_⟩
-  show Lead u p Q (.code s0 ⟨X, h, upd (upd g6 0 (g 4)) 0 (g 4 * 4096), ip, fl, df, zf, upd (upd g6 0 (g 4)) 0 (g 4 * 4096) 0, _, .kern 55⟩)
+  show Lead u p Q (.code s0 ⟨X, h, upd (upd g6 0 (g 4)) 0 (g 4 * 4096), ip, fl, df, zf, upd (upd g6 0 (g 4)) 0 (g 4 * 4096) 0, _, .kern 58⟩)
   rw [t]
   have V := V'
   refine i_push O (n := 40) (k := 32) rfl V (by rw [upd_ne _ _ (by decide), upd_ne _ _ (by decide)]; exact a6) rfl (by decide) (by decide) fun g1 a1 _ => ?_
@@ -497,7 +504,7 @@ theorem event_leads {s0 s m as e cs ss err} (C : Called u s0) (S : Saved u s0 s.
   refine enter_run T ok KT (F.sees md) H fun g stk zf g4 est => ?_
   refine return_run C KT (S.int C T est) fun s' e1 e2 e3 k => ?_
   have eh : storeRegs p s.reg s.h = storeRegs p m.r m.h := by rw [F.shows.h]; exact store_congr fun i hi => (F.shows.r md i hi).symm
-  exact ⟨⟨C, k, e1.trans F.eX, O, s, m, F, md, nz, ⟨as, L, U⟩, e2.trans eh, by show s'.g 0 < 3; rw [e3, g4]; cases e with | int n => show (if n = 128 then 0 else 2) < 3; split <;> decide | exc _ => exact (by decide : 2 < 3) | irq _ => exact (by decide : 1 < 3)⟩,
+  exact ⟨⟨C, k, e1.trans F.eX, O, s, m, F, md, nz, ⟨as, L, U⟩, e2.trans eh, by show s'.g 0 < 4; rw [e3, g4]; exact why_lt4 e⟩,
     s', rfl, e3.trans g4, e2⟩
 /-- `trap` in between -/
 theorem trap_ready0 {s m h' l w} {why a : Nat} (F : Fine p X H0 s m) (u' : s.mode = .user) (hw : why < 2 ^ 64)
@@ -616,7 +623,7 @@ theorem Hist.leads {ph} (H : Hist u p X H0 pc m0 l o ph) : Lead u p (Stable u p 
       | back s0 s =>
         obtain ⟨C, k, eX, O, s1, m, F, u1, ok⟩ := Q
         have eh : s.h = storeRegs p m.r m.h := ok.2.2.1
-        have hw : s.g 0 < 3 := ok.2.2.2
+        have hw : s.g 0 < 4 := ok.2.2.2
         cases g with
         | next _ T R e z C' e1 e2 e3 =>
           obtain ⟨r', T', m', st, R', h1, h2⟩ := trap_ready F u1 eh (by omega : s.g 0 < 2 ^ 64) T R e
@@ -650,7 +657,7 @@ theorem user_never_fails {ph o1} (H : Hist u p X H0 pc m0 l o ph) : ¬ CStep u p
     | back s0 s =>
       obtain ⟨C, k, eX, O, s1, m, F, u1, ok⟩ := Q
       have eh : s.h = storeRegs p m.r m.h := ok.2.2.1
-      have hw : s.g 0 < 2 ^ 64 := by have : s.g 0 < 3 := ok.2.2.2; omega
+      have hw : s.g 0 < 2 ^ 64 := by have : s.g 0 < 4 := ok.2.2.2; omega
       -- with the registers that the program has when `trap` runs
       have key : ∀ {o1 r}, Hears p s o1 r → ∃ m', Reached p X H0 m' ∧ m'.c ≠ 0 ∧ again p s r = enter prog "trap" (some 0) (storeRegs p m'.r m'.h) (argL [.ptr p, .int (s.g 0)]) [] := fun T => by
         obtain ⟨r', T', er⟩ := Talks.congr (r1 := m.r) (fun i hi => by rw [eh]; exact load_stored p m.r m.h i hi) T
