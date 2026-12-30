@@ -24,7 +24,7 @@ open FailKAT
 namespace MIR.Cl.KernelMain
 open MIR MIR.Calls MIR.Calls.Paging MIR.Calls.Paging.Process MIR.Cl.TrapC
 open MIR.Calls.Paging.Process.Trap.Entry (Cpu UStep kcr3 own_sees)
-open MIR.Calls.Paging.Process.Trap.Entry.UserCode (ULay Phase Round Rounds Hist Called Kept CStep Begins handed Along Not Lives)
+open MIR.Calls.Paging.Process.Trap.Entry.UserCode (ULay Phase Round Rounds Hist Called Kept CStep Begins handed Along Not Lives Whose)
 open MIR.Calls.Paging.Process.Trap.Entry.Tlb (Past Uses Finds Right UGo Calm finds)
 open CompCert4Lean CompCert4Lean.Lib CompCert4Lean.Common CompCert4Lean.Common.Values
 open CompCert4Lean.Common.Memory
@@ -245,7 +245,7 @@ theorem whole_unnoticed (C : CompiledKernel complete cfg sel inl ra en img pc tp
     (H : TWHist cfg tp u img X l (.call b ofs m k s0 s) O) (low : s.ip < 2 ^ 47) (i : UStep u.int 0 s (.event (.irq v)) s1)
     (P : Passes cfg (Globalenvs.Genv.globalenv tp) u img (Not s.cr3) (.call b ofs m k s0 s1) (O.and (s1.mem 0)) l' o' (.call b' ofs' m' k' s0' s') O') (n : (l ++ l').length ≤ 2 ^ 64)
     (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) : (∀ i, i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧
-    ∃ q, live 0 s.h q ∧ ∀ va a, Outside (num s.h (0 + 131092 + q)) (num s.h (0 + 131108 + q)) va → ∀ M M', Uses O M → Uses O' M' →
+    ∃ q, Whose 0 s q ∧ ∀ va a, Outside (num s.h (0 + 131092 + q)) (num s.h (0 + 131108 + q)) va → ∀ M M', Uses O M → Uses O' M' →
       finds M' (s'.mem 0) (s'.cr3 / 4096) va a = finds M (s.mem 0) (s.cr3 / 4096) va a := by
   have n0 : l.length ≤ 2 ^ 64 := by rw [List.length_append] at n; omega
   obtain ⟨H', m0, _, Hs, P'⟩ := Passes.both C hi hp H (.user i nofun) P n
@@ -262,7 +262,7 @@ theorem whole_gives_back (C : CompiledKernel complete cfg sel inl ra en img pc t
     (P : Passes cfg (Globalenvs.Genv.globalenv tp) u img (Not s.cr3) (.call b ofs m k s0 s1) (O.and (s1.mem 0)) l' o' (.call b' ofs' m' k' s0' s') O') (n : (l ++ l').length ≤ 2 ^ 64)
     (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) (ok : s'.g 0 = 0) : (∀ M, Uses O M → finds M (s.mem 0) (s.cr3 / 4096) (s.g 5) .read ≠ none) ∧
     (∀ va a, va / 4096 = s.g 5 / 4096 → ∀ M', Uses O' M' → X86.userO M' (s'.cr3 / 4096) va a = none) ∧ (∀ i, 1 ≤ i → i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧
-    ∃ q, live 0 s.h q ∧ ∀ va a, va / 4096 ≠ s.g 5 / 4096 → Outside (num s.h (0 + 131092 + q)) (num s.h (0 + 131108 + q)) va → ∀ M M', Uses O M → Uses O' M' →
+    ∃ q, Whose 0 s q ∧ ∀ va a, va / 4096 ≠ s.g 5 / 4096 → Outside (num s.h (0 + 131092 + q)) (num s.h (0 + 131108 + q)) va → ∀ M M', Uses O M → Uses O' M' →
       finds M' (s'.mem 0) (s'.cr3 / 4096) va a = finds M (s.mem 0) (s.cr3 / 4096) va a := by
   have n0 : l.length ≤ 2 ^ 64 := by rw [List.length_append] at n; omega
   obtain ⟨H', m0, _, Hs, P'⟩ := Passes.both C hi hp H (.user i nofun) P n
@@ -285,7 +285,7 @@ theorem whole_writes (C : CompiledKernel complete cfg sel inl ra en img pc tp) (
     (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) : (∃ w, o' = .out (s.g 5 % 256) :: w ∧ TWLog cfg tp u img X (l ++ l') (o ++ .out (s.g 5 % 256) :: w) (.call b' ofs' m' k' s0' s') O') ∧
     (∀ o2, TWLog cfg tp u img X (l ++ l') o2 (.call b' ofs' m' k' s0' s') O' → ∃ c, Trap.outs o2 = Trap.outs o ++ s.g 5 % 256 :: c) ∧
     s'.g 0 = 0 ∧ (∀ i, 1 ≤ i → i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧
-    ∃ q, live 0 s.h q ∧ ∀ va a, Outside (num s.h (0 + 131092 + q)) (num s.h (0 + 131108 + q)) va → ∀ M M', Uses O M → Uses O' M' →
+    ∃ q, Whose 0 s q ∧ ∀ va a, Outside (num s.h (0 + 131092 + q)) (num s.h (0 + 131108 + q)) va → ∀ M M', Uses O M → Uses O' M' →
       finds M' (s'.mem 0) (s'.cr3 / 4096) va a = finds M (s.mem 0) (s.cr3 / 4096) va a := by
   have n0 : l.length ≤ 2 ^ 64 := by rw [List.length_append] at n; omega
   have H0 : TWHist cfg tp u img X l (.call b ofs m k s0 s) O := ⟨o, H⟩
@@ -306,7 +306,7 @@ theorem whole_reads (C : CompiledKernel complete cfg sel inl ra en img pc tp) (h
     (P : Passes cfg (Globalenvs.Genv.globalenv tp) u img (Not s.cr3) (.call b ofs m k s0 s1) (O.and (s1.mem 0)) l' o' (.call b' ofs' m' k' s0' s') O') (n : (l ++ l').length ≤ 2 ^ 64)
     (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) : (∃ w, o' = .inp (s'.g 5) :: w ∧ TWLog cfg tp u img X (l ++ l') (o ++ .inp (s'.g 5) :: w) (.call b' ofs' m' k' s0' s') O') ∧
     s'.g 0 = 0 ∧ (∀ i, 1 ≤ i → i < 16 → i ≠ 5 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧
-    ∃ q, live 0 s.h q ∧ ∀ va a, Outside (num s.h (0 + 131092 + q)) (num s.h (0 + 131108 + q)) va → ∀ M M', Uses O M → Uses O' M' →
+    ∃ q, Whose 0 s q ∧ ∀ va a, Outside (num s.h (0 + 131092 + q)) (num s.h (0 + 131108 + q)) va → ∀ M M', Uses O M → Uses O' M' →
       finds M' (s'.mem 0) (s'.cr3 / 4096) va a = finds M (s.mem 0) (s.cr3 / 4096) va a := by
   have n0 : l.length ≤ 2 ^ 64 := by rw [List.length_append] at n; omega
   have H0 : TWHist cfg tp u img X l (.call b ofs m k s0 s) O := ⟨o, H⟩
@@ -325,7 +325,7 @@ theorem whole_asks (C : CompiledKernel complete cfg sel inl ra en img pc tp) (hi
     (H : TWLog cfg tp u img X l o (.call b ofs m k s0 s) O) (low : s.ip < 2 ^ 47) (nr : s.g 0 = 9) (i : UStep u.int 0 s (.event (.int 128)) s1)
     (P : Passes cfg (Globalenvs.Genv.globalenv tp) u img (Not s.cr3) (.call b ofs m k s0 s1) (O.and (s1.mem 0)) l' o' (.call b' ofs' m' k' s0' s') O') (n : (l ++ l').length ≤ 2 ^ 64)
     (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) : ∃ a a1 q, Trap.Entry.Shows s a ∧ Trap.Reached 0 X (Trap.image 0 img) a ∧ Trap.Running 0 a q ∧ Trap.Step 0 a (.trap 0) a1 ∧ s'.g 0 = Trap.reg 0 a1 q 0 ∧ s'.g 0 ≤ 16 ∧
-    (∀ i, 1 ≤ i → i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧ live 0 s.h q ∧ ∀ va a, Outside (num s.h (0 + 131092 + q)) (num s.h (0 + 131108 + q)) va → ∀ M M', Uses O M → Uses O' M' →
+    (∀ i, 1 ≤ i → i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧ Whose 0 s q ∧ ∀ va a, Outside (num s.h (0 + 131092 + q)) (num s.h (0 + 131108 + q)) va → ∀ M M', Uses O M → Uses O' M' →
       finds M' (s'.mem 0) (s'.cr3 / 4096) va a = finds M (s.mem 0) (s.cr3 / 4096) va a := by
   have n0 : l.length ≤ 2 ^ 64 := by rw [List.length_append] at n; omega
   have H0 : TWHist cfg tp u img X l (.call b ofs m k s0 s) O := ⟨o, H⟩
@@ -343,7 +343,7 @@ theorem whole_sleeps (C : CompiledKernel complete cfg sel inl ra en img pc tp) (
     (P : Passes cfg (Globalenvs.Genv.globalenv tp) u img (Not s.cr3) (.call b ofs m k s0 s1) (O.and (s1.mem 0)) l' o' (.call b' ofs' m' k' s0' s') O') (n : (l ++ l').length ≤ 2 ^ 64)
     (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) : ∃ a a1 a' q, Trap.Entry.Shows s a ∧ Trap.Reached 0 X (Trap.image 0 img) a ∧ Trap.Running 0 a q ∧ Trap.Step 0 a (.trap 0) a1 ∧ Trap.Entry.Shows s' a' ∧ Trap.Away 0 q a1 a' ∧ s'.g 0 = Trap.reg 0 a1 q 0 ∧ s'.g 0 ≤ 1 ∧
     (s'.g 0 = 0 → ∃ b c d, Trap.Reached 0 X (Trap.image 0 img) b ∧ Trap.Step 0 b c d ∧ Trap.Rings 0 q b c d ∧ (Trap.Busy 0 q d a ∨ Trap.Away 0 q a1 b ∧ Trap.Away 0 q d a')) ∧
-    (∀ i, 1 ≤ i → i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧ live 0 s.h q ∧ ∀ va a, Outside (num s.h (0 + 131092 + q)) (num s.h (0 + 131108 + q)) va → ∀ M M', Uses O M → Uses O' M' →
+    (∀ i, 1 ≤ i → i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧ Whose 0 s q ∧ ∀ va a, Outside (num s.h (0 + 131092 + q)) (num s.h (0 + 131108 + q)) va → ∀ M M', Uses O M → Uses O' M' →
       finds M' (s'.mem 0) (s'.cr3 / 4096) va a = finds M (s.mem 0) (s.cr3 / 4096) va a := by
   have n0 : l.length ≤ 2 ^ 64 := by rw [List.length_append] at n; omega
   have H0 : TWHist cfg tp u img X l (.call b ofs m k s0 s) O := ⟨o, H⟩

@@ -27,7 +27,30 @@ inductive Along (u : ULay) (p : Nat) (A : Cpu → Cpu → Prop) : Phase → List
 /-- no program runs whose page tables are at `c` -/
 def Not (c : Nat) (s _ : Cpu) : Prop := s.cr3 ≠ c
 /-- the program whose page tables are at `c` doesn't end: it doesn't ask for that, does nothing wrong, and doesn't get to the upper half -/
-def Lives (u : ULay) (c : Nat) (s s1 : Cpu) : Prop := s.cr3 = c → ∀ e cs ss err, s1 = deliver u.int s e cs ss err → ¬ Ended e.why s.reg
+def Lives (u : ULay) (c : Nat) (s s1 : Cpu) : Prop := s.cr3 = c → ∀ e cs ss err, e.ok → s1 = deliver u.int s e cs ss err → ¬ Ended e.why s.reg
+/-- an interrupt by a device doesn't end a program, at an address in the lower half.  (That needs `e.ok` in `Lives`: the same state would come out for an "exception" with the number 32, which there isn't) -/
+theorem lives_irq {u : ULay} {c : Nat} {s : Cpu} {v cs ss err : Nat} (ok : (Event.irq v).ok) (low : s.ip < 2 ^ 47) : Lives u c s (deliver u.int s (.irq v) cs ss err) := by
+  intro _ e cs' ss' err' ok' q
+  have md : Mode.kern (idt v).1 = Mode.kern (idt e.vec.1).1 := congrArg Cpu.mode q
+  injection md with md
+  obtain ⟨h1, _, h2⟩ := ok
+  rw [show idt v = (3, false) by unfold idt; rw [if_neg h2, if_pos h1]] at md
+  have three : ∀ n, n < 32 → (idt n).1 ≠ 3 := by decide
+  cases e with
+  | irq w =>
+    show ¬ (2 ≤ 1 ∨ 2 ^ 47 ≤ s.ip ∨ 1 = 0 ∧ _)
+    omega
+  | exc w => exact absurd md.symm (three w ok')
+  | int n =>
+    by_cases h : n = 128
+    · subst h; cases md
+    · refine absurd md.symm ?_
+      rw [show (Event.int n).vec = (13, true) by
+        show (if (idt n).2 then (n, false) else (13, true)) = _
+        rw [if_neg]; unfold idt; rw [if_neg h]; split
+        · nofun
+        · split <;> nofun]
+      exact three 13 (by decide)
 section
 variable {u : ULay} {p : Nat} {X : PMem} {H0 : Heap Val} {pc : Nat} {m0 : Mach} {l : List Round} {o : List Io} {T : List Io → Mach → Prop} {A : Cpu → Cpu → Prop}
 theorem Along.trans {a b c o'} (P : Along u p A a o b) (Q : Along u p A b o' c) : Along u p A a (o ++ o') c := by
@@ -144,7 +167,7 @@ theorem keeps_stays {q} (R : Reached p X H0 m0) (r : Running p m0 q) : Keeps u p
   have e2 := T.ended.1 e2
   cases us with
   | event _ ok =>
-    refine n ?_ e _ _ _ rfl ?_
+    refine n ?_ e _ _ _ ok rfl ?_
     · rw [(F.runs md).1, rr.2, (stays_live R A r.1).2, ← r.2]
     · unfold Ended at e2 ⊢
       rw [F.shows.r md 16 (by decide), F.shows.r md 0 (by decide)] at e2; exact e2
@@ -153,9 +176,14 @@ theorem keeps_stays {q} (R : Reached p X H0 m0) (r : Running p m0 q) : Keeps u p
 /-- what the page tables that are in use lead to -/
 theorem Fine.view {s m q} (F : Fine p X H0 s m) (md : s.mode = .user) (r : Running p m q) (va a) : uread (machine s.X p s.h) (s.cr3 / 4096) va a = sees p m q va a := by
   unfold sees Process.view; rw [← r.2, (F.runs md).1, Nat.mul_div_cancel _ (by decide), F.shows.X, F.shows.h]
+/-- **the process `q` is the one that runs**: it is there, and CR3 names its page tables -/
+def Whose (p : Nat) (s : Cpu) (q : Nat) : Prop := live p s.h q ∧ s.cr3 = cr3 p s.h q * 4096
+theorem _root_.MIR.Calls.Paging.Process.Trap.Entry.Fine.whose {s m q} (F : Fine p X H0 s m) (md : s.mode = .user) (r : Running p m q) : Whose p s q := by
+  refine ⟨F.shows.h ▸ r.1, ?_⟩
+  rw [(F.runs md).1, r.2, F.shows.h]
 /-- **A process that did nothing, or was only interrupted by a device, finds everything as it was**: the end of the proof of `unnoticed` in Entry.lean, for any machine -/
 theorem fine_unnoticed {s m s' m' q} (F : Fine p X H0 s m) (md : s.mode = .user) (r : Running p m q) (A : Away p q m m') (F' : Fine p X H0 s' m') (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) :
-    (∀ i, i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧ live p s.h q ∧ ∀ va a, Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
+    (∀ i, i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧ Whose p s q ∧ ∀ va a, Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
       uread (machine s'.X p s'.h) (s'.cr3 / 4096) va a = uread (machine s.X p s.h) (s.cr3 / 4096) va a := by
   have hc := (F.runs md).1
   have hc' := (F'.runs u').1
@@ -167,14 +195,14 @@ theorem fine_unnoticed {s m s' m' q} (F : Fine p X H0 s m) (md : s.mode = .user)
     unfold Trap.reg at this
     rw [if_pos r'.2, if_pos r.2] at this
     rw [← F'.shows.r u' i hi, ← F.shows.r md i hi]; exact this
-  refine ⟨fun i hi => ?_, rg 16 (by decide), rg 17 (by decide), F.shows.h ▸ r.1, fun va a o => ?_⟩
+  refine ⟨fun i hi => ?_, rg 16 (by decide), rg 17 (by decide), F.whose md r, fun va a o => ?_⟩
   · have := rg i (by omega); unfold Cpu.reg at this; rwa [if_pos hi, if_pos hi] at this
   · rw [Fine.view F' u' r', Fine.view F md r]; exact dm va a (F.shows.h ▸ o)
 /-- **A process has asked for service 5**, and then did nothing: the end of the proof of `gives_back` -/
 theorem fine_gives_back {s m m1 s' m' q} (F : Fine p X H0 s m) (md : s.mode = .user) (low : s.ip < 2 ^ 47) (nr : s.g 0 = 5) (r : Running p m q) (H : Trap.Step p m (.trap 0) m1) (A : Away p q m1 m')
     (F' : Fine p X H0 s' m') (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) (ok : s'.g 0 = 0) : uread (machine s.X p s.h) (s.cr3 / 4096) (s.g 5) .read ≠ none ∧
     (∀ va a, va / 4096 = s.g 5 / 4096 → uread (machine s'.X p s'.h) (s'.cr3 / 4096) va a = none) ∧ (∀ i, 1 ≤ i → i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧
-    live p s.h q ∧ ∀ va a, va / 4096 ≠ s.g 5 / 4096 → Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
+    Whose p s q ∧ ∀ va a, va / 4096 ≠ s.g 5 / 4096 → Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
       uread (machine s'.X p s'.h) (s'.cr3 / 4096) va a = uread (machine s.X p s.h) (s.cr3 / 4096) va a := by
   have rm : ∀ i, i < 18 → m.r i = s.reg i := F.shows.r md
   have l16 : m.r 16 < 2 ^ 47 := by rw [rm 16 (by decide)]; exact low
@@ -195,7 +223,7 @@ theorem fine_gives_back {s m m1 s' m' q} (F : Fine p X H0 s m) (md : s.mode = .u
   obtain ⟨w1, w2⟩ := release_window F.reached r l16 H r0
   rw [r5] at was V
   have rk : ∀ i, 1 ≤ i → i < 18 → s'.reg i = s.reg i := fun i h1 h2 => (rg i h2).trans ((kept i h1 h2).trans (rm i h2))
-  refine ⟨by rw [Fine.view F md r]; exact was, fun va a e => ?_, fun i h1 h2 => ?_, rk 16 (by decide) (by decide), rk 17 (by decide) (by decide), F.shows.h ▸ r.1, fun va a n o => ?_⟩
+  refine ⟨by rw [Fine.view F md r]; exact was, fun va a e => ?_, fun i h1 h2 => ?_, rk 16 (by decide) (by decide), rk 17 (by decide) (by decide), F.whose md r, fun va a n o => ?_⟩
   · rw [Fine.view F' u' r', undisturbed_faults R1 l1 A, V va a, if_pos e]
   · have := rk i h1 (by omega); unfold Cpu.reg at this; rwa [if_pos h2, if_pos h2] at this
   · rw [← F.shows.h, ← w1, ← w2] at o
@@ -203,7 +231,7 @@ theorem fine_gives_back {s m m1 s' m' q} (F : Fine p X H0 s m) (md : s.mode = .u
 /-- **A process has asked for service 7 or 8**, and then did nothing -/
 theorem fine_talks {s m m1 s' m' q} (F : Fine p X H0 s m) (md : s.mode = .user) (low : s.ip < 2 ^ 47) (nr : s.g 0 = 7 ∨ s.g 0 = 8) (r : Running p m q) (H : Trap.Step p m (.trap 0) m1) (A : Away p q m1 m')
     (F' : Fine p X H0 s' m') (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) : s'.g 0 = 0 ∧ (∀ i, 1 ≤ i → i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧
-    live p s.h q ∧ ∀ va a, Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
+    Whose p s q ∧ ∀ va a, Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
       uread (machine s'.X p s'.h) (s'.cr3 / 4096) va a = uread (machine s.X p s.h) (s.cr3 / 4096) va a := by
   have rm : ∀ i, i < 18 → m.r i = s.reg i := F.shows.r md
   have l16 : m.r 16 < 2 ^ 47 := by rw [rm 16 (by decide)]; exact low
@@ -221,14 +249,14 @@ theorem fine_talks {s m m1 s' m' q} (F : Fine p X H0 s m) (md : s.mode = .user) 
   obtain ⟨z, _, V⟩ := call_talks F.reached r l16 H r0
   obtain ⟨_, w1, w2, V⟩ := V q r.1
   have rk : ∀ i, 1 ≤ i → i < 18 → s'.reg i = s.reg i := fun i h1 h2 => (rg i h2).trans ((kept i h1 h2).trans (rm i h2))
-  refine ⟨(rg 0 (by decide)).trans z, fun i h1 h2 => ?_, rk 16 (by decide) (by decide), rk 17 (by decide) (by decide), F.shows.h ▸ r.1, fun va a o => ?_⟩
+  refine ⟨(rg 0 (by decide)).trans z, fun i h1 h2 => ?_, rk 16 (by decide) (by decide), rk 17 (by decide) (by decide), F.whose md r, fun va a o => ?_⟩
   · have := rk i h1 (by omega); unfold Cpu.reg at this; rwa [if_pos h2, if_pos h2] at this
   · rw [← F.shows.h, ← w1, ← w2] at o
     rw [Fine.view F' u' r', Fine.view F md r, dm va a o, V va a]
 /-- **A process has asked with service 9 which of those that it has started are over**, and then did nothing -/
 theorem fine_asks {s m m1 s' m' q} (F : Fine p X H0 s m) (md : s.mode = .user) (low : s.ip < 2 ^ 47) (nr : s.g 0 = 9) (r : Running p m q) (H : Trap.Step p m (.trap 0) m1) (A : Away p q m1 m')
     (F' : Fine p X H0 s' m') (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) : s'.g 0 = Trap.reg p m1 q 0 ∧ s'.g 0 ≤ 16 ∧ (∀ i, 1 ≤ i → i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧
-    live p s.h q ∧ ∀ va a, Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
+    Whose p s q ∧ ∀ va a, Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
       uread (machine s'.X p s'.h) (s'.cr3 / 4096) va a = uread (machine s.X p s.h) (s.cr3 / 4096) va a := by
   have rm : ∀ i, i < 18 → m.r i = s.reg i := F.shows.r md
   have l16 : m.r 16 < 2 ^ 47 := by rw [rm 16 (by decide)]; exact low
@@ -246,14 +274,14 @@ theorem fine_asks {s m m1 s' m' q} (F : Fine p X H0 s m) (md : s.mode = .user) (
   obtain ⟨_, z, _, _, V⟩ := call_asks F.reached r l16 H r0
   obtain ⟨_, w1, w2, V⟩ := (V q).2 r.1
   have rk : ∀ i, 1 ≤ i → i < 18 → s'.reg i = s.reg i := fun i h1 h2 => (rg i h2).trans ((kept i h1 h2).trans (rm i h2))
-  refine ⟨rg 0 (by decide), Nat.le_trans (Nat.le_of_eq (rg 0 (by decide))) z, fun i h1 h2 => ?_, rk 16 (by decide) (by decide), rk 17 (by decide) (by decide), F.shows.h ▸ r.1, fun va a o => ?_⟩
+  refine ⟨rg 0 (by decide), Nat.le_trans (Nat.le_of_eq (rg 0 (by decide))) z, fun i h1 h2 => ?_, rk 16 (by decide) (by decide), rk 17 (by decide) (by decide), F.whose md r, fun va a o => ?_⟩
   · have := rk i h1 (by omega); unfold Cpu.reg at this; rwa [if_pos h2, if_pos h2] at this
   · rw [← F.shows.h, ← w1, ← w2] at o
     rw [Fine.view F' u' r', Fine.view F md r, dm va a o, V va a]
 /-- ... after system call 10 -/
 theorem fine_naps {s m m1 s' m' q} (F : Fine p X H0 s m) (md : s.mode = .user) (low : s.ip < 2 ^ 47) (nr : s.g 0 = 10) (r : Running p m q) (H : Trap.Step p m (.trap 0) m1) (A : Away p q m1 m')
     (F' : Fine p X H0 s' m') (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) : s'.g 0 = Trap.reg p m1 q 0 ∧ s'.g 0 ≤ 1 ∧ (∀ i, 1 ≤ i → i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧
-    live p s.h q ∧ ∀ va a, Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
+    Whose p s q ∧ ∀ va a, Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
       uread (machine s'.X p s'.h) (s'.cr3 / 4096) va a = uread (machine s.X p s.h) (s.cr3 / 4096) va a := by
   have rm : ∀ i, i < 18 → m.r i = s.reg i := F.shows.r md
   have l16 : m.r 16 < 2 ^ 47 := by rw [rm 16 (by decide)]; exact low
@@ -271,7 +299,7 @@ theorem fine_naps {s m m1 s' m' q} (F : Fine p X H0 s m) (md : s.mode = .user) (
   obtain ⟨z, _, _, _, V⟩ := call_naps F.reached r l16 H r0
   obtain ⟨_, w1, w2, V⟩ := (V q).2 r.1
   have rk : ∀ i, 1 ≤ i → i < 18 → s'.reg i = s.reg i := fun i h1 h2 => (rg i h2).trans ((kept i h1 h2).trans (rm i h2))
-  refine ⟨rg 0 (by decide), Nat.le_trans (Nat.le_of_eq (rg 0 (by decide))) z, fun i h1 h2 => ?_, rk 16 (by decide) (by decide), rk 17 (by decide) (by decide), F.shows.h ▸ r.1, fun va a o => ?_⟩
+  refine ⟨rg 0 (by decide), Nat.le_trans (Nat.le_of_eq (rg 0 (by decide))) z, fun i h1 h2 => ?_, rk 16 (by decide) (by decide), rk 17 (by decide) (by decide), F.whose md r, fun va a o => ?_⟩
   · have := rk i h1 (by omega); unfold Cpu.reg at this; rwa [if_pos h2, if_pos h2] at this
   · rw [← F.shows.h, ← w1, ← w2] at o
     rw [Fine.view F' u' r', Fine.view F md r, dm va a o, V va a]
@@ -289,7 +317,7 @@ theorem fine_same {s m s' m' q} (F : Fine p X H0 s m) (md : s.mode = .user) (r :
 /-- **A program doesn't notice that a device interrupts it.**  `user` returns, compiled code runs, `user` is called again, other programs run, any number of times; when the program runs again for the first time, its registers are as they were, and
     so is every word that it finds in memory, except in the window that it has opened for a message.  `q` is its number. -/
 theorem user_unnoticed {s0 s v s1 o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (low : s.ip < 2 ^ 47) (i : UStep u.int p s (.event (.irq v)) s1) (P : Along u p (Not s.cr3) (.code s0 s1) o' (.code s0' s'))
-    (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) : (∀ i, i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧ ∃ q, live p s.h q ∧ ∀ va a, Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
+    (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) : (∀ i, i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧ ∃ q, Whose p s q ∧ ∀ va a, Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
       uread (machine s'.X p s'.h) (s'.cr3 / 4096) va a = uread (machine s.X p s.h) (s.cr3 / 4096) va a := by
   have md := i.isUser
   obtain ⟨m, F⟩ : ∃ m, Fine p X H0 s m := by
@@ -308,7 +336,7 @@ theorem user_unnoticed {s0 s v s1 o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code
 theorem user_gives_back {s0 s s1 o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (low : s.ip < 2 ^ 47) (nr : s.g 0 = 5) (i : UStep u.int p s (.event (.int 128)) s1) (P : Along u p (Not s.cr3) (.code s0 s1) o' (.code s0' s'))
     (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) (ok : s'.g 0 = 0) : uread (machine s.X p s.h) (s.cr3 / 4096) (s.g 5) .read ≠ none ∧
     (∀ va a, va / 4096 = s.g 5 / 4096 → uread (machine s'.X p s'.h) (s'.cr3 / 4096) va a = none) ∧ (∀ i, 1 ≤ i → i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧
-    ∃ q, live p s.h q ∧ ∀ va a, va / 4096 ≠ s.g 5 / 4096 → Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
+    ∃ q, Whose p s q ∧ ∀ va a, va / 4096 ≠ s.g 5 / 4096 → Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
       uread (machine s'.X p s'.h) (s'.cr3 / 4096) va a = uread (machine s.X p s.h) (s.cr3 / 4096) va a := by
   have md := i.isUser
   obtain ⟨m, F⟩ : ∃ m, Fine p X H0 s m := by
@@ -331,7 +359,7 @@ theorem user_gives_back {s0 s s1 o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code 
 /-- **What a program finds after it has asked for a character to be written** (7 in rax and `int 128`), when it runs again for the first time: 0 in rax, and all the rest as it was, except in its window.  And the character was the first thing that was written or read since then -/
 theorem user_writes {s0 s s1 o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (low : s.ip < 2 ^ 47) (nr : s.g 0 = 7) (i : UStep u.int p s (.event (.int 128)) s1) (P : Along u p (Not s.cr3) (.code s0 s1) o' (.code s0' s'))
     (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) : (∃ w, o' = .out (s.g 5 % 256) :: w) ∧ s'.g 0 = 0 ∧ (∀ i, 1 ≤ i → i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧
-    ∃ q, live p s.h q ∧ ∀ va a, Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
+    ∃ q, Whose p s q ∧ ∀ va a, Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
       uread (machine s'.X p s'.h) (s'.cr3 / 4096) va a = uread (machine s.X p s.h) (s.cr3 / 4096) va a := by
   have md := i.isUser
   obtain ⟨m, F⟩ : ∃ m, Fine p X H0 s m := by
@@ -360,7 +388,7 @@ theorem user_writes {s0 s s1 o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code s0 s
     all the rest as it was, except in its window -/
 theorem user_reads {s0 s s1 o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (low : s.ip < 2 ^ 47) (nr : s.g 0 = 8) (i : UStep u.int p s (.event (.int 128)) s1) (P : Along u p (Not s.cr3) (.code s0 s1) o' (.code s0' s'))
     (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) : (∃ w, o' = .inp (s'.g 5) :: w) ∧ s'.g 0 = 0 ∧ (∀ i, 1 ≤ i → i < 16 → i ≠ 5 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧
-    ∃ q, live p s.h q ∧ ∀ va a, Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
+    ∃ q, Whose p s q ∧ ∀ va a, Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
       uread (machine s'.X p s'.h) (s'.cr3 / 4096) va a = uread (machine s.X p s.h) (s.cr3 / 4096) va a := by
   have md := i.isUser
   obtain ⟨m, F⟩ : ∃ m, Fine p X H0 s m := by
@@ -396,7 +424,7 @@ theorem user_reads {s0 s s1 o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code s0 s)
     `trap` has given in a state `m` of the running system, in which this program was running with the registers that it has now: so `learns`, `none_over`, `told_true` and `told_once` say what it means. -/
 theorem user_asks {s0 s s1 o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (low : s.ip < 2 ^ 47) (nr : s.g 0 = 9) (i : UStep u.int p s (.event (.int 128)) s1) (P : Along u p (Not s.cr3) (.code s0 s1) o' (.code s0' s'))
     (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) : ∃ m m1 q, Shows s m ∧ Reached p X H0 m ∧ Running p m q ∧ Trap.Step p m (.trap 0) m1 ∧ s'.g 0 = Trap.reg p m1 q 0 ∧ s'.g 0 ≤ 16 ∧
-    (∀ i, 1 ≤ i → i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧ live p s.h q ∧ ∀ va a, Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
+    (∀ i, 1 ≤ i → i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧ Whose p s q ∧ ∀ va a, Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
       uread (machine s'.X p s'.h) (s'.cr3 / 4096) va a = uread (machine s.X p s.h) (s.cr3 / 4096) va a := by
   have md := i.isUser
   obtain ⟨m, F⟩ : ∃ m, Fine p X H0 s m := by
@@ -420,7 +448,7 @@ theorem user_asks {s0 s s1 o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code s0 s))
 theorem user_sleeps {s0 s s1 o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (low : s.ip < 2 ^ 47) (nr : s.g 0 = 10) (i : UStep u.int p s (.event (.int 128)) s1) (P : Along u p (Not s.cr3) (.code s0 s1) o' (.code s0' s'))
     (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) : ∃ m m1 m' q, Shows s m ∧ Reached p X H0 m ∧ Running p m q ∧ Trap.Step p m (.trap 0) m1 ∧ Shows s' m' ∧ Away p q m1 m' ∧ s'.g 0 = Trap.reg p m1 q 0 ∧ s'.g 0 ≤ 1 ∧
     (s'.g 0 = 0 → ∃ sa a sb, Reached p X H0 sa ∧ Trap.Step p sa a sb ∧ Rings p q sa a sb ∧ (Busy p q sb m ∨ Away p q m1 sa ∧ Away p q sb m')) ∧
-    (∀ i, 1 ≤ i → i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧ live p s.h q ∧ ∀ va a, Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
+    (∀ i, 1 ≤ i → i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧ Whose p s q ∧ ∀ va a, Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
       uread (machine s'.X p s'.h) (s'.cr3 / 4096) va a = uread (machine s.X p s.h) (s.cr3 / 4096) va a := by
   have md := i.isUser
   obtain ⟨m, F⟩ : ∃ m, Fine p X H0 s m := by
