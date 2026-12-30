@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 # This package uses CompCert4Lean files under INRIA's non-commercial license; see ../README.md.
 name = "katasm"
-defaultTargets = ["AsmLink", "AsmPrint", "OptAsm", "CheckAsm", "KernelAsm", "WholeAsm", "WholeTlb", "IOAsm", "Evaluate", "EvalCompiler", "Succeeds", "Stages", "KernelCompiled", "KernelCompiledOpt", "KernelRuns", "StackBound", "StackTable", "KernelStack", "LowerFrames", "PlainCalls", "PlainWorld", "OutsideNums", "Loads", "KernelAny", "KernelCpu", "KernelUser", "CallFacts", "KernelOneCpu", "KernelBoots", "KernelCalled", "Linked", "KernelLinked", "KernelSpots", "KernelImage", "ByteRuns", "KernelBytes", "StartRuns", "KernelStarts", "TlbRuns", "KernelTlb", "Notices", "KernelNotices"]
+defaultTargets = ["AsmLink", "AsmPrint", "OptAsm", "CheckAsm", "KernelAsm", "WholeAsm", "WholeTlb", "IOAsm", "Evaluate", "EvalCompiler", "Succeeds", "Stages", "KernelCompiled", "KernelCompiledOpt", "KernelRuns", "StackBound", "StackTable", "KernelStack", "LowerFrames", "PlainCalls", "PlainWorld", "OutsideNums", "Loads", "KernelAny", "KernelCpu", "KernelUser", "CallFacts", "KernelOneCpu", "KernelBoots", "KernelCalled", "Linked", "KernelLinked", "KernelSpots", "KernelImage", "ByteRuns", "KernelBytes", "StartRuns", "KernelStarts", "TlbRuns", "KernelTlb", "Notices", "KernelNotices", "Serves", "KernelServes"]
 
 [[require]]
 name = "katclight"
@@ -103,3 +103,7 @@ name = "KernelTlb"
 name = "Notices"
 [[lean_lib]]
 name = "KernelNotices"
+[[lean_lib]]
+name = "Serves"
+[[lean_lib]]
+name = "KernelServes"
