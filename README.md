@@ -1,0 +1,54 @@
+# A verified kernel in Rust, on Kleene algebra
+
+A research project: a verified toolchain for Rust, parallel to what CompCert and VST are for C, whose program logic is
+based on Kleene algebra with tests instead of Hoare logic, and with it a small operating system kernel for x86-64.
+Everything is written in Lean 4 (the version in `src/lean-toolchain`).
+
+It is work in progress and not for use in production. What is proved, what was only compared or tested, and what is
+trusted, is said file by file in [`src/README.md`](src/README.md). In short, for the kernel in `src/Trap.lean`, which has
+processes, page tables, messages, a scheduler, a console and input:
+
+- its functions, as rustc's MIR has them after an unverified translation, are proved correct in the logic
+  (`src/Trap.lean`), then as Clight (`src/clight/KernelMain.lean`), as assembly made by CompCert4Lean's verified compiler
+  (`src/asm/KernelAsm.lean`), and as the bytes in the linked file, on a model of the processor
+  (`src/asm/KernelBytes.lean`);
+- trusted are, among other things: the translation from rustc's MIR (`src/mir2lean.py`), the models of the processor, of
+  address translation and of the serial port, which were compared with QEMU, `objdump` or a real processor, that the
+  linked file contains the bytes of the theorem, which is a comparison, the loader, and the start-up code before the
+  kernel is called. The model of the processor under the last of these theorems does
+  not remember address translations (it has no TLB).
+
+## Layout
+
+| Folder | What | License |
+|---|---|---|
+| `src/` | Lean package without dependencies: the algebra, Core MIR, the logic, the kernel, models of the processor; the translators | Apache-2.0 |
+| `src/kat/` | a verified decision procedure for Kleene algebra with tests | Apache-2.0 |
+| `src/opt/` | optimizations of Core MIR | Apache-2.0 |
+| `src/clight/` | from Core MIR to CompCert's Clight; uses CompCert4Lean | Apache-2.0, uses LGPL and MIT files |
+| `src/asm/` | from Clight to assembly and to bytes; uses CompCert4Lean's compiler | **INRIA non-commercial** |
+| `src/testing/` | comparisons with compiled Rust and with QEMU | Apache-2.0 |
+
+Comments speak of documents under `claude/`. Those are design notes that are kept elsewhere and aren't in this repository.
+
+## Build
+
+    cd src;    lake build      # no dependencies
+    cd kat;    lake build
+    cd ../opt; lake build
+    cd ../clight; lake build   # fetches CompCert4Lean and lean-hardware-float
+    cd ../asm; LEAN_NUM_THREADS=1 lake build   # an hour or more; two files need 5 GB of memory each
+
+A build prints the axioms behind the main theorems: they should be `propext`, `Classical.choice` and `Quot.sound` only.
+
+## License
+
+**Two licenses apply; see [`NOTICE`](NOTICE).** Everything but `src/asm/` is under the Apache License 2.0
+([`LICENSE`](LICENSE)). `src/asm/` is based on parts of the CompCert verified compiler that are under the INRIA
+Non-Commercial License Agreement, and is under the same agreement ([`src/asm/LICENSE`](src/asm/LICENSE)): research,
+teaching and evaluation only. Up to and including Clight, nothing depends on `src/asm/`; some scripts and one Lean file
+in `src/testing/` run or import it for tests.
+
+This project uses the [CompCert](https://compcert.org) verified compiler, a research project of INRIA, through
+[CompCert4Lean](https://github.com/fanlong/compcert4lean). Whoever publishes results obtained with `src/asm/` has to
+acknowledge the INRIA CompCert research project (paragraph 6 of the agreement).

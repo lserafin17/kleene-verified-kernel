@@ -1,0 +1,47 @@
+kleene-verified-kernel
+
+This repository has two licenses.
+
+1. Everything but the folder src/asm/ is licensed under the Apache License,
+   Version 2.0; see the file LICENSE.
+
+2. The folder src/asm/ is licensed under the INRIA Non-Commercial License
+   Agreement for the CompCert verified compiler; see the file
+   src/asm/LICENSE. It may be used for educational, research or evaluation
+   purposes only. The files there import, and in part restate or carry over,
+   the compiler passes of CompCert as ported to Lean by CompCert4Lean, and
+   paragraph 4 of the agreement asks for the same terms for derivative works.
+
+Each source file says in a line `SPDX-License-Identifier:` which one applies:
+`Apache-2.0` or `LicenseRef-INRIA-CompCert`. Files without such a line
+(lean-toolchain and lake-manifest.json, which can't have comments, README
+files, LICENSE files, .gitignore and this file) follow the rule above for
+their folder.
+
+Credits
+-------
+
+CompCert. This project uses the CompCert verified compiler, a research
+project of INRIA. CompCert is copyright Institut National de Recherche en
+Informatique et en Automatique (INRIA) and AbsInt Angewandte Informatik GmbH.
+https://compcert.org  https://github.com/AbsInt/CompCert
+
+CompCert4Lean, the port of CompCert 3.17 to Lean, by the CompCert4Lean
+contributors. https://github.com/fanlong/compcert4lean
+It is fetched when src/clight/ or src/asm/ is built, at the commit that
+their lakefiles name, and isn't part of this repository. It is licensed file by
+file; its file LICENSE says which license applies to which file.
+
+  - src/clight/ uses only files of it that are available under
+    LGPL-2.1-or-later (Clight, its semantics, the memory model, and the
+    libraries below them, translated from files of CompCert that are
+    dual-licensed), LGPL-2.1 (material translated from the standard library
+    of Coq, copyright INRIA, CNRS and contributors) or the MIT License
+    (copyright 2026 CompCert4Lean contributors).
+  - src/asm/ also uses the compiler passes from Clight to assembly, which are
+    under the INRIA Non-Commercial License Agreement.
+
+lean-hardware-float, copyright 2026 Lean FRO, LLC, licensed under the Apache
+License, Version 2.0. https://github.com/kim-em/lean-hardware-float
+CompCert4Lean depends on it; it is fetched with it and isn't part of this
+repository.
