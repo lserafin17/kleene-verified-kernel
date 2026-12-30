@@ -1,0 +1,60 @@
+/- Prints the code that the theorems of asm/KernelImage.lean are about (`Spots.whole`), one instruction per line: address, address of the next one, instruction; testing/boot/places.py compares it with the disassembled file.
+   lake env lean --run ../testing/Listing.lean true     (in asm/; `false`: without CompCert's optimizations)
+   `bytes true`: prints the bytes of the theorems of asm/KernelBytes.lean, `text`: address, bytes.   `decode`: reads lines with an address and bytes, and prints length and instruction, or - if Decode.lean has no answer -/
+import KernelBytes
+open Machine KernelRuns CompCert4Lean CompCert4Lean.Common
+open OneCpu (XOp)
+def n64 : List String := ["rax","rbx","rcx","rdx","rsi","rdi","rbp","rsp","r8","r9","r10","r11","r12","r13","r14","r15"]
+def r (z : Size) (d : Reg) : String := let i := d.val
+  "%" ++ if i < 8 then (match z with
+    | .q => n64 | .l => ["eax","ebx","ecx","edx","esi","edi","ebp","esp"] | .w => ["ax","bx","cx","dx","si","di","bp","sp"] | .b => ["al","bl","cl","dl","sil","dil","bpl","spl"])[i]!
+  else n64[i]! ++ (match z with | .q => "" | .l => "d" | .w => "w" | .b => "b")
+def sz : Width → Size | .l => .l | .q => .q
+def sx : Size → String | .b => "b" | .w => "w" | .l => "l" | .q => "q"
+def ws (w : Width) : String := sx (sz w)
+def ad (a : Addr) : String := s!"[{(a.base.map (r .q)).getD ""};{(a.index.map (r .q ·.1)).getD ""};{(a.index.map (toString ·.2.toNat)).getD ""};{a.disp.toNat}]"
+def im (w : Width) (n : Word) : String := s!"${n.toNat % 2 ^ w.bits}"
+def cn (c : Cond) : String := ((toString (repr c)).splitOn ".").getLast!
+def bn (b : Bin) : String := ((toString (repr b)).splitOn ".").getLast!
+def sn (b : Sh) : String := ((toString (repr b)).splitOn ".").getLast!
+def tx : Op → String
+  | .mov w d s => s!"mov{ws w} {r (sz w) s} {r (sz w) d}" | .imm w d n => s!"mov{ws w} {im w n} {r (sz w) d}"
+  | .lea w d a => s!"lea{ws w} {ad a} {r (sz w) d}"
+  | .load .q _ d a => s!"movq {ad a} {r .q d}" | .load .l _ d a => s!"movl {ad a} {r .l d}"
+  | .load z s d a => s!"mov{if s then "s" else "z"}{sx z}l {ad a} {r .l d}"
+  | .store z a s => s!"mov{sx z} {r z s} {ad a}"
+  | .ext z s d x => s!"mov{if s then "s" else "z"}{sx z}l {r z x} {r .l d}"
+  | .sxd d s => s!"movslq {r .l s} {r .q d}" | .neg w d => s!"neg{ws w} {r (sz w) d}" | .not w d => s!"not{ws w} {r (sz w) d}"
+  | .bin o w d s => s!"{bn o}{ws w} {r (sz w) s} {r (sz w) d}" | .bini o w d n => s!"{bn o}{ws w} {im w n} {r (sz w) d}"
+  | .sh o w d n => s!"{sn o}{ws w} ${n} {r (sz w) d}" | .shc o w d => s!"{sn o}{ws w} %cl {r (sz w) d}"
+  | .mul w s x => s!"{if s then "imul" else "mul"}{ws w} {r (sz w) x}" | .sxa .l => "cltd" | .sxa .q => "cqto"
+  | .div w s x => s!"{if s then "idiv" else "div"}{ws w} {r (sz w) x}"
+  | .cmp w a b => s!"cmp{ws w} {r (sz w) b} {r (sz w) a}" | .cmpi w a n => s!"cmp{ws w} {im w n} {r (sz w) a}"
+  | .test w a b => s!"test{ws w} {r (sz w) b} {r (sz w) a}" | .testi w a n => s!"test{ws w} {im w n} {r (sz w) a}"
+  | .cmov c d s => s!"cmov{cn c}q {r .q s} {r .q d}" | .setb c d => s!"set{cn c} {r .b d}" | .nop => "nop"
+  | .jmp t => s!"jmp {t.toNat}" | .jcc c t => s!"j{cn c} {t.toNat}" | .call t => s!"call {t.toNat}" | .ret => "ret"
+  | .push s => s!"pushq {r .q s}" | .pushi n => s!"pushq {im .q n}" | .pushm a => s!"pushq {ad a}" | .pop d => s!"popq {r .q d}" | .popm a => s!"popq {ad a}"
+def txt : XOp → String
+  | .op o => tx o | .cld => "cld" | .cr3 x => s!"movq {r .q x} %cr3" | .iretq => "iretq" | .inb => "inb (%dx) %al" | .outb => "outb %al (%dx)"
+def list (S : Spots) {N : Nat} (ok : S.Fine N) : Errors.res X86.Asm.program → IO Unit
+  | .OK p => do
+    let l := (S.whole ok p).toArray
+    for x in l do for (a, o, n) in Linked.items x do IO.println s!"{a.toNat} {n.toNat} {txt o}"
+  | _ => throw (IO.userError "not compiled")
+def ins : Decode.Ins → String
+  | .x o => txt o
+  | .bin b d a => s!"{bn b}q {ad a} {r .q d}" | .cmp d a => s!"cmpq {ad a} {r .q d}" | .test d a => s!"testq {r .q d} {ad a}"
+def dig (c : Char) : Nat := if c.isDigit then c.toNat - 48 else c.toNat - 87
+def dec (l : String) : String := match l.splitOn " " with
+  | [a, h] =>
+    let cs := h.toList.toArray
+    match Decode.decode (fun j => if j < 15 ∧ 2 * j + 1 < cs.size then some (dig cs[2 * j]! * 16 + dig cs[2 * j + 1]!) else none) (BitVec.ofNat 64 a.toNat!) with | some (i, n) => s!"{n} {ins i}" | none => "-"
+  | _ => "?"
+partial def decAll (h : IO.FS.Stream) : IO Unit := do
+  let l ← h.getLine
+  if !l.isEmpty then IO.println (dec l.trimAscii.toString); decAll h
+def hex (b : Nat) : String := String.ofList [Nat.digitChar (b / 16), Nat.digitChar (b % 16)]
+def main (args : List String) : IO Unit :=
+  if args == ["decode"] then do decAll (← IO.getStdin)
+  else if args.head? == some "bytes" then do for (a, l) in (if args == ["bytes", "true"] then Opt.text else text) do IO.println s!"{a} {String.join (l.map hex)}"
+  else if args == ["true"] then list Opt.spots Opt.spots_fine (X86.Asmgen.transf_program (Opt.L9 fun _ => 0)) else list spots spots_fine (X86.Asmgen.transf_program (L9 fun _ => 0))

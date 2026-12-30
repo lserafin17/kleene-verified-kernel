@@ -1,0 +1,17 @@
+name = "katopt"
+defaultTargets = ["Refine", "Optimize", "Checks"]
+
+[[require]]
+name = "katdecide"
+path = "../kat"
+
+[[require]]
+name = "katrust"
+path = ".."
+
+[[lean_lib]]
+name = "Refine"
+[[lean_lib]]
+name = "Optimize"
+[[lean_lib]]
+name = "Checks"

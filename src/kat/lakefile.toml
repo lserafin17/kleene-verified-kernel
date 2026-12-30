@@ -1,0 +1,11 @@
+name = "katdecide"
+defaultTargets = ["KATDecide", "KATTactic"]
+
+[[require]]
+name = "katrust"
+path = ".."
+
+[[lean_lib]]
+name = "KATDecide"
+[[lean_lib]]
+name = "KATTactic"

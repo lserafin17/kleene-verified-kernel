@@ -1,0 +1,83 @@
+name = "katrust"
+defaultTargets = ["Subsume", "FailKAT", "CoreMIR", "Calls", "Auto", "Terminate", "Frames", "Link", "Paging", "Total", "Process", "Share", "Trap", "Entry", "UserCode", "Port", "Unmap", "Tlb", "Discard", "Records", "UserView", "Loud", "Echo", "Tty", "Machine", "OneCpu", "Decode"]
+
+[[lean_lib]]
+name = "FailKAT"
+
+[[lean_lib]]
+name = "CoreMIR"
+
+[[lean_lib]]
+name = "Calls"
+
+[[lean_lib]]
+name = "Auto"
+
+[[lean_lib]]
+name = "Terminate"
+
+[[lean_lib]]
+name = "Frames"
+
+[[lean_lib]]
+name = "Link"
+
+[[lean_lib]]
+name = "Subsume"
+
+[[lean_lib]]
+name = "Paging"
+
+[[lean_lib]]
+name = "Total"
+
+[[lean_lib]]
+name = "Process"
+
+[[lean_lib]]
+name = "Share"
+
+[[lean_lib]]
+name = "Trap"
+
+[[lean_lib]]
+name = "Entry"
+
+[[lean_lib]]
+name = "UserCode"
+
+[[lean_lib]]
+name = "Port"
+
+[[lean_lib]]
+name = "UserView"
+
+[[lean_lib]]
+name = "Unmap"
+
+[[lean_lib]]
+name = "Tlb"
+
+[[lean_lib]]
+name = "Discard"
+
+[[lean_lib]]
+name = "Records"
+
+[[lean_lib]]
+name = "Loud"
+
+[[lean_lib]]
+name = "Echo"
+
+[[lean_lib]]
+name = "Tty"
+
+[[lean_lib]]
+name = "Machine"
+
+[[lean_lib]]
+name = "OneCpu"
+
+[[lean_lib]]
+name = "Decode"

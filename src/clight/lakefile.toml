@@ -1,0 +1,59 @@
+name = "katclight"
+defaultTargets = ["ClightGen", "Layout", "CArith", "CEval", "CSim", "CSound", "CPrint", "ClightMain", "ClightBoot", "OptClight", "ChecksClight", "TrapClight", "UserCall", "IOCall", "IOSim", "KernelMain", "ImageClight", "UserWorld", "EchoClight", "IOBoot", "TtyClight"]
+
+[[require]]
+name = "katrust"
+path = ".."
+
+[[require]]
+name = "katopt"
+path = "../opt"
+
+# Only its LGPL and MIT files are used (Clight, its semantics, the memory model); see README.md.
+[[require]]
+name = "compcert4lean"
+git = "https://github.com/fanlong/compcert4lean"
+rev = "0dff26a436fd09fb6a4d3c448785bb47061c5bbd"
+
+[[lean_lib]]
+name = "ClightGen"
+[[lean_lib]]
+name = "CArith"
+[[lean_lib]]
+name = "CEval"
+[[lean_lib]]
+name = "CSim"
+[[lean_lib]]
+name = "CSound"
+[[lean_lib]]
+name = "CPrint"
+[[lean_lib]]
+name = "ClightMain"
+[[lean_lib]]
+name = "ClightBoot"
+[[lean_lib]]
+name = "Layout"
+[[lean_lib]]
+name = "OptClight"
+[[lean_lib]]
+name = "ChecksClight"
+[[lean_lib]]
+name = "UserCall"
+[[lean_lib]]
+name = "TrapClight"
+[[lean_lib]]
+name = "KernelMain"
+[[lean_lib]]
+name = "UserWorld"
+[[lean_lib]]
+name = "ImageClight"
+[[lean_lib]]
+name = "IOCall"
+[[lean_lib]]
+name = "IOSim"
+[[lean_lib]]
+name = "EchoClight"
+[[lean_lib]]
+name = "IOBoot"
+[[lean_lib]]
+name = "TtyClight"

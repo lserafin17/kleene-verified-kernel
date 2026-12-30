@@ -1,0 +1,199 @@
+# Core MIR in Kleene algebra
+
+**Archived on 2026-12-29.** Old examples and tests, and two finished branches that the kernel doesn't use (references to locals with addresses, `Places*`, `Locals*`; recursion
+and its stack bounds, `Recursion*`, `Tell*`), are no longer in the Project, nor is the comparison of the
+model of address translation with QEMU's emulation (`mmu.py`, `tlb.py`), which a change of that model needs. The user has them, 104 files, in `formally-verified-os-archive-2026-12-29.zip`; its `CONTENTS.md` lists them.
+Documents under `claude/` still name some of them. If a step needs one, list that under "Decisions waiting for the user" in the log. Keep this Project small: tests and examples of a
+finished step go to the user as a zip, not here, unless later steps run them.
+
+**Archived on 2026-12-30.** Fourteen modules of `asm/`, the machines on the way to `kernel_works` and `kernel_image`, are no longer here: `StackFloor`, `WholeStack`, `KernelWholeStack`, `FrameOrder`, `FlatInject`, `FlatStack`, `KernelFlat`, `StackWords`, `OneStack`,
+`KernelOneStack`, `PortStack`, `KernelPort`, `OneMemory`, `KernelMemory`. The user has them in `formally-verified-os-archive-2026-12-30.zip`. Some comments, `claude/stack.md` and `claude/port.md` still speak of them.
+
+Build: `lake build` (Lean 4.38.0-rc2, no dependencies).
+
+- `FailKAT.lean`: KAT with fault states, cylindric tests, assignment, separating conjunction, frame rule
+- `CoreMIR.lean`: Core MIR syntax and semantics of single functions, its meaning in the algebra, adequacy, verification conditions, frame theorem
+- `Calls.lean`: modules of functions that call each other, recursion included; call stack semantics, adequacy, modular verification
+- `Auto.lean`: annotations only at loop heads, the other conditions computed and proved sound; the tactics `mir_run`, `mir_loop`, `mir_call`, `mir_auto`
+- `Frames.lean`: a page-frame allocator (a bitmap in an array of 64-bit words) and a first client, verified as compiled by rustc 1.97.0
+- `Paging.lean`: x86-64 address translation, verified code that builds four-level page tables, how many frames a page costs, exactly (`Mapped.cost`), isolation of programs in user mode, and the kernel's own part of every address space; see `claude/paging.md`
+- `Unmap.lean`: taking a page out of an address space, and giving its frame back; `Process.lean` uses it; see `claude/tlb.md`
+- `Discard.lean`: giving back a whole address space, all pages and tables; `Process.lean` uses it; see `claude/discard.md`
+- `Process.lean`: a kernel with up to 16 processes on top of `Paging.lean`, `Unmap.lean` and `Discard.lean`: system calls for memory, giving it back, messages and loading programs, and the end of a process, verified for any history of the running system; see `claude/processes.md`, `claude/loading.md`, `claude/release.md` and `claude/exit.md`
+- `Share.lean`: how many frames each process has, counted, what each service does to that and what a page costs, and when a process may have more; no code; see `claude/shares.md`
+- `Trap.lean`: entering and leaving the kernel on top of `Process.lean`: saved registers, a scheduler, the first program, the end of programs, a guaranteed share of the memory for every process, a console, input (`call_reads`, `talk_asked`), news for a program about the processes that it has started (`learns`, `told_true`), and programs that may do anything the processor allows; see `claude/traps.md`, `claude/loading.md`, `claude/exit.md`, `claude/shares.md`, `claude/console.md`, `claude/input.md` and `claude/children.md`
+- `Entry.lean`: the machine code around `trap`: 68 instructions, a model of the processor for them, in which every access goes through the page tables, and the proof that they do what `Trap.lean` assumes; see `claude/entry.md`
+- `UserCode.lean`: user mode as a function that the kernel calls: 76 instructions, mostly those of `Entry.lean` in another order, proved on the same model; see `claude/user-code.md`
+- `Port.lean`: the machine code of `putc` and `getc`, 17 instructions, `in` and `out` among them, with a model of the serial port, on the same model of the processor (`io_step`, `io_ends`, `get_sure`); see `claude/port.md`
+- `Tlb.lean`: the machines of `Entry.lean` and `UserCode.lean` with a processor that remembers translations: nothing goes wrong, and all theorems there still hold; see `claude/tlb.md`
+- `UserView.lean`: what a program notices on the machine of `UserCode.lean`: nothing of an interrupt, a page that it gives back is gone, its instructions stay, a call that writes a character changes only rax, one that asks for a character finds it in rdi, one that asks which of its children are over finds the answer in rax, and it always can run again (`user_unnoticed`, `user_gives_back`, `user_writes`, `user_reads`, `user_asks`, `user_same_program`, `user_comes_back`); see `claude/user-code.md`
+- `Total.lean`: total correctness: a verified module whose loops count down and whose functions don't call themselves always ends (`TVC`, `total_sound`)
+- `Records.lean`: memory with an array of records (`recs`), for arrays of structures, as simplification rules for the tactics; see `claude/tables.md`
+- `Link.lean`: linking modules verified separately, and reusing a verified library under another specification (`link`, `link_auto`, `AVC.entry_into`)
+- `Subsume.lean`: a rule of consequence for contracts, with framing (`Subsumes`, `subsumes_iff`), linking modules whose contracts differ (`link_sub`, `link_total`), and one computed check for everything about code (`link_check`); see `claude/linking.md`
+- `Loud.lean`: for functions that call external ones: a computed check that no execution runs forever without events (`loud`), properties of histories from annotations at loop heads (`auto_hist`), and the tactic `mir_ext`; see `claude/external-calls.md`
+- `Echo.lean`: an echo server and a filter that ends, with what they have written at any moment
+- `Tty.lean`: the part of a terminal driver that edits lines, verified as compiled by rustc 1.100.1 against a function on lists (`cook`)
+- `Terminate.lean`: composing finite runs block by block, for proving that a program ends
+- `Machine.lean`: instructions of an x86-64 processor on numbers, with one memory of bytes; imports nothing; `asm/Lower*.lean` use it; see `claude/machine.md`
+- `OneCpu.lean`: the machine code of `user`, `putc` and `getc`, programs in user mode and the serial port on the memory of `Machine.lean`, with page tables that are bytes of this memory under every access; no step fails, all theorems of `UserCode.lean` and `Port.lean` hold there (`user_run`, `Inside.safe`, `user_ends`, `user_interrupted`, `io_run`, `io_returns`), the caller finds all other bytes as they were (`Back.caller`, `Back.rest`), and compiled code runs on the same machine (`compiled_go`); see `claude/machine.md`
+- `Decode.lean`: which instruction the bytes at an address are (`decode`), that machine when it reads its instructions from its own memory (`fetch`, `Step`), and an assembler for the same instructions, whose results are decoded again (`enc`, `right`); see `claude/machine.md`
+- `kat/`: a verified decision procedure for KAT and FailKAT, and the tactic `kat` (a separate package, see below)
+- `opt/`: optimizations of Core MIR proved with the algebra (a separate package, see below)
+- `clight/`: translation of Core MIR to CompCert's Clight, proved correct (a separate package, see below)
+- `asm/`: from Clight to x86-64 assembly with CompCert4Lean's verified compiler (a separate package with a restricted license, see below)
+- `mir2lean.py`: translator from rustc's textual MIR (unverified): `python3 mir2lean.py [--structs=FILE.rs] [--module=NAME] [--types] [--places=NAME] [--boot=ENTRY] file.mir [function ...]`
+- `externs.py`: prints the declarations of external functions from the `extern` blocks of a Rust file (unverified): `python3 externs.py FILE.rs`
+- `testing/`: Rust functions, input generators and Lean harnesses for comparing the semantics with compiled Rust
+
+MIR is produced with
+`rustc --crate-type=lib -C panic=abort -C debug-assertions=off -C overflow-checks=on -C opt-level=0 --emit=mir`
+from a file without `main` (cut the test files before `fn main`). The MIR in the sources comes from rustc 1.97.0 in `Frames.lean`, and from 1.100.1 in `Paging.lean`, `Process.lean`, `Trap.lean`, `Unmap.lean`, `Discard.lean`,
+`Echo.lean` and `Tty.lean`; on 2026-12-24 both gave the same Core MIR for every test function.
+
+Test sets (each `testsN.rs` with `gen_inputsN.py`, which writes `inputsN.txt`):
+
+- 1 to 6, 8 and 16 test the translators: integers, calls, loops, arrays and bits, structures, enums, locals in memory, arrays of structures. After a change of `mir2lean.py`, `CoreMIR.lean` or `ClightGen.lean` run
+  `bash compare.sh` in `clight/testing/` (C) or `bash compare_asm.sh` in `asm/testing/` (C and assembly). The Lean programs that ran sets 1 to 9 as Core MIR are archived; for set 16 `sh make16.sh` in `testing/` writes `Tests16.lean`
+  from the translator's output, and is a pattern for others.
+- 10 tests the whole kernel. `Tests10.lean` imports `Trap.lean`, which contains the output for `tests10.rs` from `save` on; the other functions are in `Frames.lean`, `Paging.lean`, `Unmap.lean`, `Discard.lean` and `Process.lean`.
+- 18 tests external calls: `bash compare_io.sh` in `asm/testing/` (half a minute, after `lake build AsmPrint IOAsm` in `asm/`), as Core MIR, C and assembly, and `echo`, `filter` and the line editor as programs.
+  `python3 testing/mutate18.py 250` alters the functions of `Echo.lean` and `Tty.lean` (from `src/`, after `lake build Echo Tty`).
+
+A Core MIR comparison (from `testing/`, in a copy of `src/`, after `lake build Trap`; about eight minutes compiled, hours interpreted; `lakefile.toml` itself doesn't have the harness, so that `lake build` doesn't depend on `testing/`):
+
+    python3 gen_inputs10.py; rustc -C debug-assertions=off -C overflow-checks=on -O -o tests10 tests10.rs; ./tests10 < inputs10.txt > rust10.out
+    printf '\n[[lean_exe]]\nname = "tests10"\nroot = "Tests10"\nsrcDir = "testing"\n' >> ../lakefile.toml
+    (cd ..; lake build tests10 && ./.lake/build/bin/tests10 < testing/inputs10.txt) | cmp - rust10.out && echo same
+
+To run the kernel in QEMU with real programs, and to compare the model of the processor in `Entry.lean` with QEMU instruction by
+instruction (needs `qemu-system-x86_64`, `as` and `ld`; the machine code is printed from `Entry.lean` by `testing/Stub.lean`):
+
+    cd testing/boot
+    python3 run.py 20                                  # 320 runs, three to ten minutes; programs.py makes the image with the programs, serial.out is what they write, serial.in what they read
+    python3 trace.py 3                                 # single steps, about twenty minutes; writes trace.txt, about 420 MB
+    (cd ../.. && lake env lean --run testing/Trace.lean < testing/boot/trace.txt)
+    cd ../..; python3 testing/mutate11.py              # altered machine code, about half an hour; with 60 a random choice,
+                                                       # with only '3[4-7]:' the instructions 34 to 37
+
+To run the kernel that CompCert4Lean's verified compiler makes instead of rustc's (first `lake build KernelAsm AsmPrint` in `asm/`; see `claude/kernel-clight.md`):
+
+    cd testing/boot
+    python3 run_cc.py 20                               # 320 runs, about four minutes; `run_cc.py 5 false`: without CompCert's optimizations, and with a slower timer
+    python3 trace_cc.py 3 100                          # the code of `user` in single steps, about two minutes; writes trace_cc.txt
+    (cd ../.. && lake env lean --run testing/UserTrace.lean < testing/boot/trace_cc.txt)      # against the model of UserCode.lean, two minutes
+    cd ../..; python3 testing/mutate12.py 70           # altered code of `user`, about a quarter of an hour
+
+To compare the finished file with the code that the theorems of `asm/KernelImage.lean` and `asm/KernelBytes.lean` are about (from `testing/boot`, after `lake build KernelBoots` in `asm/` and `python3 programs.py memory 40 0`):
+
+    python3 places.py make                             # builds the kernel without the lines of the tests around `user` and writes asm/KernelSpots.lean, a quarter of a minute; then `LEAN_NUM_THREADS=1 lake build KernelBytes` in asm/
+    python3 places.py compare                          # all bytes of the code (17,232 and 11,533), and 4,618 and 3,078 instructions with objdump, seconds; testing/Listing.lean prints both
+    python3 places.py bytes 50000 7                    # the decoder of Decode.lean and objdump on random bytes, seconds; after each change of Decode.lean
+    python3 look.py                                    # stops 32 runs in QEMU where the theorems begin and looks at the state, two minutes
+
+`testing/UserStub.lean` prints that code from `UserCode.lean`, and `testing/PortStub.lean` that of `putc` and `getc` from `Port.lean`. (Single steps through the latter were compared with the model on 2026-12-29; the scripts `trace_port.py` and `PortTrace.lean` are in the zip of that run, which the user has.)
+
+To check that broken versions of the kernel's functions are rejected: `python3 testing/mutate10.py 120` (for `Trap.lean`, now about 50 seconds for each change; with names of functions after the number, only these are altered. For functions in front of "Calls: some functions know only the registers", a copy of the script that cuts the file there is faster).
+
+## kat/
+
+Build: `cd kat; lake build` (seconds; it needs only `FailKAT.lean`; `opt/` uses it).
+
+- `KATDecide.lean`: the check, proved sound and complete (`equiv_iff`, `language_complete`, `relational_complete`, `fail_iff`)
+- `KATTactic.lean`: the tactic `kat`, with hypotheses `x = 0` and counterexamples (imports Lean's own `Lean` library)
+
+See `claude/kat-decision.md`.
+
+## opt/
+
+Build: `cd opt; lake build` (under a minute; it builds what it needs of the main package and of `kat/`). `clight/` uses it.
+
+- `Refine.lean`: refinement of modules in the algebra, for all calls (`Refines`) or from one start (`RefinesAt`), and what it preserves: verified properties, results, panics, termination
+- `Optimize.lean`: merging blocks and removing dead ones, proved to be refinements for every module (`optimize_sound`, `optimize_halts`)
+- `Checks.lean`: removing run-time checks that verification shows can't fail (`drop_refines`, `drop_safe`)
+
+See `claude/optimization.md`.
+
+## clight/
+
+Build: `cd clight; lake build`. This fetches CompCert4Lean (pinned to one commit) and builds the part of it
+that defines Clight; allow about ten minutes the first time.
+
+- `ClightGen.lean`: the translation, with the layout of structures and the passing of enums
+- `Layout.lean`: the layout is sound (aligned, in order, no overlap); memory full of zeros
+- `CArith.lean`, `CEval.lean`: machine arithmetic, operands and expressions
+- `CSim.lean`: the simulation, step by step, with stack buffers for the results of calls
+- `CSound.lean`: what it gives for verified code; main theorems `sim`, `clight_outcome`, `clight_safe`, `linked`
+- `ClightMain.lean`: whole programs with a `main`; all behaviours of the Clight program (`main_behaves`, `main_terminates`)
+- `ClightBoot.lean`: a start function that passes static memory, all zeros, to an entry function (`static_behaves`, `static_terminates`; for arrays `boot_behaves`, `boot_terminates`)
+- `OptClight.lean`: optimizing before the translation (`optC`): verified properties carry over, and behaviours stay the same without a specification (`TRefines.main_behaves`, `TRefines.main_same`, `main_exact`)
+- `ChecksClight.lean`: leaving out checks that can't fail before the translation (`freeC`, `freeC_safe`)
+- `TrapClight.lean`: the kernel of `Trap.lean`: its 46 functions, their translation, the layout of its structure, and one call of `trap`, `boot`, `console` or `hear` in Clight (`trap_clight`, `boot_clight`, `console_clight`, `hear_clight`)
+- `UserCall.lean`: user mode as an external function, with the properties that CompCert asks for (`user_ok`)
+- `KernelMain.lean`: that kernel as one closed program that runs for ever; every behaviour is a history of the running system (`kernel_behaves`, `kernel_always`), and it ends only when every process has ended (`kernel_exit`); there is always room for everybody (`kernel_room`); what it writes is what programs have asked for (`kernel_prints`), and what it reads goes to those that asked (`kernel_talks`); see `claude/kernel-clight.md`, `claude/console.md` and `claude/input.md`
+- `UserWorld.lean`: whatever the machine code of `UserCode.lean` does is what a lawful world does (`user_world`, `user_call`), and what is written and read then (`rounds_prints`, `rounds_talk`, `told_said`); see `claude/user-code.md`
+- `ImageClight.lean`: the kernel never goes wrong with a `user` that needs the image, unchanged, in the kernel's structure (`outerI`, `clight_image`); `asm/CallFacts.lean` uses it; see `claude/stack.md`
+- `IOCall.lean`: external functions that show an event and give any answer, with the properties that CompCert asks for (`io_ok`)
+- `IOSim.lean`: modules with declared external functions (`compileX`, `progX`): every behaviour of the Clight program is one of the module, with the same events (`io_behaves`, `io_verified`, `io_loud`); see `claude/external-calls.md`
+- `IOBoot.lean`: the same with a static structure or array (`static_io_behaves`)
+- `EchoClight.lean`, `TtyClight.lean`: the programs of `Echo.lean` and `Tty.lean` as whole Clight programs (`echo_clight`, `filter_clight`, `tty_clight`)
+- `CPrint.lean`, `testing/compare.sh`: prints the result as C and compares it with compiled Rust (unverified); `compare.sh opt` optimizes first, and `SETS="8"` in front selects sets of tests, also for `compare_asm.sh` below
+
+License note: CompCert4Lean is licensed file by file. Everything imported here is LGPL-2.1-or-later
+(from CompCert's dual-licensed files), LGPL-2.1, MIT, or Apache-2.0. The compiler passes below Clight are
+under INRIA's non-commercial license and are not used in this package.
+
+## asm/
+
+Build: `cd asm; lake build`. This builds CompCert4Lean's compiler and its proof; allow half an hour or more the first time.
+`KernelCompiled` and `KernelCompiledOpt` need 5 GB of memory each: on a small machine build with `LEAN_NUM_THREADS=1 lake build`.
+
+- `AsmLink.lean`: every behaviour of the assembly satisfies what was proved in the logic (`asm_behaves`, `asm_terminates`,
+  with a static structure or array `asm_static_behaves`, `asm_static_terminates`, and for arrays `asm_boot_behaves`, `asm_boot_terminates`)
+- `OptAsm.lean`: optimized modules to assembly (`asm_opt_behaves`, `asm_opt_same`)
+- `CheckAsm.lean`: verified modules without the checks that can't fail, to assembly (`asm_free_behaves`)
+- `KernelAsm.lean`: the kernel of `Trap.lean` to assembly, for ever (`kernel_asm`, `kernel_asm_always`, `kernel_asm_exit`, `kernel_asm_room`, `kernel_asm_prints`, `kernel_asm_talks`)
+- `WholeAsm.lean`: that assembly together with the machine code of `user` and the programs, as one machine (`whole_never_fails`, `whole_history`, `whole_reached`, `whole_console`, `whole_talk`); see `claude/user-code.md`, `claude/console.md` and `claude/input.md`
+- `WholeTlb.lean`: the same machine with a processor that remembers translations (`tlb_whole_never_fails`, `tlb_whole`), and what a program notices in it (`whole_unnoticed`, `whole_gives_back`, `whole_writes`, `whole_reads`, `whole_asks`, `whole_same_program`, `whole_comes_back`, `whole_calls_back`); see `claude/user-code.md`
+- `IOAsm.lean`: programs with external calls to assembly (`asm_io_behaves`, `asm_io_verified`, `asm_static_io_behaves`), with `echo_asm`, `filter_asm` and `tty_asm`; see `claude/external-calls.md`
+- `Evaluate.lean`: lets Lean's kernel run functions defined by well-founded recursion (`fix_eq_fixD`, the commands `evaluable`, `public_name`, the tactic `kernel_true`)
+- `EvalCompiler.lean`: the verified compiler in a form that the kernel can run, proved equal to it (`transf_clight2_program.ev_eq`)
+- `Succeeds.lean`: that compilation succeeds, for a given program, with the answers of the heuristics as a table (`compiler_hints`, `asmBy_ok`); see `claude/succeeds.md`
+- `Stages.lean`: the same for big programs, pass by pass and a few functions at a time (`literal`, `pieces`, `run_of`, `run_opt_of`)
+- `KernelCompiled.lean`, `KernelCompiledOpt.lean`: the running kernel compiles, for every image, without and with CompCert's optimizations (`kernel_compiled`, `kernel_opt_compiled`; three to five minutes each)
+- `KernelRuns.lean`: what follows for these two assembly programs, also as part of the whole machine (`kernel_runs`, `machine_starts`, `machine_never_fails`)
+- `StackBound.lean`: the assembly semantics with a stack of `N` bytes, a check computed on the assembly program, and the proof that a program that passes it never needs more (`bounded_correct`, `bounded_iff`, `never_exceeds`); see `claude/stack.md`
+- `StackTable.lean`: the command `stack_table`, which works out the table for that check
+- `KernelStack.lean`: the running kernel needs at most 496 bytes, optimized 464, for ever and for every image (`kernel_fits`, `kernel_small`, `kernel_never_exceeds`; half a minute after `KernelCompiledOpt`)
+- `Lower.lean`: CompCert's assembly instructions as instructions of `Machine.lean`; see `claude/machine.md`
+- `LowerArith.lean`, `LowerSound.lean`: CompCert's semantics is right about them: arithmetic, values and memory; every covered instruction, and runs without calls (`lowered`, `num_step`, `num_run`; seconds, they need only `CompCert4Lean.X86.Asm`)
+- `LowerFrames.lean`: the same for calls, returns and frames, with return addresses as tokens, and for whole programs (`calls_run`, `program_ends`, `Calls.seven_on_cpu`)
+- `Transplant.lean`: the command `transplant T as T' [c => d, ...]`, which carries the proof of a theorem of a library over to other definitions; the kernel checks the copy. It imports only Lean
+- `AnyReturn.lean`: compiled code uses a return address for nothing but returning: it does the same whatever the place for the return address shows (`any_correct`, `any_iff`); needs only `StackBound.lean`, `Transplant.lean` and CompCert4Lean; see `claude/machine.md`
+- `PlainCalls.lean`: calls, returns and frames on numbers as the printer writes them, with plain `call` and `ret` (`plain_run`, `plain_ends`), and from a Clight program that ends to the processor (`compiled_ends`); two examples (`Seven.seven_plain`, `Peek.tells`); a program may end at any address (`End`) if the frame of its first function is no multiple of 16 (`Fair`, `skew`); `LowerFrames.lean` had tokens for this
+- `PlainWorld.lean`: compiled programs that call external functions, on numbers and for ever: a machine that runs the printed instructions one by one, and in which a call of an external function is one step that a relation on numbers describes (`CStep`, `Meets`); whatever it shows, the program shows in CompCert's semantics, it is never stuck, and it always gets to the next call or to the end (`on_ready`); see `claude/machine.md`
+- `OutsideNums.lean`: what external functions read and write as words, and what they have to keep (`Returns`, `back_num`, `puts_num`)
+- `Loads.lean`: every compiled program that passes two computed checks can be loaded so that all hypotheses of `on_ready` hold (`can_load`), also at addresses that are chosen, with instructions of any length (`Plan`, `load_plan`), and whatever else is in memory (`load_in`)
+- `KernelAny.lean`: the running kernel does the same whatever the places for its return addresses show, and all its instructions are covered (`kernel_any`, `kernel_covered`; half a minute after `KernelStack`)
+- `KernelCpu.lean`: the running kernel on numbers, for ever, with 496 bytes of stack, optimized 464 (`kernel_on_cpu`, `cpu_talks`, `cpu_always`, `kernel_loads`), and what `user`, `putc` and `getc` do there (`KOut`, `kernel_meets`; a minute after `KernelAny`)
+- `KernelUser.lean`: the machine code of `user`, `putc` and `getc` does what `KOut` says (`user_code`, `putc_code`, `getc_code`), one call at a time
+- `CallFacts.lean`: at every call of `user` rdi is the address of the kernel's structure, and there is room on the stack (`Checks.calls`); all that is known of the compiled kernel, optimized or not, in one structure (`Checks`)
+- `KernelOneCpu.lean`: the whole kernel on the machine of `OneCpu.lean`, from the first instruction on, for ever: nothing goes wrong (`never_fails`), what a program sees is a state of the running system (`program_runs`), how it ends (`at_the_end`), and a program always runs again (`comes_back`); half a minute after `KernelUser`; see `claude/machine.md`
+- `KernelBoots.lean`: that for the running kernel, with 496 bytes of stack, optimized 464 (`kernel_works`, `Opt.kernel_works`), and a start for every image and any address where it ends (`kernel_boots`, `Opt.kernel_boots`; a minute)
+- `KernelCalled.lean`: the last two instructions of the start-up code, which set rsp and call the kernel, lead to that start, and at its end the kernel is back behind this `call` (`called`, `kernel_called`, `Opt.kernel_called`; `kernel_waits` says that there is such a state; a quarter of a minute)
+- `Linked.lean`: a compiled program at the addresses that a linker has chosen, given as a table with the length of each instruction: if it passes computed checks, it is a possible choice (`plan_of`); what memory has to contain (`Shown`, `shown_same`); and the whole code as a list (`codeOf_at`)
+- `KernelLinked.lean`: that for the kernel: from a state as `Start` says, all hypotheses of `KernelCalled.lean` hold (`linked_waits`; half a minute)
+- `KernelSpots.lean`: the table, written by `testing/boot/places.py make`; after a change of the kernel, the start-up code or rustc it has to be made anew
+- `KernelImage.lean`: the running kernel in the finished file, for ever (`kernel_image`, `Opt.kernel_image`; a minute and a half); see `claude/machine.md`
+- `ByteRuns.lean`: the theorems of `KernelOneCpu.lean` for a machine that decodes the bytes in its own memory: nobody changes the code (`Mid.keeps`), so both machines do the same (`bytes_works`, `bytes_called`); the check that a list of bytes is a list of instructions (`agree`, `reads_of`)
+- `KernelBytes.lean`: that for the running kernel in the finished file (`kernel_bytes`, `Opt.kernel_bytes`): its code is the list of bytes `text`; there are states as the theorem asks for (`bytes_there`); a minute, 4.6 GB: build with `LEAN_NUM_THREADS=1`; see `claude/machine.md`
+- `testing/insn/run.sh`: compares `Machine.lean`, `Lower.lean` and the printer with this computer's processor on random instructions and states, after `lake build Lower` (`bash run.sh 6000 50 11`: 300,000 cases in three minutes); run it after each change of one of the three.
+  `testing/insn/calls.sh` runs the example of `LowerFrames.lean` as machine code, after `lake build LowerFrames`
+- `AsmPrint.lean`: runs the compiler and prints assembly (the printer is unverified; it writes calls, returns and frames as `frame` in `PlainCalls.lean` has them, also in the first function of a whole program, if its frame is no multiple of 16)
+- `testing/compare_asm.sh`: compares the assembly with compiled Rust, `compare_asm.sh opt` that of the optimized modules; `testing/mutate_asm.py` checks that the comparison notices altered assembly
+- `testing/compare_io.sh`: compares programs with external calls, results and events, with compiled Rust on test set 18; then `testing/mutate_io.py` tries altered assembly
+- `testing/run_stack.sh`: runs the programs of `KernelStack.lean` in single steps, the kernel with a `user` that puts random numbers into the registers (`kernel_stub.c`), and compares the lowest rsp with the bounds (after `lake build AsmPrint KernelStack`; `bash run_stack.sh 8 60` takes about twenty minutes, `1 10` three)
+- `testing/compare_kernel.sh`: compares `trap`, `boot`, `console` and `hear`, as C and as assembly, with compiled Rust on test set 10 (seconds); then `testing/mutate_kernel.py 60` tries altered assembly (a minute)
+
+**License: this package depends on CompCert4Lean files under INRIA's non-commercial license**
+(`LicenseRef-INRIA-CompCert`): research, teaching and evaluation only. Nothing outside `asm/` does.

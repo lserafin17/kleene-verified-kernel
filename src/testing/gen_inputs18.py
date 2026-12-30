@@ -1,0 +1,33 @@
+# Writes inputs18.txt: calls of the functions in tests18.rs, with the answers of the external functions.
+import random
+random.seed(18)
+T = {'i8': (-2**7, 2**7 - 1), 'u8': (0, 2**8 - 1), 'i16': (-2**15, 2**15 - 1), 'u16': (0, 2**16 - 1), 'i32': (-2**31, 2**31 - 1),
+     'u32': (0, 2**32 - 1), 'i64': (-2**63, 2**63 - 1), 'u64': (0, 2**64 - 1)}
+def val(t):
+    a, b = T[t]
+    k = random.random()
+    if k < .25: return random.choice([a, b, a + 1, b - 1, 0, 1, (a + b) // 2])
+    if k < .5: return max(a, min(b, random.randint(-300, 300)))
+    return random.randint(a, b)
+L = []
+def out(f, a, t): L.append(f"{f} {a} / {' '.join(map(str, t))}")
+for _ in range(400):
+    out('echo', 0, [random.choice([0, val('u32')]) for _ in range(random.randint(0, 12))])
+    out('filter', 0, [random.choice([random.randint(0, 127), random.randint(90, 130), max(0, val('i32'))]) for _ in range(random.randint(0, 12))]
+        + ([random.choice([-1, -2**31, -97])] if random.random() < .8 else []))
+for _ in range(1500):
+    t = [val(x) for x in 'i8 u8 i16 u16 i32 u32 i64 u64 u32'.split()]
+    out('types', val('u64'), t if random.random() < .95 else t[:random.randint(0, 8)])
+for _ in range(500):
+    n = random.randint(0, 9)
+    big = random.random() < .3
+    out('down', n, [val('u32') if big else random.randint(0, 2**28) for _ in range(n if random.random() < .95 else random.randint(0, n))])
+for _ in range(300):
+    n = random.randint(0, 9)
+    out('wait', n, [random.choice([7, val('u8'), val('i8') % 256]) if i % 2 == 0 else val('i8') for i in range(2 * n)])
+for k in range(300):
+    n = random.choice([5, 20, 40]) if k % 10 else random.randint(80, 130)
+    q = 0 if k % 10 == 0 else .12
+    out('tty', 0, [10 if random.random() < q or random.random() < .02 else 8 if random.random() < .15 else random.choice([random.randint(32, 126), random.randint(32, 126), max(0, val('i32'))])
+        for _ in range(n)] + ([10, 65, -1] if random.random() < .7 else []))
+open('inputs18.txt', 'w').write('\n'.join(L) + '\n')
