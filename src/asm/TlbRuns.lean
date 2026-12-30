@@ -96,13 +96,15 @@ theorem Mid.held (Ck : Checks cf N img p) (hi : ∀ i, i < 8192 → img i < 2 ^ 
   | user K' big I => exact inside I
   | io K' big on_ D => exact io on_ K'.calm.cr3 rfl D
   | kern K' big =>
-    rcases K'.next Ck hi A big with (z | h | h | h) | h
+    rcases K'.next Ck hi A big with (z | h | h | h | h) | h
     · exact absurd g (ended_stops A.stop ⟨K'.calm.prog, z⟩)
     · obtain ⟨_, I, _⟩ := K'.enter Ck hi A big h
       exact inside I
     · obtain ⟨D, on_⟩ := K'.enter_io Ck hi A big (k := .put 0) (.inl ⟨h, rfl⟩)
       exact io on_ K'.calm.cr3 rfl D
-    · obtain ⟨D, on_⟩ := K'.enter_io Ck hi A big (k := .get) (.inr ⟨h, rfl⟩)
+    · obtain ⟨D, on_⟩ := K'.enter_io Ck hi A big (k := .get) (.inr (.inl ⟨h, rfl⟩))
+      exact io on_ K'.calm.cr3 rfl D
+    · obtain ⟨D, on_⟩ := K'.enter_io Ck hi A big (k := .rest) (.inr (.inr ⟨h, rfl⟩))
       exact io on_ K'.calm.cr3 rfl D
     · exact calm ((K'.ran A h).2.2 b' g).1.calm
 omit [End] in

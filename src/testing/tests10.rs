@@ -476,11 +476,14 @@ pub fn boot(k: &mut Kernel, pc: usize) -> usize {
     resume(k, r)
 }
 /// what the interrupted program asks of the outside world: with 7 in rax to write the low byte of rdi, which is the answer here; with 8 in rax to
-/// read a character: 257; else 256.  The kernel's main loop calls this before `trap`.  Then it writes the character, or gets one and calls `hear`
+/// read a character: 257; with 10 to sleep, if nobody else is awake and there is no note (`nap` will answer 1 then): 258; else 256.
+/// The kernel's main loop calls this before `trap`.  Then it writes the character, or gets one and calls `hear`, or waits until one has come in
 pub fn console(k: &Kernel, why: usize) -> usize {
     if why != 0 || k.frame[16] >= 1 << 47 { return 256; }
     if k.frame[0] == 7 { return k.frame[5] & 255; }
     if k.frame[0] == 8 { return 257; }
+    let me = k.cur;
+    if k.frame[0] == 10 && me < 16 && k.ready[me] & 8589934592 == 0 && pick(k, me) == me { return 258; }
     256
 }
 /// the interrupted program finds `x` in rdi, when it goes on: what it has read

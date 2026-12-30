@@ -45,13 +45,13 @@ theorem kernel_asm (C : CompiledKernel complete cfg sel inl ra en img pc tp) (la
     example: as long as the first process `q` hasn't ended (`Stays`), it still finds the image where it was put, and can execute it. -/
 theorem kernel_asm_always (C : CompiledKernel complete cfg sel inl ra en img pc tp) (law : Lawful X img U) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (hp : pc + 65536 ≤ 2 ^ 47)
     {beh} (h : program_behaves (X86.Asm.semantics cfg (outer U) tp) beh) : ∃ s0 q, Trap.Boots 0 X (Trap.image 0 img) pc s0 ∧ Trap.Running 0 s0 q ∧
-      ∀ e, Shows beh e → (∃ k r, e = putE k r ∧ k < 256) ∨ (∃ r, e = getE r) ∨ ∃ w c r as, e = handover userName 131463 w c r ∧ u64n c ≠ 0 ∧
+      ∀ e, Shows beh e → (∃ k r, e = putE k r ∧ k < 256) ∨ (∃ r, e = getE r) ∨ (∃ r, e = restE r) ∨ ∃ w c r as, e = handover userName 131463 w c r ∧ u64n c ≠ 0 ∧
       Trap.Life 0 s0 as (machOf X img w c) ∧ Trap.Reached 0 X (Trap.image 0 img) (machOf X img w c) ∧
       (Trap.Stays 0 q s0 (machOf X img w c) → ∀ va, pc / 4096 ≤ va / 4096 → va / 4096 < pc / 4096 + 16 → Trap.sees 0 (machOf X img w c) q va .exec = some (img ((va / 4096 - pc / 4096) * 512 + va % 4096 / 8))) :=
   let ⟨_, c, hb⟩ := same_behaviour C law hi hp h; kernel_always c law hi hp hb
 /-- **At any time there is room for everybody**: what each process, present or future, lacks to 12 frames is free -/
 theorem kernel_asm_room (C : CompiledKernel complete cfg sel inl ra en img pc tp) (law : Lawful X img U) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (hp : pc + 65536 ≤ 2 ^ 47)
-    {beh} (h : program_behaves (X86.Asm.semantics cfg (outer U) tp) beh) {e} (he : Shows beh e) : (∃ k r, e = putE k r ∧ k < 256) ∨ (∃ r, e = getE r) ∨ ∃ w c r, e = handover userName 131463 w c r ∧
+    {beh} (h : program_behaves (X86.Asm.semantics cfg (outer U) tp) beh) {e} (he : Shows beh e) : (∃ k r, e = putE k r ∧ k < 256) ∨ (∃ r, e = getE r) ∨ (∃ r, e = restE r) ∨ ∃ w c r, e = handover userName 131463 w c r ∧
       sums (fun q => 12 - Trap.frames 0 (machOf X img w c).h q) 16 ≤ nfree 0 (machOf X img w c).h :=
   let ⟨_, c, hb⟩ := same_behaviour C law hi hp h; kernel_room c law hi hp hb he
 /-- **The console of the compiled kernel.**  At every moment, the characters that the assembly program has written are those that programs have asked for with system call 7, each once and in the same order;

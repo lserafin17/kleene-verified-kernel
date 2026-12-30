@@ -40,8 +40,8 @@ def AtUser (cfg : Config.CompilerConfig) (ge : AGe) (st : AState) (b : Values.bl
 inductive WState
   | kern (X : X86.PMem) (st : AState)
   | call (b : Values.block) (ofs : Integers.ptrofs) (m : mem) (k : Integers.int64 → mem → AState) (s0 s : Cpu)
-/-- no event, or a call of `putc` or `getc` -/
-def Quiet (t : List event) : Prop := t = E0 ∨ (∃ k r, t = [putE k r]) ∨ ∃ r, t = [getE r]
+/-- no event, or a call of `putc`, `getc` or `rest` -/
+def Quiet (t : List event) : Prop := t = E0 ∨ (∃ k r, t = [putE k r]) ∨ (∃ r, t = [getE r]) ∨ ∃ r, t = [restE r]
 /-- **A step**, with the call of `user` that is over with it, if there is one, and what is written or read in it, if that happens; `none` is a fault or something else that must never happen -/
 inductive WStep (cfg : Config.CompilerConfig) (ge : AGe) (u : ULay) (img : Nat → Nat) : WState → List Round → List Trap.Io → Option WState → Prop
   -- a step of the assembly program that has nothing to do with `user`: it shows nothing, or it is a call of `putc` or `getc`, whatever that answers
@@ -89,9 +89,10 @@ theorem ext_split {U : World} {ef ge vs m t v m'} (h : external_call (outer U) e
     · cases H with
       | intro b ofs c _ w r _ long valid get put => exact .inr ⟨b, ofs, c, w, r, long, rfl, get, fun U' r' m'' p => .inl ⟨a, .intro b ofs c m w (.EVlong r') m'' rfl trivial get p⟩⟩
     · refine .inl ⟨fun _ => .inr H, .inr ?_⟩
-      rcases H with ⟨_, H⟩ | ⟨_, H⟩
+      rcases H with ⟨_, H⟩ | ⟨_, H⟩ | ⟨_, H⟩
       · cases H; exact ⟨_, rfl, names.symm⟩
       · cases H; exact ⟨_, rfl, names_get.symm⟩
+      · cases H; exact ⟨_, rfl, names_rest.symm⟩
   cases ef with
   | EF_external nm sg => exact key h
   | EF_builtin nm sg =>
@@ -142,7 +143,7 @@ section
 variable {X : X86.PMem} {img : Nat → Nat} {U : World} {s s' : Trap.Mach}
 /-- the last call in a history: what was before it, and what happens then -/
 theorem Story.last1 {t : List event} {e : event} {o} (S : Story X img U s (t ++ [e]) o s') : ∃ w c r as s1 oa o1 r1, e = handover userName 131463 w c r ∧ Story X img U s t oa (machOf X img w c) ∧ Trap.Life 0 (machOf X img w c) as s1 ∧ Leaves U w c r s1 ∧
-    Trap.Talks (u64n (U (wordsOf 131463 w) c r).2) s1.r o1 r1 ∧ Trap.Step 0 { s1 with r := r1 } (.trap (u64n (U (wordsOf 131463 w) c r).2)) s' ∧ o = oa ++ o1 := by
+    Trap.Talks 0 s1.h (u64n (U (wordsOf 131463 w) c r).2) s1.r o1 r1 ∧ Trap.Step 0 { s1 with r := r1 } (.trap (u64n (U (wordsOf 131463 w) c r).2)) s' ∧ o = oa ++ o1 := by
   induction t generalizing s o with
   | nil => cases S with | cons a l u le T st S => cases S; exact ⟨_, _, _, _, _, [], _, _, rfl, .nil _, l, le, T, st, List.append_nil _⟩
   | cons e t ih =>
@@ -183,10 +184,11 @@ def SyncO (cfg : Config.CompilerConfig) (tp : X86.Asm.program) (st0 : AState) (l
   ∃ t, calls t = events 0 l ∧ ios t = o ∧ ∀ U, Does U l → AStar cfg tp U st0 t st
 def Sync (cfg : Config.CompilerConfig) (tp : X86.Asm.program) (st0 : AState) (l : List Round) (st : AState) : Prop := ∃ o, SyncO cfg tp st0 l o st
 theorem Quiet.calls {t} (q : Quiet t) : calls t = [] := by
-  rcases q with rfl | ⟨k, r, rfl⟩ | ⟨r, rfl⟩
+  rcases q with rfl | ⟨k, r, rfl⟩ | ⟨r, rfl⟩ | ⟨r, rfl⟩
   · rfl
   · exact List.filter_cons_of_neg (by rw [isCall_putE]; nofun)
   · exact List.filter_cons_of_neg (by rw [isCall_getE]; nofun)
+  · exact List.filter_cons_of_neg (by rw [isCall_restE]; nofun)
 theorem SyncO.quiet {l o st t st'} (S : SyncO cfg tp st0 l o st) (q : Quiet t) (g : ∀ U, X86.Asm.step cfg (outer U) (Globalenvs.Genv.globalenv tp) st t st') : SyncO cfg tp st0 l (o ++ ios t) st' := by
   obtain ⟨t0, e, rfl, S⟩ := S
   exact ⟨t0 ++ t, by rw [calls_app, q.calls, List.append_nil]; exact e, ios_app _ _, fun U D => (S U D).snoc (g U)⟩
@@ -225,7 +227,7 @@ theorem WInv.good {l o X' st} (I : WInv cfg tp u img pc X st0 l o (.kern X' st))
   · exact hist_good H
 /-- **The last round**: `user` has returned in state `s`, and in a world in which its calls do what they did, `o1` is written or read and `trap` leads to `s2`.  Then this is what the machine of `UserCode.lean` does -/
 theorem last_round {m0 l' oa s1 s} (D : Does U (l' ++ [⟨s1.h, s1.g 4, s.h, s.g 0⟩])) (H : Hist u 0 X (Trap.image 0 img) pc m0 l' oa (.back s1 s)) {w1 c1 q1 as t1 s2 o1 r1} (e1 : callEvent (0 + l'.length) ⟨s1.h, s1.g 4, s.h, s.g 0⟩ = handover userName 131463 w1 c1 q1)
-    (L1 : Trap.Life 0 (machOf X img w1 c1) as t1) (le : Leaves U w1 c1 q1 t1) (Tk : Trap.Talks (u64n (U (wordsOf 131463 w1) c1 q1).2) t1.r o1 r1) (tr : Trap.Step 0 { t1 with r := r1 } (.trap (u64n (U (wordsOf 131463 w1) c1 q1).2)) s2) :
+    (L1 : Trap.Life 0 (machOf X img w1 c1) as t1) (le : Leaves U w1 c1 q1 t1) (Tk : Trap.Talks 0 t1.h (u64n (U (wordsOf 131463 w1) c1 q1).2) t1.r o1 r1) (tr : Trap.Step 0 { t1 with r := r1 } (.trap (u64n (U (wordsOf 131463 w1) c1 q1).2)) s2) :
     Kept u 0 s1 s ∧ s.X = X ∧ ∃ r, Trap.Entry.UserCode.Hears 0 s o1 r ∧ ∃ w h' l, Calls.Runs Trap.prog (Trap.Entry.UserCode.again 0 s r) w (.done h' l) ∧ l 0 = .int s2.c ∧ s2.h = h' := by
   obtain ⟨a1, rfl, rfl⟩ := handover_inj e1
   obtain ⟨kept, eX', _, _, ok⟩ := Trap.Entry.UserCode.history_back H
@@ -244,7 +246,7 @@ theorem last_round {m0 l' oa s1 s} (D : Does U (l' ++ [⟨s1.h, s1.g 4, s.h, s.g
   have e4 : u64n (L (s.g 0)) = s.g 0 := u64n_L (by omega)
   dsimp only at tr Tk
   rw [e4] at tr Tk
-  obtain ⟨r2, T2, er⟩ := Trap.Entry.UserCode.Talks.congr (r1 := Trap.loadRegs 0 s.h) (fun i hi => by rw [e3]; exact (Trap.Entry.UserCode.load_stored 0 t1.r t1.h i hi).symm) Tk
+  obtain ⟨r2, T2, er⟩ := Trap.Entry.UserCode.Talks.congr (r1 := Trap.loadRegs 0 s.h) (h1 := s.h) (by rw [e3]; exact Trap.alone_store.symm) (fun i hi => by rw [e3]; exact (Trap.Entry.UserCode.load_stored 0 t1.r t1.h i hi).symm) Tk
   refine ⟨kept, eX', r2, T2, ?_⟩
   cases tr with
   | trap _ _ R e => exact ⟨_, _, _, (by unfold Trap.Entry.UserCode.again; rw [e3, Trap.store_twice, ← Trap.Entry.store_congr er]; exact R), e, rfl⟩
@@ -366,10 +368,11 @@ theorem whole_never_fails (C : CompiledKernel complete cfg sel inl ra en img pc 
       rcases step_split go with ⟨a, rfl | ⟨e, rfl, o⟩⟩ | ⟨b, ofs, c, m, w, k, A⟩
       · exact s1 _ _ (.inl rfl) a
       · obtain ⟨_, _, S⟩ := star_story C law hi hp i0 (q.snoc go)
-        rcases S.kinds e (List.mem_append.2 (.inr (List.mem_singleton.2 rfl))) with ⟨_, _, _, rfl⟩ | ⟨k, r, rfl, _⟩ | ⟨r, rfl⟩
+        rcases S.kinds e (List.mem_append.2 (.inr (List.mem_singleton.2 rfl))) with ⟨_, _, _, rfl⟩ | ⟨k, r, rfl, _⟩ | ⟨r, rfl⟩ | ⟨r, rfl⟩
         · exact o rfl
         · exact s1 _ _ (.inr (.inl ⟨k, r, rfl⟩)) a
-        · exact s1 _ _ (.inr (.inr ⟨r, rfl⟩)) a
+        · exact s1 _ _ (.inr (.inr (.inl ⟨r, rfl⟩))) a
+        · exact s1 _ _ (.inr (.inr (.inr ⟨r, rfl⟩))) a
       · exact s2 _ _ _ _ _ _ A
     · have hb := program_behaves.program_runs (L := X86.Asm.semantics cfg (outer (worldFrom X img l)) tp) st0 _ i0
         (.state_goes_wrong _ _ q (fun t st' h => go ⟨t, st', h⟩) s3)
@@ -394,7 +397,7 @@ theorem sofar_said {m0 t l} (S : Sofar X img U m0 t) (D : Does U l) (g : ∀ R �
   have ⟨a, b⟩ := story_said S.story (n := 0) D.said g (by rw [calls_app, e2, List.append_nil]; exact e)
   rw [ios_app] at a b
   exact ⟨ios t2, by rw [← outs_app]; exact a, by rw [← List.length_append]; exact b, n⟩
-/-- **The kernel always comes back to the programs**: its compiled code doesn't run for ever without calling `user`, whether it calls `putc` or `getc` on its way or not.  (That the code of `user` comes to an end is `user_ends`.) -/
+/-- **The kernel always comes back to the programs**: its compiled code doesn't run for ever without calling `user`, whether it calls `putc`, `getc` or `rest` on its way or not.  (That the code of `user` comes to an end is `user_ends`.) -/
 theorem whole_goes_on (C : CompiledKernel complete cfg sel inl ra en img pc tp) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (hp : pc + 65536 ≤ 2 ^ 47) {l X' st}
     (H : WHist cfg tp u img X l (.kern X' st)) (n : l.length ≤ 2 ^ 64) : ¬ ∃ (f : Nat → AState) (e : Nat → List event), f 0 = st ∧ ∀ i, Quiet (e i) ∧ ∀ U, X86.Asm.step cfg (outer U) (Globalenvs.Genv.globalenv tp) (f i) (e i) (f (i + 1)) := by
   rintro ⟨f, e, rfl, h⟩
@@ -439,10 +442,11 @@ theorem whole_goes_on (C : CompiledKernel complete cfg sel inl ra en img pc tp) 
       obtain ⟨o', S', le⟩ := more d
       refine ih (i + d + 1) _ (S'.quiet (h _).1 (h _).2) ?_
       have one : (ios (e (i + d))).length = 1 := by
-        rcases (h (i + d)).1 with z | ⟨k', r, z⟩ | ⟨r, z⟩
+        rcases (h (i + d)).1 with z | ⟨k', r, z⟩ | ⟨r, z⟩ | ⟨r, z⟩
         · exact absurd z q
         · rw [z, show ios [putE k' r] = [.out (u64n (L k'))] from List.filterMap_cons_some ioOf_putE]; rfl
         · rw [z, show ios [getE r] = [.inp (answ r)] from List.filterMap_cons_some ioOf_getE]; rfl
+        · rw [z, show ios [restE r] = [.rest] from List.filterMap_cons_some ioOf_restE]; rfl
       rw [List.length_append, one]; omega
   obtain ⟨N, z⟩ := key (talkIn l + 1) 0 o Sy (by omega)
   obtain ⟨_, ⟨t, _, _, Sy⟩, _⟩ := at_ N

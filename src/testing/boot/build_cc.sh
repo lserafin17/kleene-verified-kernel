@@ -1,13 +1,13 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # builds the kernel for QEMU as `kernel.elf` like build.sh, but from the assembly that the verified compiler makes of the whole kernel (asm/KernelAsm.lean);
-# `user` is the machine code of UserCode.lean, printed by ../UserStub.lean, `putc` and `getc` are that of Port.lean, printed by ../PortStub.lean; rustc compiles only the start-up code.  Run from testing/boot, after programs.py; needs `lake build KernelAsm AsmPrint` in asm/.   OPT=false: without CompCert's optimizations.
+# `user` is the machine code of UserCode.lean, printed by ../UserStub.lean, `putc`, `getc` and `rest` are that of Port.lean, printed by ../PortStub.lean; rustc compiles only the start-up code.  Run from testing/boot, after programs.py; needs `lake build KernelAsm AsmPrint` in asm/.   OPT=false: without CompCert's optimizations.
 # PLAIN=1: the kernel calls `user` itself, not the lines of the tests around it (`count.s`), so all its code is the one that the theorems are about; places.py reads the addresses of this one
 set -e
-# the start function, the kernel's structure, `user`, `putc` and `getc` have the last five numbers
-START=f64; K=f65; USER=f66; PUTC=f67; GETC=f68
+# the start function, the kernel's structure, `user`, `putc`, `getc` and `rest` have the last six numbers
+START=f64; K=f65; USER=f66; PUTC=f67; GETC=f68; REST=f69
 [ -n "$KEEP" ] && [ -f user.s ] || (cd ../.. && lake env lean --run testing/UserStub.lean $K) > user.s
-[ -n "$KEEP" ] && [ -f port.s ] || (cd ../.. && lake env lean --run testing/PortStub.lean $PUTC $GETC) > port.s
+[ -n "$KEEP" ] && [ -f port.s ] || (cd ../.. && lake env lean --run testing/PortStub.lean $PUTC $GETC $REST) > port.s
 cat > Kernel.lean <<'L'
 import AsmPrint
 import KernelAsm
@@ -26,7 +26,7 @@ print(s[:a] + '\n\t'.join('.quad %d' % x for x in struct.unpack('<8192Q', open('
 else
   (cd ../../asm && lake env lean --run ../testing/boot/Kernel.lean ${OPT:-true}) > code.s; cp code.s code2.s
 fi
-grep -q "globl $START\$" code2.s; grep -q "globl $K\$" code2.s; ! grep -q "globl $USER\$" code2.s; grep -q "call $USER\$" code2.s; ! grep -q "globl $PUTC\$" code2.s; grep -q "call $PUTC\$" code2.s; ! grep -q "globl $GETC\$" code2.s; grep -q "call $GETC\$" code2.s
+grep -q "globl $START\$" code2.s; grep -q "globl $K\$" code2.s; ! grep -q "globl $USER\$" code2.s; grep -q "call $USER\$" code2.s; ! grep -q "globl $PUTC\$" code2.s; grep -q "call $PUTC\$" code2.s; ! grep -q "globl $GETC\$" code2.s; grep -q "call $GETC\$" code2.s; ! grep -q "globl $REST\$" code2.s; grep -q "call $REST\$" code2.s
 # only for the tests: what the kernel calls is a few lines around `user`, which count the reasons, call it with other numbers in the registers rbx, rbp and r12 to r15 each time, and look whether these, rsp,
 # a word on the stack (the pointer to the kernel's structure), the direction flag and CR3 are as they must be afterwards
 cat > count.s <<L

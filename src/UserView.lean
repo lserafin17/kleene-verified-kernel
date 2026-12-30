@@ -64,7 +64,7 @@ theorem Along.trans {a b c o'} (P : Along u p A a o b) (Q : Along u p A b o' c) 
 /-- what is carried along: while a program runs, and `w` has been written and read on the way, the state of Trap.lean has the property `T w`; and when `user` has returned, it has it after the next character, if the program asks for one, and `trap` -/
 def Carries (p : Nat) (X : PMem) (H0 : Heap Val) (T : List Io → Mach → Prop) (w : List Io) : Phase → Prop
   | .code _ s => s.mode = .user ∧ ∃ m, Fine p X H0 s m ∧ T w m
-  | .back _ s => s.X = X ∧ ∃ s1 m, Fine p X H0 s1 m ∧ s1.mode = .user ∧ s.h = storeRegs p m.r m.h ∧ s.g 0 < 4 ∧ ∀ o1 r' m', Talks (s.g 0) m.r o1 r' → Trap.Step p { m with r := r' } (.trap (s.g 0)) m' → T (w ++ o1) m'
+  | .back _ s => s.X = X ∧ ∃ s1 m, Fine p X H0 s1 m ∧ s1.mode = .user ∧ s.h = storeRegs p m.r m.h ∧ s.g 0 < 4 ∧ ∀ o1 r' m', Talks p m.h (s.g 0) m.r o1 r' → Trap.Step p { m with r := r' } (.trap (s.g 0)) m' → T (w ++ o1) m'
   | .done _ => True
 /-- **A call of `user`** gets to the program that `c` names, and nothing has happened in Trap.lean (`call_leads` says only that no more has happened than a program can do) -/
 theorem call_fine {s m} (KT : KTab X) (C : Called u s) (eX : s.X = X) (R : Ready' p X H0 m) (eh : s.h = m.h) (ec : s.g 4 = m.c) (z : m.c ≠ 0) :
@@ -82,7 +82,7 @@ theorem call_fine {s m} (KT : KTab X) (C : Called u s) (eX : s.X = X) (R : Ready
       ⟨S, K, I, F⟩, fun _ => (congrArg _ ((er' 17 (by decide)).trans (rr 17 (by decide)).symm)).trans (R.leg z), ⟨by rw [md]; nofun, fun h => absurd h z⟩, by rw [md]; nofun⟩
 /-- an interrupt gets back to the caller of `user`, and a character, if the program asks for one, and `trap` are what happens next -/
 theorem event_carries {s0 s m e s1 w} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (F : Fine p X H0 s m) (i : UStep u.int p s (.event e) s1)
-    (t : ∀ o1 r' m', Talks e.why m.r o1 r' → Trap.Step p { m with r := r' } (.trap e.why) m' → T (w ++ o1) m') :
+    (t : ∀ o1 r' m', Talks p m.h e.why m.r o1 r' → Trap.Step p { m with r := r' } (.trap e.why) m' → T (w ++ o1) m') :
     Lead u p (Carries p X H0 T w) (.code s0 s1) :=
   (user_returns H i).imp fun ph ⟨s', e1, g0, eh, eX, _⟩ => by
     subst e1
@@ -92,7 +92,7 @@ theorem event_carries {s0 s m e s1 w} (H : Hist u p X H0 pc m0 l o (.code s0 s))
     · rw [g0]; exact why_lt4 e
 /-- `T` is kept by whatever happens in Trap.lean: when a program does something, from `s` to `s'` as `A` says, in Trap.lean by the step `b` from `m` to `m'`; and when it is interrupted, by the next character, if it asks for one, and `trap` -/
 def Keeps (u : ULay) (p : Nat) (X : PMem) (H0 : Heap Val) (A : Cpu → Cpu → Prop) (T : List Io → Mach → Prop) : Prop := ∀ s m d s' w, Fine p X H0 s m → UStep u.int p s d s' → A s s' → T w m →
-  (∀ m' b, Trap.Step p m b m' → (∀ why, b ≠ .trap why) → T w m') ∧ ∀ e, d = .event e → ∀ o1 r' m', Talks e.why m.r o1 r' → Trap.Step p { m with r := r' } (.trap e.why) m' → T (w ++ o1) m'
+  (∀ m' b, Trap.Step p m b m' → (∀ why, b ≠ .trap why) → T w m') ∧ ∀ e, d = .event e → ∀ o1 r' m', Talks p m.h e.why m.r o1 r' → Trap.Step p { m with r := r' } (.trap e.why) m' → T (w ++ o1) m'
 /-- **A property that every step of Trap.lean keeps is carried along**, whatever the kernel's code and compiled code do in between -/
 theorem Along.track {ph ph' o'} (P : Along u p A ph o' ph') (keeps : Keeps u p X H0 A T) :
     ∀ {l o w}, Hist u p X H0 pc m0 l o ph → Lead u p (Carries p X H0 T w) ph → (∃ l', Hist u p X H0 pc m0 l' (o ++ o') ph') ∧ Lead u p (Carries p X H0 T (w ++ o')) ph' := by
@@ -149,7 +149,7 @@ theorem Along.arrives {s0 s s0' s' o'} (P : Along u p A (.code s0 s) o' (.code s
 theorem not_running {q m1 m s} {c : Nat} (R : Reached p X H0 m1) (l : live p m1.h q) (hc : cr3 p m1.h q * 4096 = c) (A : Away p q m1 m) (F : Fine p X H0 s m) (md : s.mode = .user) (n : s.cr3 ≠ c) : ¬ Running p m q := fun r =>
   n (by rw [(F.runs md).1, r.2, away_cr3 R l A]; exact hc)
 /-- the answer that a program gets, and `trap`, are two steps in which another process does nothing -/
-theorem away_talks {q m1 m m'} {why : Nat} {o1 r'} (A : Away p q m1 m) (n : ¬ Running p m q) (nz : m.c ≠ 0) (R : Reached p X H0 m) (T : Talks why m.r o1 r') (st : Trap.Step p { m with r := r' } (.trap why) m') : Away p q m1 m' :=
+theorem away_talks {q m1 m m'} {why : Nat} {o1 r'} (A : Away p q m1 m) (n : ¬ Running p m q) (nz : m.c ≠ 0) (R : Reached p X H0 m) (T : Talks p m.h why m.r o1 r') (st : Trap.Step p { m with r := r' } (.trap why) m') : Away p q m1 m' :=
   away_snoc (away_snoc A (T.step nz R.regs) (.inl n)) st (.inl n)
 /-- while no program runs whose page tables are at `c`, the process that owns them does nothing.  `B` is something that is known about what has been written and read, however much follows -/
 theorem keeps_away {q m1} {c : Nat} {B : List Io → Prop} (R : Reached p X H0 m1) (l : live p m1.h q) (hc : cr3 p m1.h q * 4096 = c) (b : ∀ w w', B w → B (w ++ w')) : Keeps u p X H0 (Not c) fun w m => B w ∧ Away p q m1 m :=
@@ -371,12 +371,13 @@ theorem user_writes {s0 s s1 o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code s0 s
   have l16 : m.r 16 < 2 ^ 47 := by rw [F.shows.r md 16 (by decide)]; exact low
   have r0 : m.r 0 = 7 := (F.shows.r md 0 (by decide)).trans nr
   -- the call itself is the only step that the program takes part in; `r1` are its registers when `trap` runs
-  have L : Lead u p (Carries p X H0 (fun w m' => ∃ w' m1 r1, w = [.out (s.g 5 % 256)] ++ w' ∧ Talks 0 m.r [.out (s.g 5 % 256)] r1 ∧ Trap.Step p { m with r := r1 } (.trap 0) m1 ∧ Away p q m1 m') []) (.code s0 s1) := event_carries H F i fun o1 r' m1 T st => by
+  have L : Lead u p (Carries p X H0 (fun w m' => ∃ w' m1 r1, w = [.out (s.g 5 % 256)] ++ w' ∧ Talks p m.h 0 m.r [.out (s.g 5 % 256)] r1 ∧ Trap.Step p { m with r := r1 } (.trap 0) m1 ∧ Away p q m1 m') []) (.code s0 s1) := event_carries H F i fun o1 r' m1 T st => by
     have a : asked (Event.int 128).why m.r = s.g 5 % 256 := (if_pos ⟨rfl, r0, l16⟩).trans (by rw [F.shows.r md 5 (by decide)]; rfl)
     cases T with
     | quiet h => rw [a] at h; omega
     | out h => rw [a] at h ⊢; exact ⟨[], m1, _, rfl, a ▸ .out (a.symm ▸ h), st, .nil⟩
     | inp h => have := h.2.1; omega
+    | rest h => have := h.2.1; omega
   obtain ⟨m', F', w', m1, r1, e, T1, H1, A⟩ := P.arrives (H.go (.user i)) L (fun s2 m2 d s3 w F2 us n ⟨w', m1, r1, e, T1, st1, A⟩ => by
     have R1 := T1.reached (F.user.1 md) F.reached
     have ⟨l1, c1⟩ := trap_keeps R1 (q := q) r.1 (.inr (mt T1.ended.1 (goes_on l16 (by omega)))) st1
@@ -401,15 +402,16 @@ theorem user_reads {s0 s s1 o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code s0 s)
   have r0 : m.r 0 = 8 := (F.shows.r md 0 (by decide)).trans nr
   have A8 : Asks 0 m.r := ⟨rfl, r0, l16⟩
   -- the call itself is the only step that the program takes part in; `r1` are its registers when `trap` runs
-  have L : Lead u p (Carries p X H0 (fun w m' => ∃ w' m1 r1, w = [.inp (r1 5)] ++ w' ∧ Talks 0 m.r [.inp (r1 5)] r1 ∧ Trap.Step p { m with r := r1 } (.trap 0) m1 ∧ Away p q m1 m') []) (.code s0 s1) := event_carries H F i fun o1 r' m1 T st => by
+  have L : Lead u p (Carries p X H0 (fun w m' => ∃ w' m1 r1, w = [.inp (r1 5)] ++ w' ∧ Talks p m.h 0 m.r [.inp (r1 5)] r1 ∧ Trap.Step p { m with r := r1 } (.trap 0) m1 ∧ Away p q m1 m') []) (.code s0 s1) := event_carries H F i fun o1 r' m1 T st => by
     have a := asked_asks.2 A8
-    have T : Talks 0 m.r o1 r' := T
+    have T : Talks p m.h 0 m.r o1 r' := T
     cases T with
     | quiet h => rw [a] at h; cases h
     | out h => rw [a] at h; omega
     | @inp x h hx =>
       have e : upd m.r 5 x 5 = x := upd_same _ _ _
       exact ⟨[], m1, _, by rw [e]; rfl, by rw [e]; exact .inp h hx, st, .nil⟩
+    | rest h => have := h.2.1; omega
   obtain ⟨m', F', w', m1, r1, e, T1, H1, A⟩ := P.arrives (H.go (.user i)) L (fun s2 m2 d s3 w F2 us n ⟨w', m1, r1, e, T1, st1, A⟩ => by
     have R1 := T1.reached (F.user.1 md) F.reached
     have ⟨l1, c1⟩ := trap_keeps R1 (q := q) r.1 (.inr (mt T1.ended.1 (goes_on l16 (by omega)))) st1
@@ -445,9 +447,9 @@ theorem user_asks {s0 s s1 o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code s0 s))
     exact ⟨fun m' b st h => ⟨m1, st1, (k.1 m' b st h).2⟩, fun e ed o1 r' m' T st => ⟨m1, st1, (k.2 e ed o1 r' m' T st).2⟩⟩) u'
   exact ⟨m, m1, q, F.shows, F.reached, r, H1, fine_asks F md low nr r H1 A F' u' c'⟩
 /-- **What a program finds after it has asked to sleep** (10 in rax and `int 128`), when it runs again for the first time: 0 or 1 in rax, and all the rest as it was, except in its window.  If it finds 0, something has happened that it may be waiting for (`Rings`: a message has used its window,
-    or a process is over): before this call, but after its last one of this kind (`Busy`), or since then, while others ran.  If it finds 1, no other process was awake (`call_naps`). -/
+    or a process is over): before this call, but after its last one of this kind (`Busy`), or since then, while others ran.  If it finds 1, no other process was awake (`call_naps`), and the first thing that the kernel did was to rest until something had come in. -/
 theorem user_sleeps {s0 s s1 o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (low : s.ip < 2 ^ 47) (nr : s.g 0 = 10) (i : UStep u.int p s (.event (.int 128)) s1) (P : Along u p (Not s.cr3) (.code s0 s1) o' (.code s0' s'))
-    (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) : ∃ m m1 m' q, Shows s m ∧ Reached p X H0 m ∧ Running p m q ∧ Trap.Step p m (.trap 0) m1 ∧ Shows s' m' ∧ Away p q m1 m' ∧ s'.g 0 = Trap.reg p m1 q 0 ∧ s'.g 0 ≤ 1 ∧
+    (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) : ∃ m m1 m' q, Shows s m ∧ Reached p X H0 m ∧ Running p m q ∧ Trap.Step p m (.trap 0) m1 ∧ Shows s' m' ∧ Away p q m1 m' ∧ s'.g 0 = Trap.reg p m1 q 0 ∧ s'.g 0 ≤ 1 ∧ (s'.g 0 = 1 → ∃ w, o' = .rest :: w) ∧
     (s'.g 0 = 0 → ∃ sa a sb, Reached p X H0 sa ∧ Trap.Step p sa a sb ∧ Rings p q sa a sb ∧ (Busy p q sb m ∨ Away p q m1 sa ∧ Away p q sb m')) ∧
     (∀ i, 1 ≤ i → i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧ Whose p s q ∧ ∀ va a, Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
       uread (machine s'.X p s'.h) (s'.cr3 / 4096) va a = uread (machine s.X p s.h) (s.cr3 / 4096) va a := by
@@ -460,13 +462,16 @@ theorem user_sleeps {s0 s s1 o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code s0 s
   have l16 : m.r 16 < 2 ^ 47 := by rw [F.shows.r md 16 (by decide)]; exact low
   have r0 : m.r 0 = 10 := (F.shows.r md 0 (by decide)).trans nr
   -- the call itself is the only step that the program takes part in
-  have L : Lead u p (Carries p X H0 (fun _ m' => ∃ m1, Trap.Step p m (.trap 0) m1 ∧ Away p q m1 m') []) (.code s0 s1) := event_carries H F i fun _ r' m1 T st => by
+  have L : Lead u p (Carries p X H0 (fun w m' => ∃ m1, Trap.Step p m (.trap 0) m1 ∧ (Trap.reg p m1 q 0 = 1 → ∃ w', w = .rest :: w') ∧ Away p q m1 m') []) (.code s0 s1) := event_carries H F i fun o1 r' m1 T st => by
     obtain rfl := T.same fun a => by have := a.2.1; omega
-    exact ⟨m1, st, .nil⟩
-  obtain ⟨m', F', m1, H1, A⟩ := P.arrives (H.go (.user i)) L (fun s2 m2 d s3 w F2 us n ⟨m1, st1, A⟩ => by
+    refine ⟨m1, st, fun e => ?_, .nil⟩
+    rcases (call_rests F.reached r l16 r0 T st).2 with ⟨h, _⟩ | ⟨_, h⟩
+    · exact ⟨[], h⟩
+    · omega
+  obtain ⟨m', F', m1, H1, rs, A⟩ := P.arrives (H.go (.user i)) L (fun s2 m2 d s3 w F2 us n ⟨m1, st1, rs, A⟩ => by
     have ⟨l1, c1⟩ := trap_keeps F.reached r.1 (.inr (goes_on l16 (by omega))) st1
     have k := keeps_away (B := fun _ => True) (Reached.snoc F.reached st1) l1 (by rw [c1, hc, ← r.2]) (fun _ _ h => h) s2 m2 d s3 w F2 us n ⟨trivial, A⟩
-    exact ⟨fun m' b st h => ⟨m1, st1, (k.1 m' b st h).2⟩, fun e ed o1 r' m' T st => ⟨m1, st1, (k.2 e ed o1 r' m' T st).2⟩⟩) u'
+    exact ⟨fun m' b st h => ⟨m1, st1, rs, (k.1 m' b st h).2⟩, fun e ed o1 r' m' T st => ⟨m1, st1, fun e => by obtain ⟨w', e⟩ := rs e; exact ⟨w' ++ o1, by rw [e]; rfl⟩, (k.2 e ed o1 r' m' T st).2⟩⟩) u'
   obtain ⟨a, b, c⟩ := fine_naps F md low nr r H1 A F' u' c'
   have ⟨l1, c1⟩ := trap_keeps F.reached r.1 (.inr (goes_on l16 (by omega))) H1
   have R1 := Reached.snoc F.reached H1
@@ -474,7 +479,7 @@ theorem user_sleeps {s0 s s1 o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code s0 s
     have hc' := (F'.runs u').1
     have ec : m'.c = m.c := by omega
     rw [ec, away_cr3 R1 l1 A, c1]; exact r.2⟩
-  exact ⟨m, m1, m', q, F.shows, F.reached, r, H1, F'.shows, A, a, b, fun z => wait_true F.reached ⟨rfl, r, r0, l16⟩ H1 (a.symm.trans z) A r', c⟩
+  exact ⟨m, m1, m', q, F.shows, F.reached, r, H1, F'.shows, A, a, b, fun e => rs (a.symm.trans e), fun z => wait_true F.reached ⟨rfl, r, r0, l16⟩ H1 (a.symm.trans z) A r', c⟩
 /-- **Programs don't change while they last**: whatever happens in between, unless the program itself ends, every instruction that the processor could fetch for it is still there -/
 theorem user_same_program {s0 s o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (md : s.mode = .user) (P : Along u p (Lives u s.cr3) (.code s0 s) o' (.code s0' s'))
     (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) {va v} (h : uread (machine s.X p s.h) (s.cr3 / 4096) va .exec = some v) : uread (machine s'.X p s'.h) (s'.cr3 / 4096) va .exec = some v := by
@@ -500,7 +505,7 @@ theorem Lead.path {Q : Phase → Prop} {ph} (L : Lead u p Q ph) : ∃ ph', Along
     obtain ⟨ph', P, q⟩ := ih ph1 g
     exact ⟨ph', .cons (o1 := []) g (fun _ _ _ e _ md' => by cases e; rw [md] at md'; cases md') P, q⟩
 /-- **From an interrupt to the next program**, if there is one: such a path exists, whatever the answer is if the program asks for a character, and on it nothing else happens in Trap.lean -/
-theorem event_path {s0 s m e s1 o1 r1} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (F : Fine p X H0 s m) (i : UStep u.int p s (.event e) s1) (T : Talks e.why m.r o1 r1)
+theorem event_path {s0 s m e s1 o1 r1} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (F : Fine p X H0 s m) (i : UStep u.int p s (.event e) s1) (T : Talks p m.h e.why m.r o1 r1)
     (nz : ∀ m', Trap.Step p { m with r := r1 } (.trap e.why) m' → m'.c ≠ 0) :
     ∃ s2 s' m', Along u p A (.code s0 s1) o1 (.code s2 s') ∧ s'.mode = .user ∧ Fine p X H0 s' m' ∧ Trap.Step p { m with r := r1 } (.trap e.why) m' := by
   have md := i.isUser
@@ -515,7 +520,7 @@ theorem event_path {s0 s m e s1 o1 r1} (H : Hist u p X H0 pc m0 l o (.code s0 s)
   cases st with
   | @trap _ w h' l' a _ _ R e' =>
     have eh : s2.h = storeRegs p m.r m.h := by rw [eh, F.shows.h]; exact store_congr fun i hi => (F.shows.r md i hi).symm
-    obtain ⟨r2, T2, er⟩ := Talks.congr (r1 := loadRegs p s2.h) (fun i hi => by rw [eh]; exact (load_stored p m.r m.h i hi).symm) T
+    obtain ⟨r2, T2, er⟩ := Talks.congr (r1 := loadRegs p s2.h) (h1 := s2.h) (by rw [eh]; exact alone_store.symm) (fun i hi => by rw [eh]; exact (load_stored p m.r m.h i hi).symm) T
     obtain ⟨m1, st1, R1, h1, h2⟩ := trap_ready0 F1 md (why_lt e) R e'
     -- the kernel calls `user` from the same place on its stack as before
     have C1 : Called u { s0 with X := s2.X, h := h', g := upd s0.g 4 a } := ⟨Cd.mode, Cd.al, Cd.lo, Cd.hi, Cd.cr3⟩
@@ -526,7 +531,7 @@ theorem event_path {s0 s m e s1 o1 r1} (H : Hist u p X H0 pc m0 l o (.code s0 s)
     rw [List.nil_append, List.append_nil] at Q
     exact ⟨_, s', m1, Q, u', F', st1⟩
 /-- after an interrupt by a device nothing is written or read -/
-theorem quiet_irq (v : Nat) (r : Nat → Nat) : Talks (Event.irq v).why r [] r := .quiet ((if_neg fun h => irq_ne v h.1).trans (if_neg fun h => irq_ne v h.1))
+theorem quiet_irq (p h) (v : Nat) (r : Nat → Nat) : Talks p h (Event.irq v).why r [] r := .quiet ((if_neg fun h => irq_ne v h.1).trans (if_neg fun h => irq_ne v h.1)) fun d => irq_ne v d.1.1
 /-- the number of the process that runs is a step closer to `q` after an interrupt -/
 theorem closer {m m' q why} (R : Reached p X H0 m) (l : live p m.h q) (a : awake p m' q) (nr : ¬ Running p m q) (st : Trap.Step p m (.trap why) m') :
     dist (num m'.h (p + 131124)) q < dist (num m.h (p + 131124)) q := by
@@ -553,7 +558,7 @@ theorem turn_path {q c} : ∀ (n : Nat) {l o s0 s m}, Hist u p X H0 pc m0 l o (.
     have after : ∀ {m'}, Trap.Step p m (.trap 1) m' → live p m'.h q ∧ awake p m' q ∧ cr3 p m'.h q = cr3 p m.h q := fun st =>
       have a := (undisturbed F.reached lv (.cons st (.inl r) .nil)).1
       ⟨a, sleeps_itself F.reached lv ab st (fun h => r h.1) (fun h => r h.2.1), (trap_keeps F.reached lv (.inl r) st).2⟩
-    obtain ⟨s2, s3, m3, P, u3, F3, st⟩ := event_path (A := Not c) H F i (quiet_irq 32 _) fun m' st z =>
+    obtain ⟨s2, s3, m3, P, u3, F3, st⟩ := event_path (A := Not c) H F i (quiet_irq _ _ 32 _) fun m' st z =>
       have ⟨a, b, _⟩ := after st
       halts_idle (Reached.snoc F.reached st) z a (live_able (Reached.snoc F.reached st) a)
     obtain ⟨a3, b3, c3⟩ := after st
@@ -577,7 +582,7 @@ theorem user_comes_back {s0 s v s1} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (
     have A : Away p q m _ := .cons st (.inr ⟨beat_irq v, l16⟩) .nil
     have a := (undisturbed F.reached r.1 A).1
     ⟨a, sleeps_itself F.reached r.1 (runs_awake F.reached r) st (fun ⟨_, w, e, E⟩ => irq_goes_on v l16 ((show w = _ by injection e with e; exact e.symm) ▸ E)) (fun h => absurd h.1 (by intro h; injection h with h; exact irq_ne v h)), away_cr3 F.reached r.1 A⟩
-  obtain ⟨s2, s3, m3, P, u3, F3, st⟩ := event_path (A := Not s.cr3) H F i (quiet_irq v _) fun m' st z =>
+  obtain ⟨s2, s3, m3, P, u3, F3, st⟩ := event_path (A := Not s.cr3) H F i (quiet_irq _ _ v _) fun m' st z =>
     have ⟨a, b, _⟩ := after st
     halts_idle (Reached.snoc F.reached st) z a (live_able (Reached.snoc F.reached st) a)
   obtain ⟨a3, b3, c3⟩ := after st

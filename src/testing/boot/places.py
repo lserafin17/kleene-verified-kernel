@@ -58,7 +58,7 @@ def spots(e, opt):
     for n, k, c in names(opt):
         a = y[f"f{n}"]
         T.append(f"(0x{a:x}, [1117240])" if k == "v" else f"(0x{a:x}, [])" if k == "x" else place(a, e.lengths(a, c)))
-    assert all(max(e.lengths(y[f], n)) < 16 for f, n in (("ustub_0", 79), ("port_0", 17)))
+    assert all(max(e.lengths(y[f], n)) < 16 for f, n in (("ustub_0", 79), ("port_0", 22)))
     # the start-up code: `lea own_top(%rip), %rsp` in front of the `call` of the kernel
     call = [a for a in e.addr if e.ins[a].startswith("call") and e.ins[a].endswith("<f64>")]; assert len(call) == 1
     lea = max(a for a in e.addr if a < call[0]); assert norm(e, e.ins[lea], [0, 0]) == f"leaq [;;;{y['own_top']}] %rsp", e.ins[lea]
@@ -78,7 +78,7 @@ def spots(e, opt):
     book += f"def {pre}front : Early.Front := {{ code := 0x{y['start32']:x}, len := {fl}, gdtr := 0x{y['gdtr32']:x}, low := 0x{y['low_pdpt']:x} }}\n" + \
         f"def {pre}frontBytes : List (List Nat) := [" + ", ".join("[" + ", ".join(map(str, e.bytes(y["start32"] + sum(fl[:i]), n))) + "]" for i, n in enumerate(fl)) + "]\n"
     rom = (y["start64"], max([y["IDT"] + 4096] + [e.next[a] for a in code] + [a + 8 for a, _ in cs]))
-    return "{\n  T := [" + ",\n    ".join(T) + f"],\n  us := {place(y['ustub_0'], e.lengths(y['ustub_0'], 79))},\n  ps := {place(y['port_0'], e.lengths(y['port_0'], 17))},\n  ss := {place(lea, e.lengths(lea, 2))},\n" + \
+    return "{\n  T := [" + ",\n    ".join(T) + f"],\n  us := {place(y['ustub_0'], e.lengths(y['ustub_0'], 79))},\n  ps := {place(y['port_0'], e.lengths(y['port_0'], 22))},\n  ss := {place(lea, e.lengths(lea, 2))},\n" + \
         f"  int := 0x{it:x}, ksp := 0x{ks:x}, lo := 0x{lo:x}, hi := 0x{hi:x}, atop := 0x{top:x}, aroom := 0x{top - low:x} }}\n" + \
         f"def {pre}consts : List (Nat × Nat) := [" + ", ".join(f"(0x{a:x}, {v})" for a, v in cs) + f"]\ndef {pre}rom : Nat × Nat := (0x{rom[0]:x}, 0x{rom[1]:x})\n" + book
 def make():
@@ -169,7 +169,7 @@ def compare():
         ok = e.low and struct.unpack_from("<Q", e.d, n4 + 16)[0] == p0 and y["boot_pml4"] == V + 0xffc000 and t[511] == 4094 * 4096 + 35 and t[1024 + 510] == 4093 * 4096 + 35 and all(t[512 + i] == i * 2097152 + 227 for i in range(512))
         bad += not ok; print(f"optimized: {opt}; {b} instructions of the start-up code compared; addresses for the loader, and page tables: {ok}")
         # what is in the file between the first function of compiled code and the last one, and not in the list
-        fs = [y for f, y in e.sym.items() if re.match(r"f\d+$", f) and y in got and f not in ("f66", "f67", "f68")]
+        fs = [y for f, y in e.sym.items() if re.match(r"f\d+$", f) and y in got and f not in ("f66", "f67", "f68", "f69")]
         rest = [a for a in e.addr if min(fs) <= a < max(fs) and a not in got]
         k = e.sym["f65"]; img = open("image.bin", "rb").read()
         same = e.bytes(k, 1051704) == bytes(1051704) and e.bytes(k + 1051704, 65536) == img

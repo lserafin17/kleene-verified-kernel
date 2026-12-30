@@ -190,5 +190,10 @@ for _ in range(200):
     W = lambda: C([0, 1, 1, 1 | 1 << 33, 1 | 1 << 34, 1 | 1 << 34, 1 | N(2**35), 1 | 3 << 33, N(2**35), 1 << 34, 1 << 33, U()])
     o = [f'k 0 {N(16) if R() < .95 else U()}'] + [f'k {1 + i} {W()}' for i in range(16)] + [f'k {35 + N(288)} {U()}' for _ in range(N(12))] + [f't {i} {C([0, 1 + N(256), 1 + N(256)])}' for i in range(16)] + ['C 4096'] + [f'R {i} {N(2**47)}' for i in range(18)]
     out.append(' '.join(o + sum((C([['T 3'], ['T 3'], ['T 3'], ['T 1'], call(10), call(10), [f'R 0 {C([6, 7, 8, 9, 10])}', 'T 3'], [f'R 16 {C([2**47 - 1, 2**47, U()])}', 'T 3'], [f'T {C([2, 4, 5, 2**64 - 1])}']]) for _ in range(C([1, 2, 8]))), [])))
+# nearly all sleep, so that `console` has to find out whether somebody else can run (258), with and without a note, at good and bad addresses, for all reasons
+for _ in range(200):
+    W = lambda: C([0, 0, 1 | 1 << 34, 1 | 1 << 34, 1 | 1 << 34, 1 | 3 << 33, 1 | N(2**33) | 1 << 34] + ([1, 1 | 1 << 33, U()] if R() < .15 else []))
+    q = N(16); o = [f'k 0 {q if R() < .95 else C([15, 16, 17, U()])}'] + [f'k {1 + i} {W()}' for i in range(16)] + [f'k {1 + q} {C([1, 1, 1, 1 | N(2**33), 1 | 1 << 33, 1 | 1 << 34, 0])}'] + [f't {i} {C([0, 1 + N(256), 1 + N(256)])}' for i in range(16)] + ['C 4096'] + [f'R {i} {N(2**47)}' for i in range(18)]
+    out.append(' '.join(o + sum((C([call(10), call(10), call(10), call(9), ['T 1'], ['T 3'] + call(10), ['R 0 10', f'T {C([0, 0, 1, 2, 3, 4, U()])}'], [f'R 16 {C([2**47 - 1, 2**47, U()])}'] + call(10)]) for _ in range(C([1, 2, 5]))), [])))
 wrap = lambda l: ' '.join(str(int(x) % 2**64) if x.isdigit() else x for x in l.split())     # an address plus something may be too large for a usize
 open('inputs10.txt', 'w').write('\n'.join(map(wrap, out)) + '\n')

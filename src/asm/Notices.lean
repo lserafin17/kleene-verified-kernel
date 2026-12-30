@@ -3,7 +3,7 @@
   What a program notices, on the machine that executes the bytes in its memory, with a processor that remembers translations.
 
   `tlb_works` in TlbRuns.lean is about single states: whenever a program runs, memory and registers show a state of `Trap.lean`.  It doesn't say how the state at one moment and that at a later one belong together.
-  `UserView.lean` says that, for the machine of `UserCode.lean`: what a program finds when it runs again.  Here the machine on bytes is followed from one moment to the other, through compiled code, `user`, `putc` and `getc`, and other programs, and it is shown that its path is one of that machine, with the same number of calls and the same characters.
+  `UserView.lean` says that, for the machine of `UserCode.lean`: what a program finds when it runs again.  Here the machine on bytes is followed from one moment to the other, through compiled code, `user`, `putc`, `getc` and `rest`, and other programs, and it is shown that its path is one of that machine, with the same number of calls and the same characters.
 
     Part 1  what is said about programs on the way     Part 4  paths of the machine that remembers
     Part 2  one step (`Follow.go`)                     Part 5  the theorems about programs (`Notices`)
@@ -107,7 +107,7 @@ theorem Kern.enters [End] (Ck : Checks cf N img p) (hi : ∀ i, i < 8192 → img
   obtain ⟨t1, s', q, Ha⟩ := gate_called A h S
   obtain ⟨r1, r2, r3⟩ := Ha.room A need_user
   have Cd : Called u (calling X img u b) := ⟨rfl, r3, by show u.lo + 88 ≤ (b.st.g 7).toNat; have r1 : u.lo + 96 ≤ (b.st.g 7).toNat + 8 := r1; omega, r2, K.calm.cr3⟩
-  rcases q.which with ⟨_, k, rfl, _, _⟩ | ⟨e, _⟩ | ⟨e, _⟩
+  rcases q.which with ⟨_, k, rfl, _, _⟩ | ⟨e, _⟩ | ⟨e, _⟩ | ⟨e, _⟩
   · rw [Ha.rdi rfl] at q
     have g' := CRun.imp (fun _ _ _ _ x => x.1) (g.snoc (.world h ⟨q, Ha⟩))
     obtain ⟨⟨beh, b1, q1⟩, _⟩ := Ck.on_cpu A.ready A.own law hi g'
@@ -119,6 +119,7 @@ theorem Kern.enters [End] (Ck : Checks cf N img p) (hi : ∀ i, i < 8192 → img
     exact ⟨c, .start (H.go c) (Kern.same K.tables _) rfl K.calm.prog ((A.gates _ _ h).1 rfl) rfl⟩
   · injection e with _ e; exact absurd e (user_put ▸ id)
   · injection e with _ e; exact absurd e (user_get ▸ id)
+  · injection e with _ e; exact absurd e (user_rest ▸ id)
 
 /-- **The kernel comes to its end**, after a given history -/
 theorem Kern.stops [End] (Ck : Checks cf N img p) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (A : BootedAt X u y code p N top rd wr sb sym ent C cc gate m0 adr0 b0) {l oa ob s0 s} (K : Kern X img u N top rd wr sb C cc gate b0 n (l ++ [⟨s0.h, s0.g 4, s.h, s.g 0⟩]) (oa ++ ob) t b)
@@ -135,13 +136,13 @@ theorem Kern.stops [End] (Ck : Checks cf N img p) (hi : ∀ i, i < 8192 → img 
     exact call_stop D H St c
   · cases e
 
-/-- **Where the machine is, and how it got there** from an earlier moment, at which it was in the phase `ph0` of the other machine with the start `m1`, and `o1` had been written and read: by the path in the last argument, on which a program has got the processor `k` times.  Cases as in `Stage` in KernelOneCpu.lean.  `n`: how often `user` has been entered -/
-inductive Follow (X : X86.PMem) (img : Nat → Nat) (u : ULay) (y : PLay) (N top : Nat) (rd wr : Word → Bool) (sb : Values.block) (C : Values.block → ptrofs → Word) (cc : Machine.Code) (gate : Word → Option AST.external_function) (b0 : Proc) (m1 : Trap.Mach) (Co : Cpu → Cpu → Prop) (ph0 : Phase) (o1 : List Trap.Io) (n k : Nat) (b : Proc) : Prop
-  | kern {l ob w t s0 s} : Kern X img u N top rd wr sb C cc gate b0 n (l ++ [⟨s0.h, s0.g 4, s.h, s.g 0⟩]) (o1 ++ w ++ ob) t b → Hist u 0 X (Trap.image 0 img) pc m1 l (o1 ++ w) (.back s0 s) → AlongN u 0 Co ph0 k w (.back s0 s) → Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 n k b
+/-- **Where the machine is, and how it got there** from an earlier moment, at which it was in the phase `ph0` of the other machine with the start `m1`, and `o1` had been written and read: by the path in the last argument, on which a program has got the processor `k` times.  Cases as in `Stage` in KernelOneCpu.lean.  `n`: how often `user` has been entered.  `Z`: what is true if the kernel has rested on the way -/
+inductive Follow (X : X86.PMem) (img : Nat → Nat) (u : ULay) (y : PLay) (N top : Nat) (rd wr : Word → Bool) (sb : Values.block) (C : Values.block → ptrofs → Word) (cc : Machine.Code) (gate : Word → Option AST.external_function) (b0 : Proc) (m1 : Trap.Mach) (Co : Cpu → Cpu → Prop) (ph0 : Phase) (o1 : List Trap.Io) (n k : Nat) (Z : Prop) (b : Proc) : Prop
+  | kern {l ob w t s0 s} : Kern X img u N top rd wr sb C cc gate b0 n (l ++ [⟨s0.h, s0.g 4, s.h, s.g 0⟩]) (o1 ++ w ++ ob) t b → Hist u 0 X (Trap.image 0 img) pc m1 l (o1 ++ w) (.back s0 s) → AlongN u 0 Co ph0 k w (.back s0 s) → (Trap.Io.rest ∈ w ++ ob → Z) → Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 n k Z b
   | user {l w t b1 n1 s0 c} : Kern X img u N top rd wr sb C cc gate b0 n1 l (o1 ++ w) t b1 → n1 + 1 ≤ n → gate b1.ip = some userF → OneCpu.Same u 0 b1 s0 → OneCpu.Inside u 0 X (Trap.image 0 img) pc m1 l (o1 ++ w) s0 b1.st.mem b c → b.port.wire = b1.port.wire →
-      AlongN u 0 Co ph0 k w (.code s0 c) → Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 n k b
-  | io {l ob w t b1 md c s0 s} {j : Call} : Kern X img u N top rd wr sb C cc gate b0 n (l ++ [⟨s0.h, s0.g 4, s.h, s.g 0⟩]) (o1 ++ w ++ ob) t b1 → (gate b1.ip = some putF ∧ (∃ c, j = .put c) ∨ gate b1.ip = some getF ∧ j = .get) → u.all.on (b1.st.g 7).toNat = true →
-      OneCpu.Doing y u 0 (OneCpu.shown b1 X (heap img u b1) md) b1.port.wire j b1.st.mem b c → Hist u 0 X (Trap.image 0 img) pc m1 l (o1 ++ w) (.back s0 s) → AlongN u 0 Co ph0 k w (.back s0 s) → Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 n k b
+      AlongN u 0 Co ph0 k w (.code s0 c) → (Trap.Io.rest ∈ w → Z) → Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 n k Z b
+  | io {l ob w t b1 md c s0 s} {j : Call} : Kern X img u N top rd wr sb C cc gate b0 n (l ++ [⟨s0.h, s0.g 4, s.h, s.g 0⟩]) (o1 ++ w ++ ob) t b1 → (gate b1.ip = some putF ∧ (∃ c, j = .put c) ∨ gate b1.ip = some getF ∧ j = .get ∨ gate b1.ip = some restF ∧ j = .rest) → u.all.on (b1.st.g 7).toNat = true →
+      OneCpu.Doing y u 0 (OneCpu.shown b1 X (heap img u b1) md) b1.port.wire j b1.st.mem b c → Hist u 0 X (Trap.image 0 img) pc m1 l (o1 ++ w) (.back s0 s) → AlongN u 0 Co ph0 k w (.back s0 s) → (Trap.Io.rest ∈ w ++ ob → Z) → Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 n k Z b
 /-- whether a program runs, in both models -/
 theorem runs_iff {b : Proc} {c : Cpu} (T : OneCpu.There u b c) : b.prog.isSome ↔ c.mode = .user := by
   unfold OneCpu.There at T
@@ -166,64 +167,77 @@ theorem begins_iff {b b' : Proc} {c c' s0} (T : OneCpu.There u b c) (T' : OneCpu
   · rw [if_neg h, if_neg (mt k.2 h)]
 theorem begins_none {b b' : Proc} (h : b'.prog = none) : begins b b' = 0 := if_neg fun x => by have := x.2; rw [h] at this; cases this
 /-- the number of calls may be larger -/
-theorem Follow.more {Co : Cpu → Cpu → Prop} {ph0 : Phase} {o1 : List Trap.Io} {k n' : Nat} (F : Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 n k b) (h : n ≤ n') : Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 n' k b := by
+theorem Follow.more {Co : Cpu → Cpu → Prop} {ph0 : Phase} {o1 : List Trap.Io} {k n' : Nat} {Z : Prop} (F : Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 n k Z b) (h : n ≤ n') : Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 n' k Z b := by
   cases F with
-  | kern K a b => exact .kern (K.more h) a b
-  | user K a b c d e f => exact .user K (Nat.le_trans a h) b c d e f
-  | io K a b c d e => exact .io (K.more h) a b c d e
+  | kern K a b z => exact .kern (K.more h) a b z
+  | user K a b c d e f z => exact .user K (Nat.le_trans a h) b c d e f z
+  | io K a b c d e z => exact .io (K.more h) a b c d e z
+theorem Follow.mono {Co : Cpu → Cpu → Prop} {ph0 : Phase} {o1 : List Trap.Io} {k : Nat} {Z Z' : Prop} (F : Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 n k Z b) (i : Z → Z') : Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 n k Z' b := by
+  cases F with
+  | kern K a b z => exact .kern K a b (i ∘ z)
+  | user K a b c d e f z => exact .user K a b c d e f (i ∘ z)
+  | io K a b c d e z => exact .io K a b c d e (i ∘ z)
 section
-variable [End] (Ck : Checks cf N img p) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (A : BootedAt X u y code p N top rd wr sb sym ent C cc gate m0 adr0 b0) {P : Proc → Proc → Prop} {Co : Cpu → Cpu → Prop} (M : Means u P Co) {ph0 : Phase} {o1 : List Trap.Io} {k : Nat}
+variable [End] (Ck : Checks cf N img p) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (A : BootedAt X u y code p N top rd wr sb sym ent C cc gate m0 adr0 b0) {P : Proc → Proc → Prop} {Co : Cpu → Cpu → Prop} (M : Means u P Co) {ph0 : Phase} {o1 : List Trap.Io} {k : Nat} {Z Z' : Prop}
 include Ck hi A
 include M in
 /-- a step of `user`, or of a program -/
 theorem follow_user {l w b1 n1 s0 c} (K : Kern X img u N top rd wr sb C cc gate b0 n1 l (o1 ++ w) t b1) (a : n1 + 1 ≤ n) (big : n ≤ 2 ^ 64) (h : gate b1.ip = some userF) (S : OneCpu.Same u 0 b1 s0) (I : OneCpu.Inside u 0 X (Trap.image 0 img) pc m1 l (o1 ++ w) s0 b1.st.mem b c) (we : b.port.wire = b1.port.wire)
-    (Al : AlongN u 0 Co ph0 k w (.code s0 c)) {b'} (g : Go u code b (some b')) (co : b.prog.isSome → P b b') : Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 n (k + begins b b') b' := by
+    (Al : AlongN u 0 Co ph0 k w (.code s0 c)) (z : Trap.Io.rest ∈ w → Z) {b'} (g : Go u code b (some b')) (co : b.prog.isSome → P b b') : Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 n (k + begins b b') Z b' := by
   have w' := (inside_wire A.user_ I g).trans we
   rcases I.go A.user_ g with ⟨c', g1, I'⟩ | ⟨c', g1, B⟩
   · have Al' := Al.snoc g1 fun s0' s s1 e e' md => by
       cases e; cases e'
       exact M I.same I.there md I'.there (co ((runs_iff I.there).2 md))
     rw [List.append_nil, begins_iff I.there I'.there] at Al'
-    exact .user K a h S I' w' Al'
+    exact .user K a h S I' w' Al' z
   · have Al' := Al.snoc g1 fun _ _ _ _ e _ => by cases e
     rw [List.append_nil] at Al'
     rw [begins_none B.prog]
-    exact .kern (ob := []) (by rw [List.append_nil]; exact (K.returned Ck hi A (by omega) h B S w').more a) B.hist Al'
+    exact .kern (ob := []) (by rw [List.append_nil]; exact (K.returned Ck hi A (by omega) h B S w').more a) B.hist Al' (by rw [List.append_nil]; exact z)
 /-- a step of `putc` or `getc` -/
-theorem follow_io {l ob w b1 md c s0 s} {j : Call} (K : Kern X img u N top rd wr sb C cc gate b0 n (l ++ [⟨s0.h, s0.g 4, s.h, s.g 0⟩]) (o1 ++ w ++ ob) t b1) (big : n ≤ 2 ^ 64) (h : gate b1.ip = some putF ∧ (∃ c, j = .put c) ∨ gate b1.ip = some getF ∧ j = .get) (on_ : u.all.on (b1.st.g 7).toNat = true)
-    (D : OneCpu.Doing y u 0 (OneCpu.shown b1 X (heap img u b1) md) b1.port.wire j b1.st.mem b c) (H : Hist u 0 X (Trap.image 0 img) pc m1 l (o1 ++ w) (.back s0 s)) (Al : AlongN u 0 Co ph0 k w (.back s0 s)) {b'} (g : Go u code b (some b')) :
-    Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 n (k + begins b b') b' := by
+theorem follow_io {l ob w b1 md c s0 s} {j : Call} (K : Kern X img u N top rd wr sb C cc gate b0 n (l ++ [⟨s0.h, s0.g 4, s.h, s.g 0⟩]) (o1 ++ w ++ ob) t b1) (big : n ≤ 2 ^ 64) (h : gate b1.ip = some putF ∧ (∃ c, j = .put c) ∨ gate b1.ip = some getF ∧ j = .get ∨ gate b1.ip = some restF ∧ j = .rest) (on_ : u.all.on (b1.st.g 7).toNat = true)
+    (D : OneCpu.Doing y u 0 (OneCpu.shown b1 X (heap img u b1) md) b1.port.wire j b1.st.mem b c) (H : Hist u 0 X (Trap.image 0 img) pc m1 l (o1 ++ w) (.back s0 s)) (Al : AlongN u 0 Co ph0 k w (.back s0 s)) (z : Trap.Io.rest ∈ w ++ ob → Z) (im : Z → Z') {b'} (hz : b'.prog = none → b'.port.got.isSome = true → Z') (g : Go u code b (some b')) :
+    Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 n (k + begins b b') Z' b' := by
   obtain ⟨_, _, h'⟩ := D.go A.io A.tab K.calm.cr3 on_ g
   rcases h' with ⟨c', _, D'⟩ | ⟨c', _, D'⟩
-  · rw [begins_none D'.prog]; exact .io K h on_ D' H Al
-  · obtain ⟨_, _, K'⟩ := K.answered Ck hi A big on_ D' h
+  · rw [begins_none D'.prog]; exact .io K h on_ D' H Al (im ∘ z)
+  · obtain ⟨_, x, ix, K'⟩ := K.answered Ck hi A big on_ D' h
     rw [List.append_assoc] at K'
-    rw [begins_none K'.calm.prog]; exact .kern K' H Al
+    rw [begins_none K'.calm.prog]
+    refine .kern K' H Al fun m => ?_
+    rw [← List.append_assoc] at m
+    rcases List.mem_append.1 m with m | m
+    · exact im (z m)
+    · -- the kernel has rested just now, and something has come in
+      exact hz K'.calm.prog (D'.done.woke (ix (List.mem_singleton.1 m).symm))
 include M in
 open Classical in
 /-- **One step of the machine** -/
-theorem Follow.go (F : Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 n k b) (big : n + (if b.prog = none ∧ b.ip = W (u.int.loc entry) then 1 else 0) ≤ 2 ^ 64) {b'} (g : Go u code b (some b')) (co : b.prog.isSome → P b b') :
-    Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 (n + if b.prog = none ∧ b.ip = W (u.int.loc entry) then 1 else 0) (k + begins b b') b' := by
+theorem Follow.go (F : Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 n k Z b) (big : n + (if b.prog = none ∧ b.ip = W (u.int.loc entry) then 1 else 0) ≤ 2 ^ 64) {b'} (g : Go u code b (some b')) (co : b.prog.isSome → P b b') (im : Z → Z') (hz : b'.prog = none → b'.port.got.isSome = true → Z') :
+    Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 (n + if b.prog = none ∧ b.ip = W (u.int.loc entry) then 1 else 0) (k + begins b b') Z' b' := by
   have big' : n ≤ 2 ^ 64 := by omega
   cases F with
-  | @kern l ob w t s0 s K H Al =>
-    rcases K.next Ck hi A big' with (z | h | h | h) | h
-    · exact absurd g (ended_stops A.stop ⟨K.calm.prog, z⟩)
+  | @kern l ob w t s0 s K H Al z =>
+    rcases K.next Ck hi A big' with (e | h | h | h | h) | h
+    · exact absurd g (ended_stops A.stop ⟨K.calm.prog, e⟩)
     · obtain ⟨c, I⟩ := K.enters Ck hi A big' h H
       have q : b.prog = none ∧ b.ip = W (u.int.loc entry) := ⟨K.calm.prog, (A.gates _ _ h).1 rfl⟩
       rw [if_pos q] at big ⊢
       have Al' := Al.snoc c fun _ _ _ e => by cases e
       rw [List.append_assoc] at K I
-      exact follow_user Ck hi A M K (Nat.le_refl _) big h (Kern.same K.tables _) I rfl Al' g co
+      exact (follow_user Ck hi A M K (Nat.le_refl _) big h (Kern.same K.tables _) I rfl Al' z g co).mono im
     · obtain ⟨D, on_⟩ := K.enter_io Ck hi A big' (k := .put 0) (.inl ⟨h, rfl⟩)
-      exact (follow_io Ck hi A K big' (.inl ⟨h, _, rfl⟩) on_ D H Al g).more (Nat.le_add_right _ _)
-    · obtain ⟨D, on_⟩ := K.enter_io Ck hi A big' (k := .get) (.inr ⟨h, rfl⟩)
-      exact (follow_io Ck hi A K big' (.inr ⟨h, rfl⟩) on_ D H Al g).more (Nat.le_add_right _ _)
+      exact (follow_io Ck hi A K big' (.inl ⟨h, _, rfl⟩) on_ D H Al z im hz g).more (Nat.le_add_right _ _)
+    · obtain ⟨D, on_⟩ := K.enter_io Ck hi A big' (k := .get) (.inr (.inl ⟨h, rfl⟩))
+      exact (follow_io Ck hi A K big' (.inr (.inl ⟨h, rfl⟩)) on_ D H Al z im hz g).more (Nat.le_add_right _ _)
+    · obtain ⟨D, on_⟩ := K.enter_io Ck hi A big' (k := .rest) (.inr (.inr ⟨h, rfl⟩))
+      exact (follow_io Ck hi A K big' (.inr (.inr ⟨h, rfl⟩)) on_ D H Al z im hz g).more (Nat.le_add_right _ _)
     · have K' := ((K.ran A h).2.2 b' g).1
       rw [begins_none K'.calm.prog]
-      exact (Follow.kern K' H Al).more (Nat.le_add_right _ _)
-  | user K a h S I w Al => exact (follow_user Ck hi A M K a big' h S I w Al g co).more (Nat.le_add_right _ _)
-  | io K h on_ D H Al => exact (follow_io Ck hi A K big' h on_ D H Al g).more (Nat.le_add_right _ _)
+      exact (Follow.kern K' H Al (im ∘ z)).more (Nat.le_add_right _ _)
+  | user K a h S I w Al z => exact ((follow_user Ck hi A M K a big' h S I w Al z g co).mono im).more (Nat.le_add_right _ _)
+  | io K h on_ D H Al z => exact (follow_io Ck hi A K big' h on_ D H Al z im hz g).more (Nat.le_add_right _ _)
 
 /-! ## Part 3. From one moment to a later one -/
 open Classical in
@@ -232,10 +246,10 @@ inductive Paths (u : ULay) (code : XCode) (P : Proc → Proc → Prop) (b1 : Pro
   | nil : Paths u code P b1 0 0 b1
   | snoc {n k y z} : Paths u code P b1 n k y → Go u code y (some z) → (y.prog.isSome → P y z) → Paths u code P b1 (n + if y.prog = none ∧ y.ip = W (u.int.loc entry) then 1 else 0) (k + begins y z) z
 include M in
-theorem Follow.paths {n' k' b'} (F : Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 n k b) (Q : Paths u code P b n' k' b') (big : n + n' ≤ 2 ^ 64) : Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 (n + n') (k + k') b' := by
+theorem Follow.paths {n' k' b'} (F : Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 n k True b) (Q : Paths u code P b n' k' b') (big : n + n' ≤ 2 ^ 64) : Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 (n + n') (k + k') True b' := by
   induction Q with
   | nil => exact F
-  | snoc _ g co ih => rw [← Nat.add_assoc, ← Nat.add_assoc]; exact (ih (by omega)).go Ck hi A M (by omega) g co
+  | snoc _ g co ih => rw [← Nat.add_assoc, ← Nat.add_assoc]; exact (ih (by omega)).go Ck hi A M (by omega) g co id fun _ _ => trivial
 end
 /-- **What the state `c` of the other model has in common with `b`**, while a program runs: its registers, address and flags, the words of the kernel's structure and CR3; and what the program finds at each address -/
 structure Mirror (X : X86.PMem) (u : ULay) (b : Proc) (f : Word) (c : Cpu) : Prop where
@@ -273,11 +287,10 @@ theorem running_inside (R : Runs u code b0 n b) (big : n ≤ 2 ^ 64) (h : b.prog
 omit [End] in
 /-- an interrupt of the program that runs in `b`; the port may have done something before -/
 def Enters (u : ULay) (b : Proc) (e : Event) (b1 : Proc) : Prop := ∃ f d cs ss err, b.prog = some f ∧ Trap.Entry.Port.Own b.port d ∧ e.ok ∧ b1 = OneCpu.Proc.deliver u { b with port := d } f e cs ss err
-include M in
-/-- **A program runs and is interrupted, and any number of steps follow**: then that is a path of the machine of `UserCode.lean` -/
-theorem follow_event {e b1 n' k' b' f} (R : Runs u code b0 n b) (h : b.prog = some f) (E : Enters u b e b1) (Q : Paths u code P b1 n' k' b') (big : n + n' ≤ 2 ^ 64) :
-    ∃ m1 l o s0 c c1, Hist u 0 X (Trap.image 0 img) pc m1 l o (.code s0 c) ∧ Trap.Entry.UStep u.int 0 c (.event e) c1 ∧ Mirror X u b f c ∧ b.port.wire = b0.port.wire ++ o.filterMap onWire ∧ Follow X img u y N top rd wr sb C cc gate b0 m1 Co (.code s0 c1) o (n + n') k' b' := by
-  obtain ⟨m1, l, o, t, b2, n1, s0, c, K, a, g, S, I, we⟩ := running_inside Ck hi A R (by omega) (by rw [h]; rfl)
+/-- **A program runs and is interrupted**: then that is a step of the machine of `UserCode.lean`, and what follows can be followed there -/
+theorem start_event {e b1 f} (R : Runs u code b0 n b) (h : b.prog = some f) (E : Enters u b e b1) (big : n ≤ 2 ^ 64) :
+    ∃ m1 l o s0 c c1, Hist u 0 X (Trap.image 0 img) pc m1 l o (.code s0 c) ∧ Trap.Entry.UStep u.int 0 c (.event e) c1 ∧ Mirror X u b f c ∧ b.port.wire = b0.port.wire ++ o.filterMap onWire ∧ ∀ Co, Follow X img u y N top rd wr sb C cc gate b0 m1 Co (.code s0 c1) o n 0 False b1 := by
+  obtain ⟨m1, l, o, t, b2, n1, s0, c, K, a, g, S, I, we⟩ := running_inside Ck hi A R big (by rw [h]; rfl)
   have Mi := Inside.mirror I h
   obtain ⟨f1, d, cs, ss, err, e1, ow, ok, rfl⟩ := E
   cases h.symm.trans e1
@@ -289,27 +302,21 @@ theorem follow_event {e b1 n' k' b' f} (R : Runs u code b0 n b) (h : b.prog = so
   have I' : OneCpu.Inside u 0 X (Trap.image 0 img) pc m1 l (o ++ []) s0 b2.st.mem (OneCpu.Proc.deliver u { b with port := d } f e cs ss err) (Trap.Entry.deliver u.int c e cs.toNat ss.toNat err.toNat) := by
     rw [List.append_nil]
     exact ⟨OneCpu.Hist.step (c' := _) I.hist (.user g1) (.inl rfl), S', T', I.X, I.root, by rw [md']; exact wh, I.stay.trans St'⟩
-  have F0 : Follow X img u y N top rd wr sb C cc gate b0 m1 Co (.code s0 _) o n 0 (OneCpu.Proc.deliver u { b with port := d } f e cs ss err) := .user (by rw [List.append_nil]; exact K) a g S I' (ow.wire.trans we) .nil
-  have F1 := F0.paths Ck hi A M Q big
-  rw [Nat.zero_add] at F1
-  exact ⟨m1, l, o, s0, c, _, I.hist, g1, Mi, we.trans K.wire, F1⟩
+  exact ⟨m1, l, o, s0, c, _, I.hist, g1, Mi, we.trans K.wire, fun Co => .user (by rw [List.append_nil]; exact K) a g S I' (ow.wire.trans we) .nil nofun⟩
 include M in
-/-- **... and later one runs again**: a program has got the processor as often in both, and what has gone over the wire on the way is what has been written and read -/
-theorem follows_event {e b1 n' k' b' f f'} (R : Runs u code b0 n b) (h : b.prog = some f) (E : Enters u b e b1) (Q : Paths u code P b1 n' k' b') (big : n + n' ≤ 2 ^ 64) (h' : b'.prog = some f') :
-    ∃ m1 l o s0 c c1 w s0' c', Hist u 0 X (Trap.image 0 img) pc m1 l o (.code s0 c) ∧ Trap.Entry.UStep u.int 0 c (.event e) c1 ∧ AlongN u 0 Co (.code s0 c1) k' w (.code s0' c') ∧ Mirror X u b f c ∧ Mirror X u b' f' c' ∧ b'.port.wire = b.port.wire ++ w.filterMap onWire := by
-  obtain ⟨m1, l, o, s0, c, c1, H, i, Mi, we, F1⟩ := follow_event Ck hi A M R h E Q big
-  cases F1 with
-  | kern K => rw [K.calm.prog] at h'; cases h'
-  | io _ _ _ D => rw [D.prog] at h'; cases h'
-  | user K' _ _ _ I'' we' Al =>
-    refine ⟨m1, l, o, s0, c, _, _, _, _, H, i, Al, Mi, Inside.mirror I'' h', ?_⟩
-    rw [we', K'.wire, we, List.filterMap_append, List.append_assoc]
+/-- **... and any number of steps follow**: then that is a path of that machine -/
+theorem follow_event {e b1 n' k' b' f} (R : Runs u code b0 n b) (h : b.prog = some f) (E : Enters u b e b1) (Q : Paths u code P b1 n' k' b') (big : n + n' ≤ 2 ^ 64) :
+    ∃ m1 l o s0 c c1, Hist u 0 X (Trap.image 0 img) pc m1 l o (.code s0 c) ∧ Trap.Entry.UStep u.int 0 c (.event e) c1 ∧ Mirror X u b f c ∧ b.port.wire = b0.port.wire ++ o.filterMap onWire ∧ Follow X img u y N top rd wr sb C cc gate b0 m1 Co (.code s0 c1) o (n + n') k' True b' := by
+  obtain ⟨m1, l, o, s0, c, c1, H, g1, Mi, we, F0⟩ := start_event Ck hi A R h E (by omega)
+  have F1 := ((F0 Co).mono False.elim).paths Ck hi A M Q big
+  rw [Nat.zero_add] at F1
+  exact ⟨m1, l, o, s0, c, c1, H, g1, Mi, we, F1⟩
 include M in
 /-- the same without an interrupt at the beginning -/
 theorem follows {n' k' b' f f'} (R : Runs u code b0 n b) (h : b.prog = some f) (Q : Paths u code P b n' k' b') (big : n + n' ≤ 2 ^ 64) (h' : b'.prog = some f') :
     ∃ m1 l o s0 c w s0' c', Hist u 0 X (Trap.image 0 img) pc m1 l o (.code s0 c) ∧ AlongN u 0 Co (.code s0 c) k' w (.code s0' c') ∧ Mirror X u b f c ∧ Mirror X u b' f' c' ∧ b'.port.wire = b.port.wire ++ w.filterMap onWire := by
   obtain ⟨m1, l, o, t, b2, n1, s0, c, K, a, g, S, I, we⟩ := running_inside Ck hi A R (by omega) (by rw [h]; rfl)
-  have F0 : Follow X img u y N top rd wr sb C cc gate b0 m1 Co (.code s0 c) o n 0 b := .user (w := []) (by rw [List.append_nil]; exact K) a g S (by rw [List.append_nil]; exact I) we .nil
+  have F0 : Follow X img u y N top rd wr sb C cc gate b0 m1 Co (.code s0 c) o n 0 True b := .user (w := []) (by rw [List.append_nil]; exact K) a g S (by rw [List.append_nil]; exact I) we .nil fun _ => trivial
   have F1 := F0.paths Ck hi A M Q big
   rw [Nat.zero_add] at F1
   cases F1 with
@@ -354,13 +361,36 @@ theorem Passes.paths (Ck : Checks cf N img p) (hi : ∀ i, i < 8192 → img i < 
     rcases (R'.inv Ck hi B (by omega)).all Ck hi B (by omega) with E | ⟨nn, _, _⟩
     · exact absurd E ne
     · exact (ih (by omega)).snoc ((tlb_go Ck hi B Rm F Fi R' (by omega) s nn).2 z g).1 co
-/-- **Two moments at which a program runs**, the first one just before an interrupt: the paths from one to the other are those of `UserCode.lean` -/
+/-- **On the way from `t1` to `t'` there is a moment at which the kernel runs and a character has come in**, and hasn't been fetched -/
+def Typed (u : ULay) (P : Proc → Proc → Prop) (t1 t' : TFull) : Prop := ∃ n1 k1 t2 n2 k2, Passes u P t1 n1 k1 t2 ∧ t2.x.p.prog = none ∧ t2.x.p.port.got.isSome = true ∧ Passes u P t2 n2 k2 t'
+/-- `Passes.paths` and `Follow.go` together, with this in addition: if the kernel has rested on the way, there is such a moment -/
+theorem Passes.follow {m1 : Trap.Mach} {Co : Cpu → Cpu → Prop} {ph0 : Phase} {o1 : List Trap.Io} (Ck : Checks cf N img p) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (B : BootedAt X u y code p N top rd wr sb sym ent C cc gate m0 adr0 t0.x.p) (Rm : Rom u wr K) (F : Reads code K m) (Fi : Fits A u K m) (s0 : Kept A K m t0.x)
+    (H0 : Held t0.x.p t0.old) (n0 : t0.old (now t0.x.p)) (M : Means u P Co) (Q : Passes u P t1 n' k' t') (R : RunsT u t0 n t1) (F0 : Follow X img u y N top rd wr sb C cc gate t0.x.p m1 Co ph0 o1 n 0 False t1.x.p) :
+    n + n' ≤ 2 ^ 64 → Follow X img u y N top rd wr sb C cc gate t0.x.p m1 Co ph0 o1 (n + n') k' (Typed u P t1 t') t'.x.p := by
+  induction Q with
+  | nil => exact fun _ => F0.mono False.elim
+  | @snoc n1 k1 y1 z Q ne g co ih =>
+    intro big
+    obtain ⟨R', s⟩ := tlb_runs Ck hi B Rm F Fi s0 H0 n0 (Q.runs R) (by omega)
+    rcases (R'.inv Ck hi B (by omega)).all Ck hi B (by omega) with E | ⟨nn, _, _⟩
+    · exact absurd E ne
+    · have G := ((tlb_go Ck hi B Rm F Fi R' (by omega) s nn).2 z g).1
+      rw [← Nat.add_assoc]
+      exact (ih (by omega)).go Ck hi B M (by omega) G co (fun ⟨_, _, t2, _, _, a, b, c, d⟩ => ⟨_, _, t2, _, _, a, b, c, d.snoc ne g co⟩) fun a b => ⟨_, _, z, _, _, Q.snoc ne g co, a, b, .nil⟩
+/-- **Two moments at which a program runs**, the first one just before an interrupt: the paths from one to the other are those of `UserCode.lean`; and if the kernel has rested in between, then until something had come in -/
 theorem Begun.between {Co : Cpu → Cpu → Prop} {f f'} (Bg : Begun cf N img p X u y t0) (M : Means u P Co) (R : RunsT u t0 n t) (I : Interrupted u t e t1) (Q : Passes u P t1 n' k' t') (big : n + n' < 2 ^ 64) (h : t.x.p.prog = some f) (h' : t'.x.p.prog = some f') :
-    (∃ m1 l o s0 c c1 w s0' c', Hist u 0 X (Trap.image 0 img) pc m1 l o (.code s0 c) ∧ Trap.Entry.UStep u.int 0 c (.event e) c1 ∧ AlongN u 0 Co (.code s0 c1) k' w (.code s0' c') ∧ Mirror X u t.x.p f c ∧ Mirror X u t'.x.p f' c' ∧ t'.x.p.port.wire = t.x.p.port.wire ++ w.filterMap onWire) ∧ Current t ∧ Current t' := by
+    (∃ m1 l o s0 c c1 w s0' c', Hist u 0 X (Trap.image 0 img) pc m1 l o (.code s0 c) ∧ Trap.Entry.UStep u.int 0 c (.event e) c1 ∧ AlongN u 0 Co (.code s0 c1) k' w (.code s0' c') ∧ Mirror X u t.x.p f c ∧ Mirror X u t'.x.p f' c' ∧ t'.x.p.port.wire = t.x.p.port.wire ++ w.filterMap onWire ∧ (Trap.Io.rest ∈ w → Typed u P t1 t')) ∧ Current t ∧ Current t' := by
   have R1 := runsT_prog R I.prog I.1
   refine ⟨?_, (Bg.works n t R (by omega)).2.2.2.2, (Bg.works _ t' (Q.runs R1) big).2.2.2.2⟩
   obtain ⟨Ck, hi, B, Rm, F, Fi, s, H, n0⟩ := Bg
-  exact follows_event Ck hi B M (tlb_runs Ck hi B Rm F Fi s H n0 R (by omega)).1 h I.2 (Q.paths Ck hi B Rm F Fi s H n0 R1 (by omega)) (by omega) h'
+  obtain ⟨m1, l, o, s0, c, c1, H1, i, Mi, we, F0⟩ := start_event Ck hi B (tlb_runs Ck hi B Rm F Fi s H n0 R (by omega)).1 h I.2 (by omega)
+  have F1 := Q.follow Ck hi B Rm F Fi s H n0 M R1 (F0 Co) (by omega)
+  cases F1 with
+  | kern K => rw [K.calm.prog] at h'; cases h'
+  | io _ _ _ D => rw [D.prog] at h'; cases h'
+  | user K' _ _ _ I'' we' Al z =>
+    refine ⟨m1, l, o, s0, c, _, _, _, _, H1, i, Al, Mi, Inside.mirror I'' h', ?_, z⟩
+    rw [we', K'.wire, we, List.filterMap_append, List.append_assoc]
 /-- ... and without an interrupt at the beginning -/
 theorem Begun.later {Co : Cpu → Cpu → Prop} {f f'} (Bg : Begun cf N img p X u y t0) (M : Means u P Co) (R : RunsT u t0 n t) (Q : Passes u P t n' k' t') (big : n + n' < 2 ^ 64) (h : t.x.p.prog = some f) (h' : t'.x.p.prog = some f') :
     (∃ m1 l o s0 c w s0' c', Hist u 0 X (Trap.image 0 img) pc m1 l o (.code s0 c) ∧ AlongN u 0 Co (.code s0 c) k' w (.code s0' c') ∧ Mirror X u t.x.p f c ∧ Mirror X u t'.x.p f' c' ∧ t'.x.p.port.wire = t.x.p.port.wire ++ w.filterMap onWire) ∧ Current t ∧ Current t' := by
@@ -459,10 +489,11 @@ structure Notices (X : X86.PMem) (img : Nat → Nat) (u : ULay) (t0 : TFull) : P
   asks : ∀ {n t t1 n' k' t'}, RunsT u t0 n t → Interrupted u t (.int 128) t1 → Passes u (Elsewhere t.x.p.cr3) t1 n' k' t' → n + n' < 2 ^ 64 → t'.x.p.prog.isSome → t'.x.p.cr3 = t.x.p.cr3 → t.x.p.ip.toNat < 2 ^ 47 →
     t.x.p.st.g rax = 9 → Resumed t t' [rax] ∧ Undisturbed u t t' ∧ (t'.x.p.st.g rax).toNat ≤ 16 ∧
     ∃ m m1 q, Visible X u t.x.p m ∧ Trap.Reached 0 X (Trap.image 0 img) m ∧ Trap.Running 0 m q ∧ Trap.Step 0 m (.trap 0) m1 ∧ (t'.x.p.st.g rax).toNat = Trap.reg 0 m1 q 0
-  /-- **sleep** (10 in rax): the program finds 0 or 1 in rax, and if it is 0, something has happened that it may be waiting for (`Rings`): a message has used its window, or a process is over; before this call, but after its last one of this kind (`Busy`), or since then -/
+  /-- **sleep** (10 in rax): the program finds 0 or 1 in rax, and if it is 0, something has happened that it may be waiting for (`Rings`): a message has used its window, or a process is over; before this call, but after its last one of this kind (`Busy`), or since then.  If it is 1, all others slept, and the kernel has waited until something had come in from the serial port (`Typed`) -/
   sleeps : ∀ {n t t1 n' k' t'}, RunsT u t0 n t → Interrupted u t (.int 128) t1 → Passes u (Elsewhere t.x.p.cr3) t1 n' k' t' → n + n' < 2 ^ 64 → t'.x.p.prog.isSome → t'.x.p.cr3 = t.x.p.cr3 → t.x.p.ip.toNat < 2 ^ 47 →
     t.x.p.st.g rax = 10 → Resumed t t' [rax] ∧ Undisturbed u t t' ∧ (t'.x.p.st.g rax).toNat ≤ 1 ∧
     ∃ m m1 m' q, Visible X u t.x.p m ∧ Trap.Reached 0 X (Trap.image 0 img) m ∧ Trap.Running 0 m q ∧ Trap.Step 0 m (.trap 0) m1 ∧ Visible X u t'.x.p m' ∧ Trap.Away 0 q m1 m' ∧ (t'.x.p.st.g rax).toNat = Trap.reg 0 m1 q 0 ∧
+      ((t'.x.p.st.g rax).toNat = 1 → Typed u (Elsewhere t.x.p.cr3) t1 t') ∧
       ((t'.x.p.st.g rax).toNat = 0 → ∃ sa a sb, Trap.Reached 0 X (Trap.image 0 img) sa ∧ Trap.Step 0 sa a sb ∧ Trap.Rings 0 q sa a sb ∧ (Trap.Busy 0 q sb m ∨ Trap.Away 0 q m1 sa ∧ Trap.Away 0 q sb m'))
   /-- **programs don't change while they last**: whatever this program and others do, unless it ends, every instruction that the processor could fetch for it is still there -/
   same_program : ∀ {n t n' k' t'}, RunsT u t0 n t → Passes u (Lasts u t.x.p.cr3) t n' k' t' → n + n' < 2 ^ 64 → t.x.p.prog.isSome → t'.x.p.prog.isSome → t'.x.p.cr3 = t.x.p.cr3 →
@@ -629,7 +660,7 @@ theorem Begun.notices (Bg : Begun cf N img p X u y t0) : Notices X img u t0 wher
   writes := fun {n t t1 n' k' t'} R I Q big h' cr low nr => by
     obtain ⟨f, ef⟩ := Option.isSome_iff_exists.1 I.prog
     obtain ⟨f', ef'⟩ := Option.isSome_iff_exists.1 h'
-    obtain ⟨⟨m1, l, o, s0, c, c1, w, s0', c', Hs, i, P, M, M', wi⟩, H, H'⟩ := Bg.between means_elsewhere R I Q big ef ef'
+    obtain ⟨⟨m1, l, o, s0, c, c1, w, s0', c', Hs, i, P, M, M', wi, _⟩, H, H'⟩ := Bg.between means_elsewhere R I Q big ef ef'
     rw [M.same.cr3] at P
     have r0 : c.g 0 = 7 := (M.same.regs rax).symm.trans (by rw [nr]; rfl)
     have r5 : (t.x.p.st.g rdi).toNat = c.g 5 := M.same.regs rdi
@@ -639,7 +670,7 @@ theorem Begun.notices (Bg : Begun cf N img p X u y t0) : Notices X img u t0 wher
   reads := fun {n t t1 n' k' t'} R I Q big h' cr low nr => by
     obtain ⟨f, ef⟩ := Option.isSome_iff_exists.1 I.prog
     obtain ⟨f', ef'⟩ := Option.isSome_iff_exists.1 h'
-    obtain ⟨⟨m1, l, o, s0, c, c1, w, s0', c', Hs, i, P, M, M', wi⟩, H, H'⟩ := Bg.between means_elsewhere R I Q big ef ef'
+    obtain ⟨⟨m1, l, o, s0, c, c1, w, s0', c', Hs, i, P, M, M', wi, _⟩, H, H'⟩ := Bg.between means_elsewhere R I Q big ef ef'
     rw [M.same.cr3] at P
     have r0 : c.g 0 = 8 := (M.same.regs rax).symm.trans (by rw [nr]; rfl)
     have r5 : (t'.x.p.st.g rdi).toNat = c'.g 5 := M'.same.regs rdi
@@ -652,7 +683,7 @@ theorem Begun.notices (Bg : Begun cf N img p X u y t0) : Notices X img u t0 wher
   asks := fun {n t t1 n' k' t'} R I Q big h' cr low nr => by
     obtain ⟨f, ef⟩ := Option.isSome_iff_exists.1 I.prog
     obtain ⟨f', ef'⟩ := Option.isSome_iff_exists.1 h'
-    obtain ⟨⟨m1, l, o, s0, c, c1, w, s0', c', Hs, i, P, M, M', wi⟩, H, H'⟩ := Bg.between means_elsewhere R I Q big ef ef'
+    obtain ⟨⟨m1, l, o, s0, c, c1, w, s0', c', Hs, i, P, M, M', wi, _⟩, H, H'⟩ := Bg.between means_elsewhere R I Q big ef ef'
     rw [M.same.cr3] at P
     have r0 : c.g 0 = 9 := (M.same.regs rax).symm.trans (by rw [nr]; rfl)
     have x0 : (t'.x.p.st.g rax).toNat = c'.g 0 := M'.same.regs rax
@@ -661,12 +692,12 @@ theorem Begun.notices (Bg : Begun cf N img p X u y t0) : Notices X img u t0 wher
   sleeps := fun {n t t1 n' k' t'} R I Q big h' cr low nr => by
     obtain ⟨f, ef⟩ := Option.isSome_iff_exists.1 I.prog
     obtain ⟨f', ef'⟩ := Option.isSome_iff_exists.1 h'
-    obtain ⟨⟨m1, l, o, s0, c, c1, w, s0', c', Hs, i, P, M, M', wi⟩, H, H'⟩ := Bg.between means_elsewhere R I Q big ef ef'
+    obtain ⟨⟨m1, l, o, s0, c, c1, w, s0', c', Hs, i, P, M, M', wi, ty⟩, H, H'⟩ := Bg.between means_elsewhere R I Q big ef ef'
     rw [M.same.cr3] at P
     have r0 : c.g 0 = 10 := (M.same.regs rax).symm.trans (by rw [nr]; rfl)
     have x0 : (t'.x.p.st.g rax).toNat = c'.g 0 := M'.same.regs rax
-    obtain ⟨a, a1, a', q, sh, Rc, ru, st, sh', aw, z, le, why, d, e1, e2, wh, g⟩ := Trap.Entry.UserCode.user_sleeps Hs (M.ip ▸ low) r0 i P.along M'.user (by rw [← M.same.cr3, ← M'.same.cr3, cr])
-    exact ⟨mirror_resumed M M' ef ef' (fun r n => d r.val (Nat.pos_of_ne_zero fun e => n (List.mem_singleton.2 (Fin.ext e))) r.isLt) e1 e2, mirror_undisturbed M M' ef ef' H H' wh g, x0 ▸ le, a, a1, a', q, M.visible sh ef, Rc, ru, st, M'.visible sh' ef', aw, x0.trans z, fun e => why (x0 ▸ e)⟩
+    obtain ⟨a, a1, a', q, sh, Rc, ru, st, sh', aw, z, le, rs, why, d, e1, e2, wh, g⟩ := Trap.Entry.UserCode.user_sleeps Hs (M.ip ▸ low) r0 i P.along M'.user (by rw [← M.same.cr3, ← M'.same.cr3, cr])
+    exact ⟨mirror_resumed M M' ef ef' (fun r n => d r.val (Nat.pos_of_ne_zero fun e => n (List.mem_singleton.2 (Fin.ext e))) r.isLt) e1 e2, mirror_undisturbed M M' ef ef' H H' wh g, x0 ▸ le, a, a1, a', q, M.visible sh ef, Rc, ru, st, M'.visible sh' ef', aw, x0.trans z, fun e => ty (by obtain ⟨w1, e⟩ := rs (x0 ▸ e); rw [e]; exact List.mem_cons_self), fun e => why (x0 ▸ e)⟩
   same_program := fun {n t n' k' t'} R Q big h h' cr va v N N' U U' e => by
     obtain ⟨f, ef⟩ := Option.isSome_iff_exists.1 h
     obtain ⟨f', ef'⟩ := Option.isSome_iff_exists.1 h'

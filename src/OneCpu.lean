@@ -1,13 +1,13 @@
 -- SPDX-License-Identifier: Apache-2.0
 /-
-  One processor and one memory for all of the kernel's code: that of the compiler, and the kernel's own, `user`, `putc` and `getc`.
+  One processor and one memory for all of the kernel's code: that of the compiler, and the kernel's own, `user`, `putc`, `getc` and `rest`.
 
   `Machine.lean` has the compiler's instructions, on registers of 64 bits and one memory of bytes.  `UserCode.lean` and `Port.lean` have the kernel's own code, on numbers and on a memory in parts: the kernel's structure, the stacks, the rest.
   Here both run on the first of these memories.  All that `user` and the other two need is instructions of `Machine.lean`, except `cld`, a write to CR3, `iretq`, `in` and `out`, which are added.  The page tables are bytes of the same memory: every access and every instruction fetched is
   translated by the tables that CR3 names, as they are at this moment, the kernel's own ones in frames 4092 to 4094 included.  A program in user mode computes anything, writes single bytes where its page tables allow it, and is interrupted at any time; the port does what it likes between any two steps.
 
     Part 1  bytes and words                        Part 6  compiled code on the same machine
-    Part 2  the machine (`Proc`, `Act`, `Go`)      Part 7  `putc` and `getc`
+    Part 2  the machine (`Proc`, `Act`, `Go`)      Part 7  `putc`, `getc` and `rest`
     Part 3  the code of `user`, the same state     Part 8  what the caller finds
             in both models (`Same`)                Part 9  the hypotheses can be met
     Part 4  every instruction; programs
@@ -15,7 +15,7 @@
 
   Main theorems.  `user_run`, `Inside.safe`: whatever happens in a call of `user`, no step fails, there is a next one, and what the bytes show is a state of `UserCode.lean` with the same history, so that all theorems there and in `Trap.lean` hold for it.  `user_ends`, `user_interrupted`: it gets to a program, and back after an interrupt.
   `Back.caller`, `Back.rest`: when it returns, compiled code finds rsp, its registers, the page tables, and every byte that isn't in the kernel's structure, `user`'s own, or in its part of the stack; that was an assumption before (`Rest` in asm/KernelUser.lean).
-  `io_run`, `Doing.safe`, `io_returns`: the same for `putc` and `getc`.  `compiled_go`: where compiled code has a next step in the model of `Machine.lean`, this machine makes it, through the kernel's page tables, and nothing else can happen.  `possible`: all hypotheses can be met.
+  `io_run`, `Doing.safe`, `io_returns`: the same for `putc`, `getc` and `rest`.  `compiled_go`: where compiled code has a next step in the model of `Machine.lean`, this machine makes it, through the kernel's page tables, and nothing else can happen.  `possible`: all hypotheses can be met.
   Trusted: Part 2, on top of `Machine.lean`; `idt`, `legal` in Entry.lean, `walk` in Paging.lean, and the port in Port.lean.  Not covered: that the processor may remember translations (`TlbBytes.lean` adds that, on top of `StartUp.lean`).
 -/
 import Port
@@ -1183,7 +1183,7 @@ theorem compiled_go {u : ULay} {code : XCode} {cc : Machine.Code} {rd wr : Word 
     | event h => cases C.prog.symm.trans h
     | dark h => cases C.prog.symm.trans h
 
-/-! ## Part 7. `putc` and `getc` on the same machine -/
+/-! ## Part 7. `putc`, `getc` and `rest` on the same machine -/
 /-- an instruction of `Port.lean`, as the printer writes it -/
 def trp (y : PLay) : PInstr → XOp
   | .movi r n => .op (.imm .q (R r) (W n))
@@ -1203,7 +1203,7 @@ def pfits : PInstr → Bool
   | _ => true
 theorem pfit_at {pc : Nat} {i} (h : pcode[pc]? = some i) : pfits i = true := List.all_eq_true.1 (by decide : pcode.all pfits = true) i (List.mem_of_getElem? h)
 open Trap.Entry.Port (Busy Done Call PStep At nxt)
-/-- **`putc` or `getc` runs**, after a call in state `s0`, when `w` had gone over the wire: `b` shows the state `c` of `Port.lean`, and memory is what it was -/
+/-- **`putc`, `getc` or `rest` runs**, after a call in state `s0`, when `w` had gone over the wire: `b` shows the state `c` of `Port.lean`, and memory is what it was -/
 structure Doing (y : PLay) (u : ULay) (p : Nat) (s0 : Cpu) (w : List Io) (k : Call) (mem0 : Word → BitVec 8) (b : Proc) (c : Cpu) : Prop where
   busy : Busy s0 w k c b.port
   same : Same u p b c
@@ -1395,8 +1395,8 @@ theorem io_run {u' : ULay} {b0 : Proc} (P : PlacedIo y code) (T : KTab s0.X) (cr
       · exact .inl ⟨c', I'⟩
       · exact .inr ⟨_, c', .snoc r g, B, .nil⟩
     · exact .inr ⟨b1, c, r1, B, .snoc r2 g⟩
-/-- **`getc` always returns, and `putc` as soon as the port is ready** -/
-theorem io_returns {u' : ULay} (P : PlacedIo y code) (T : KTab s0.X) (cr : s0.cr3 = kcr3) (on_ : u.all.on (s0.g 7) = true) (I : Doing y u p s0 w k mem0 b c) (f : k = .get ∨ b.port.free = true) :
+/-- **`getc` always returns, `putc` as soon as the port is ready, and `rest` as soon as something has come in** -/
+theorem io_returns {u' : ULay} (P : PlacedIo y code) (T : KTab s0.X) (cr : s0.cr3 = kcr3) (on_ : u.all.on (s0.g 7) = true) (I : Doing y u p s0 w k mem0 b c) (f : k.ready b.port) :
     Leads u' code (fun b' => ∃ c', Did u p s0 w k mem0 b' c') b := by
   have E := Trap.Entry.Port.io_ends (p := p) (y := y) (by rw [cr]; exact Trap.Entry.own_sees T _) on_ I.busy f
   clear f
@@ -1491,7 +1491,7 @@ theorem exists_same (u : ULay) (p : Nat) (c : Cpu) (hg : ∀ r, r < 16 → c.g r
 /-- a place for all the kernel's own code -/
 def code0 : XCode := fun a => match (List.range 79).find? (fun q => W (UserCode.ulay0.int.loc q) == a) with
   | some q => ((ucode[q]?).bind (tr UserCode.ulay0)).map (·, W (UserCode.ulay0.int.loc (q + 1)))
-  | none => match (List.range 17).find? (fun q => W (Port.play0.loc q) == a) with
+  | none => match (List.range 22).find? (fun q => W (Port.play0.loc q) == a) with
     | some q => (pcode[q]?).map fun i => (trp Port.play0 i, W (Port.play0.loc (q + 1)))
     | none => none
 theorem placed0 : Placed UserCode.ulay0 code0 ∧ PlacedIo Port.play0 code0 := by
@@ -1506,8 +1506,8 @@ theorem placed0 : Placed UserCode.ulay0 code0 ∧ PlacedIo Port.play0 code0 := b
     refine ⟨o, e, ?_⟩
     unfold code0; rw [f]; dsimp only; rw [hi]; show ((tr _ i).map _) = _; rw [e]; rfl
   · intro q i hi
-    have l : q < 17 := (List.getElem?_eq_some_iff.1 hi).1
-    have f : ∀ q, q < 17 → (List.range 79).find? (fun r => W (UserCode.ulay0.int.loc r) == W (Port.play0.loc q)) = none ∧ (List.range 17).find? (fun r => W (Port.play0.loc r) == W (Port.play0.loc q)) = some q := by decide +kernel
+    have l : q < 22 := (List.getElem?_eq_some_iff.1 hi).1
+    have f : ∀ q, q < 22 → (List.range 79).find? (fun r => W (UserCode.ulay0.int.loc r) == W (Port.play0.loc q)) = none ∧ (List.range 22).find? (fun r => W (Port.play0.loc r) == W (Port.play0.loc q)) = some q := by decide +kernel
     unfold code0; rw [(f q l).1, (f q l).2]; dsimp only; rw [hi]; rfl
 /-- **The hypotheses of the theorems can be met**, for every image of the first program: a place for the code, and a state on bytes in which `user` is called for the first time -/
 theorem possible (p : Nat) (img : Nat → Nat) (h : ∀ i, i < 8192 → img i < 2 ^ 64) : ∃ m s b, Inside UserCode.ulay0 p X2 (Trap.image p img) 4194304 m [] [] s b.st.mem b s := by

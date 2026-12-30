@@ -36,6 +36,12 @@ unsafe extern "C" fn getc() -> u64 {
     asm!("in al, dx", in("dx") 0x3f8u16, out("al") c);
     c as u64
 }
+/// waits until a character has arrived, and leaves it there.  Not verified
+#[no_mangle]
+#[inline(never)]
+unsafe extern "C" fn rest() {
+    loop { let s: u8; asm!("in al, dx", in("dx") 0x3fdu16, out("al") s); if s & 1 != 0 { break } }
+}
 /// what a program leaves: when one ends (system call 6, or an error), its number and the first two words of its data page at 0x600000 go into a list, because the kernel frees its memory then.
 /// The first word is how many have ended.  `k` is the kernel's structure as words, before `trap` is called
 #[no_mangle]
@@ -68,7 +74,7 @@ unsafe extern "C" fn ktrap2(k: &mut Kernel, why: usize) -> usize {
     note(k as *const Kernel as *const u64, why as u64);
     // as in the main loop of clight/KernelMain.lean
     let c = console(k, why);
-    if c < 256 { putc(c as u64); } else if c == 257 { hear(k, getc() as usize); }
+    if c < 256 { putc(c as u64); } else if c == 257 { hear(k, getc() as usize); } else if c == 258 { rest(); }
     trap(k, why)
 }
 #[no_mangle]

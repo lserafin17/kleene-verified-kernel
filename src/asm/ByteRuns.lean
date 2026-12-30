@@ -3,7 +3,7 @@
   The whole kernel as bytes: the theorems of `KernelOneCpu.lean` for a machine that reads each instruction from its own memory.
 
   In `OneCpu.lean` the code is given from outside, as a function from addresses to instructions.  `Decode.Step` has no such function: what is executed is what the bytes at rip mean, in the memory that everything else uses too.
-  So something new has to be shown: that nobody changes these bytes, neither compiled code, nor `user`, `putc` and `getc`, nor a program, nor an interrupt (`Mid.keeps`).  For each step of the kernel the two machines then do the same (`Decode.go_same`).
+  So something new has to be shown: that nobody changes these bytes, neither compiled code, nor `user`, `putc`, `getc` and `rest`, nor a program, nor an interrupt (`Mid.keeps`).  For each step of the kernel the two machines then do the same (`Decode.go_same`).
 
     Part 1  runs of this machine, up to the end (`RunsB`), and what is said of them (`WorksB`)
     Part 2  the bytes of the code stay
@@ -91,13 +91,15 @@ theorem Mid.keeps (Ck : Checks cf N img p) (hi : ∀ i, i < 8192 → img i < 2 ^
   | user K' big I => exact inside_keeps A.user_ Rm I g
   | io K' big on_ D => exact io on_ K'.calm.cr3 rfl D
   | kern K' big =>
-    rcases K'.next Ck hi A big with (z | h | h | h) | h
+    rcases K'.next Ck hi A big with (z | h | h | h | h) | h
     · exact absurd g (ended_stops A.stop ⟨K'.calm.prog, z⟩)
     · obtain ⟨_, I, _⟩ := K'.enter Ck hi A big h
       exact inside_keeps A.user_ Rm I g
     · obtain ⟨D, on_⟩ := K'.enter_io Ck hi A big (k := .put 0) (.inl ⟨h, rfl⟩)
       exact io on_ K'.calm.cr3 rfl D
-    · obtain ⟨D, on_⟩ := K'.enter_io Ck hi A big (k := .get) (.inr ⟨h, rfl⟩)
+    · obtain ⟨D, on_⟩ := K'.enter_io Ck hi A big (k := .get) (.inr (.inl ⟨h, rfl⟩))
+      exact io on_ K'.calm.cr3 rfl D
+    · obtain ⟨D, on_⟩ := K'.enter_io Ck hi A big (k := .rest) (.inr (.inr ⟨h, rfl⟩))
       exact io on_ K'.calm.cr3 rfl D
     · exact fun x k => OneCpu.step_rom ((K'.ran A h).2.2 b' g).2 (Rm.wr x k)
 omit [End] in

@@ -35,7 +35,7 @@ theorem AlongN.along {ph k w ph'} (P : AlongN u p A ph k w ph') : Along u p A ph
   | snoc _ g a ih => have := ih.trans (.cons g a .nil); rwa [List.append_nil] at this
 /-- `Keeps` in UserView.lean, for a property that may depend on this number; it is one more for the next program -/
 def KeepsN (u : ULay) (p : Nat) (X : PMem) (H0 : Heap Val) (A : Cpu → Cpu → Prop) (T : Nat → List Io → Mach → Prop) : Prop := ∀ s m d s' k w, Fine p X H0 s m → UStep u.int p s d s' → A s s' → T k w m →
-  (∀ m' b, Trap.Step p m b m' → (∀ why, b ≠ .trap why) → T k w m') ∧ ∀ e, d = .event e → ∀ o1 r' m', Talks e.why m.r o1 r' → Trap.Step p { m with r := r' } (.trap e.why) m' → T (k + 1) (w ++ o1) m'
+  (∀ m' b, Trap.Step p m b m' → (∀ why, b ≠ .trap why) → T k w m') ∧ ∀ e, d = .event e → ∀ o1 r' m', Talks p m.h e.why m.r o1 r' → Trap.Step p { m with r := r' } (.trap e.why) m' → T (k + 1) (w ++ o1) m'
 /-- the number for which the property will hold next: this one if a program runs, else one more -/
 def Phase.upto (k : Nat) : Phase → Nat
   | .code _ s => if s.mode = .user then k else k + 1
@@ -110,7 +110,7 @@ theorem AlongN.track {ph k' o' ph'} (P : AlongN u p A ph k' o' ph') (keeps : Kee
         | _ => cases e
 /-- after an interrupt -/
 theorem AlongN.lead {s0 s m e s1 ph k' o'} (P : AlongN u p A (.code s0 s1) k' o' ph) (H : Hist u p X H0 pc m0 l o (.code s0 s)) (F : Fine p X H0 s m) (i : UStep u.int p s (.event e) s1)
-    (t : ∀ o1 r' m', Talks e.why m.r o1 r' → Trap.Step p { m with r := r' } (.trap e.why) m' → T 1 o1 m') (keeps : KeepsN u p X H0 A T) : (∃ l' o', Hist u p X H0 pc m0 l' o' ph) ∧ Lead u p (Carries p X H0 (T (ph.upto k')) o') ph := by
+    (t : ∀ o1 r' m', Talks p m.h e.why m.r o1 r' → Trap.Step p { m with r := r' } (.trap e.why) m' → T 1 o1 m') (keeps : KeepsN u p X H0 A T) : (∃ l' o', Hist u p X H0 pc m0 l' o' ph) ∧ Lead u p (Carries p X H0 (T (ph.upto k')) o') ph := by
   have nu : s1.mode ≠ .user := by cases i; unfold deliver; dsimp only; nofun
   have e0 : (Phase.code s0 s1).upto 0 = 1 := if_neg nu
   obtain ⟨⟨l', h⟩, L⟩ := P.track (k := 0) (w := []) keeps (H.go (.user i)) (by rw [e0]; exact event_carries H F i t)
@@ -118,7 +118,7 @@ theorem AlongN.lead {s0 s m e s1 ph k' o'} (P : AlongN u p A (.code s0 s1) k' o'
   exact ⟨⟨l', _, h⟩, L⟩
 /-- ... at the end of the path, if a program runs there -/
 theorem AlongN.arrives {s0 s m e s1 s0' s' k' o'} (P : AlongN u p A (.code s0 s1) k' o' (.code s0' s')) (H : Hist u p X H0 pc m0 l o (.code s0 s)) (F : Fine p X H0 s m) (i : UStep u.int p s (.event e) s1)
-    (t : ∀ o1 r' m', Talks e.why m.r o1 r' → Trap.Step p { m with r := r' } (.trap e.why) m' → T 1 o1 m') (keeps : KeepsN u p X H0 A T) (u' : s'.mode = .user) : ∃ m', Fine p X H0 s' m' ∧ T k' o' m' := by
+    (t : ∀ o1 r' m', Talks p m.h e.why m.r o1 r' → Trap.Step p { m with r := r' } (.trap e.why) m' → T 1 o1 m') (keeps : KeepsN u p X H0 A T) (u' : s'.mode = .user) : ∃ m', Fine p X H0 s' m' ∧ T k' o' m' := by
   have L := (P.lead H F i t keeps).2
   have e1 : (Phase.code s0' s').upto k' = k' := if_pos u'
   rw [e1] at L
@@ -158,7 +158,7 @@ theorem keeps_soon {q c} : KeepsN u p X H0 (Not c) fun k _ m => Soon p q c k m :
     have : dist (num m'.h (p + 131124)) q < dist (num m.h (p + 131124)) q := closer (m := { m with r := r' }) R1 lv aw nr1 st
     omega
 /-- after the interrupt of a program that hasn't ended and doesn't want to sleep -/
-theorem soon_after {s m e q} (F : Fine p X H0 s m) (md : s.mode = .user) (r : Running p m q) (nE : ¬ Ended e.why s.reg) (nN : e.why = 0 → s.g 0 ≠ 10) {o1 r' m'} (Tk : Talks (Event.why e) m.r o1 r') (st : Trap.Step p { m with r := r' } (.trap e.why) m') : Soon p q s.cr3 1 m' := by
+theorem soon_after {s m e q} (F : Fine p X H0 s m) (md : s.mode = .user) (r : Running p m q) (nE : ¬ Ended e.why s.reg) (nN : e.why = 0 → s.g 0 ≠ 10) {o1 r' m'} (Tk : Talks p m.h (Event.why e) m.r o1 r') (st : Trap.Step p { m with r := r' } (.trap e.why) m') : Soon p q s.cr3 1 m' := by
   have nE' : ¬ Ended e.why m.r := by
     unfold Ended at nE ⊢; rw [F.shows.r md 16 (by decide), F.shows.r md 0 (by decide)]; exact nE
   have R1 := Tk.reached (F.user.1 md) F.reached
@@ -217,7 +217,7 @@ theorem root_small {s0 s q} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (md : s.m
   have := root_le I.sys.good.1 l
   rw [I.sys.cr3 l]; omega
 /-- after an interrupt by the serial port, whoever ran: every process that is there then is awake, and gets its turn -/
-theorem typed_after {s m q} (F : Fine p X H0 s m) (md : s.mode = .user) (l : live p s.h q) (low : s.ip < 2 ^ 47 ∨ s.cr3 ≠ cr3 p s.h q * 4096) {o1 r' m'} (Tk : Talks (Event.why (.irq 36)) m.r o1 r') (st : Trap.Step p { m with r := r' } (.trap (Event.why (.irq 36))) m') :
+theorem typed_after {s m q} (F : Fine p X H0 s m) (md : s.mode = .user) (l : live p s.h q) (low : s.ip < 2 ^ 47 ∨ s.cr3 ≠ cr3 p s.h q * 4096) {o1 r' m'} (Tk : Talks p m.h (Event.why (.irq 36)) m.r o1 r') (st : Trap.Step p { m with r := r' } (.trap (Event.why (.irq 36))) m') :
     Soon p q (cr3 p s.h q * 4096) 1 m' := by
   have l : live p m.h q := by rw [F.shows.h]; exact l
   have R1 := Tk.reached (F.user.1 md) F.reached

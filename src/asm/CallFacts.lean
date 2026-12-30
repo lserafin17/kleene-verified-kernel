@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
-  What compiled code has at each call of `user`, `putc` and `getc`, on numbers, for the running kernel without and with CompCert's optimizations.
+  What compiled code has at each call of `user`, `putc`, `getc` and `rest`, on numbers, for the running kernel without and with CompCert's optimizations.
 
   `KernelCpu.lean` says that the kernel on numbers always gets to its next call, and `KOut` there says what happens then, whatever rdi and rsp are.  The machine code of these functions relies on more: that rdi is the address where it has the kernel's structure, that there is room on the stack, and that rsp is a multiple of 8.
   Here that is proved for every call (`Handed`, `calls_handed`).  For rdi, `user` is given the meaning of `ImageClight.lean`, with which a call is possible only with a pointer to the beginning of this structure; the compiled kernel never goes wrong with it either.
@@ -102,7 +102,7 @@ theorem used_al : ∀ L : List AnyReturn.Fr, AnyReturn.used L % 16 = 0
 theorem again_image {o : allOurs p = true} {x t0 y0 t y b ef} (pc : x.rs .PC = .Vptr b Ptrofs.zero) (hf : Genv.find_funct_ptr (Ge p) b = some (.External ef)) (g : VStep cf (outerI img id U) need sh N (Ge p) x t0 y0) (h : VStep cf (outer U) need sh N (Ge p) x t y) :
     VStep cf (outerI img id U) need sh N (Ge p) x t y := by
   obtain ⟨_, _, args, v, ha, hc⟩ := ext_inv pc hf g
-  have ex : ∃ nm sg, ef = .EF_external nm sg := by rcases ours_is o hf with e | e | e <;> exact ⟨_, _, e⟩
+  have ex : ∃ nm sg, ef = .EF_external nm sg := by rcases ours_is o hf with e | e | e | e <;> exact ⟨_, _, e⟩
   obtain ⟨nm, sg, rfl⟩ := ex
   cases h with
   | go n => cases pc.symm.trans n.1; cases hf.symm.trans n.2.1
@@ -158,10 +158,11 @@ theorem Checks.plain (K : Checks cf N img p) (law : Lawful X img U) (hi : ∀ i,
   plain_put hm fun beh h e sh => by
     obtain ⟨_, _, _, _, G⟩ := K.compiled
     obtain ⟨_, _, _, _, k⟩ := kernel_asm_always G law hi (by decide) ((K.any (shows_fine C) law hi).1 h)
-    rcases k e sh with k | k | ⟨w, c, r, _, k, _⟩
+    rcases k e sh with k | k | k | ⟨w, c, r, _, k, _⟩
     · exact .inl k
     · exact .inr (.inl k)
-    · exact .inr (.inr ⟨w, c, r, k⟩)
+    · exact .inr (.inr (.inl k))
+    · exact .inr (.inr (.inr ⟨w, c, r, k⟩))
 /-- **What the machine has shown is the beginning of a behaviour of the compiled kernel**, and at the end the compiled kernel ends, with 0 in eax: `kernel_on_cpu`, for both kernels at once -/
 theorem Checks.on_cpu [End] (K : Checks cf N img p) (A : Ready rd wr p sb top N sym ent C code gate m0 adr0 s) (ow : ∀ a, own a = true → rd a = false) (law : Lawful X img U) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) {t y} (g : CRun rd wr code gate (KOut own U) (s, C sb Ptrofs.zero) t y) :
     (∃ beh, program_behaves (X86.Asm.semantics cf (outer U) p) beh ∧ Seen beh t) ∧ (y.2 = stop → program_behaves (X86.Asm.semantics cf (outer U) p) (.Terminates t (I 0)) ∧ (y.1.g rax).setWidth 32 = 0) := by

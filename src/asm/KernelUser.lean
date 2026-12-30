@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
-  The machine code of `user`, `putc` and `getc` does what `KOut` in `KernelCpu.lean` says of these functions.
+  The machine code of `user`, `putc`, `getc` and `rest` does what `KOut` in `KernelCpu.lean` says of these functions.
 
   Two models of the processor meet here.  `Machine.lean` has compiled code: registers of 64 bits and one memory of bytes.  `Entry.lean`, `UserCode.lean` and `Port.lean` have the kernel's own machine code: numbers in the registers, and memory in parts, the kernel's structure and the stacks as words.
   `View` says that a state of the one shows what a state of the other shows.  `user_code`: whenever `user` returns, after any history of the running system, the two states of compiled code's processor that show the call and the return are one step of `KOut`, in a world `U` that is `Lawful`, the same for all calls so far;
@@ -133,9 +133,14 @@ theorem putc_code {w ch d} (D : Done c0 w (.put ch) c1 d) {a} (V0 : View a (c0.g
 theorem getc_code {w d} (D : Done c0 w .get c1 d) {a} (V0 : View a (c0.g 7) u.hi s c0) (V1 : View a (c0.g 7) u.hi s' c1) (hi : c0.g 7 + 8 ≤ u.hi) (R : Rest own 416 a 0 s s') :
     KOut own U (.EF_external getName getSg) s [.Event_syscall getName [] (.EVlong (L (c1.g 0)))] s' ∧ (rd8 s.mem (s.g rsp)).toNat = c1.ip :=
   let ⟨a, b⟩ := port_back D V0 V1 hi R; ⟨.getc a (bl_L (V1.regs 0)), b⟩
+/-- **The machine code of `rest`**, when it has returned, and that is when something has come in -/
+theorem rest_code {w d} (D : Done c0 w .rest c1 d) {a} (V0 : View a (c0.g 7) u.hi s c0) (V1 : View a (c0.g 7) u.hi s' c1) (hi : c0.g 7 + 8 ≤ u.hi) (R : Rest own 416 a 0 s s') (k : int) :
+    KOut own U (.EF_external restName restSg) s [.Event_syscall restName [] (.EVint k)] s' ∧ (rd8 s.mem (s.g rsp)).toNat = c1.ip :=
+  let ⟨a, b⟩ := port_back D V0 V1 hi R; ⟨.rest a, b⟩
 end
 end KernelRuns
 #print axioms KernelRuns.user_step
 #print axioms KernelRuns.user_code
 #print axioms KernelRuns.putc_code
 #print axioms KernelRuns.getc_code
+#print axioms KernelRuns.rest_code

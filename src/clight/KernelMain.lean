@@ -8,13 +8,13 @@
         while (c) {
           uint64_t w = user(&K, c);
           uint64_t k = console(&K, w);
-          if (k < 256) putc(k); else if (k == 257) { uint64_t x = getc(); hear(&K, x); }
+          if (k < 256) putc(k); else if (k == 257) { uint64_t x = getc(); hear(&K, x); } else if (k == 258) rest();
           c = trap(&K, w);
         }
         return 0;
       }
 
-  `boot`, `console`, `hear` and `trap` are the verified functions, translated from Core MIR.  `putc` and `getc` are external: the one writes a character, the other answers with one, or with any other number of 64 bits, and each call is an event.  `user` is external too: it loads the registers from
+  `boot`, `console`, `hear` and `trap` are the verified functions, translated from Core MIR.  `putc` and `getc` are external: the one writes a character, the other answers with one, or with any other number of 64 bits, and each call is an event.  `rest` is external too: it returns when a character has come in, and changes nothing; the kernel calls it when all programs sleep.  And so is `user`: it loads the registers from
   `K.frame` and CR3 from `c`, lets the program in user mode run, and comes back at the next interrupt, with the registers stored
   in `K.frame`.  What programs do meanwhile is up to a `World` (UserCall.lean).  All that is asked of it is `Lawful`: programs do
   what the model of the processor in `Trap.lean` lets them do.
@@ -62,7 +62,11 @@ def getName : CompCert4Lean.Foundation.RocqString.Rocq.Coq.Strings.String.string
 def getSg : AST.signature := signature_of_type [] usT cc_default
 /-- and so is `getc` -/
 def getD : Clight.fundef := .External (.EF_external getName getSg) [] usT cc_default
-/-- the numbers of the start function, of the kernel's structure, of `user`, of `putc` and of `getc` are the first that the other functions leave free -/
+def restName : CompCert4Lean.Foundation.RocqString.Rocq.Coq.Strings.String.string := cstr "rest"
+def restSg : AST.signature := signature_of_type [] .Tvoid cc_default
+/-- and `rest` -/
+def restD : Clight.fundef := .External (.EF_external restName restSg) [] .Tvoid cc_default
+/-- the numbers of the start function, of the kernel's structure, of `user`, of `putc`, of `getc` and of `rest` are the first that the other functions leave free -/
 def kid (fs : List function) (i : Nat) : ident := fid (startN fs + i)
 /-- the temporaries `c`, `w`, `k` and `x` -/
 def tc : ident := pos 0
@@ -73,9 +77,12 @@ def kAddr (fs : List function) : expr := .Eaddrof (.Evar (kid fs 1) (cT Kernel.t
 def callS (r : ident) (f : ident) (a b : expr) : statement := .Scall (some r) (.Evar f (.Tfunction [ptrT, usT] usT cc_default)) [a, b]
 /-- `hear(&K, x);` -/
 def hearS (fs : List function) : statement := .Scall none (.Evar (fid 42) (.Tfunction [ptrT, usT] .Tvoid cc_default)) [kAddr fs, .Etempvar tx usT]
-/-- `if (k == 257) { x = getc(); hear(&K, x); }` -/
+/-- `if (k == 258) rest();` -/
+def waitS (fs : List function) : statement :=
+  .Sifthenelse (cmp (cop .Ceq) (.Etempvar tk usT) (lit false 258)) (.Scall none (.Evar (kid fs 5) (.Tfunction [] .Tvoid cc_default)) []) .Sskip
+/-- `if (k == 257) { x = getc(); hear(&K, x); } else ...` -/
 def readS (fs : List function) : statement :=
-  .Sifthenelse (cmp (cop .Ceq) (.Etempvar tk usT) (lit false 257)) (.Ssequence (.Scall (some tx) (.Evar (kid fs 4) (.Tfunction [] usT cc_default)) []) (hearS fs)) .Sskip
+  .Sifthenelse (cmp (cop .Ceq) (.Etempvar tk usT) (lit false 257)) (.Ssequence (.Scall (some tx) (.Evar (kid fs 4) (.Tfunction [] usT cc_default)) []) (hearS fs)) (waitS fs)
 /-- `if (k < 256) putc(k); else ...` -/
 def writeS (fs : List function) : statement :=
   .Sifthenelse (cmp (cop .Clt) (.Etempvar tk usT) (lit false 256)) (.Scall none (.Evar (kid fs 3) (.Tfunction [usT] .Tvoid cc_default)) [.Etempvar tk usT]) (readS fs)
@@ -95,7 +102,7 @@ def kernelV (img : Nat → Nat) : AST.globvar type :=
     gvar_readonly := false, gvar_volatile := false }
 /-- **the whole program** -/
 def progK (fs : List function) (img : Nat → Nat) (pc : Nat) : Clight.program :=
-  { prog_defs := (kid fs 0, .Gfun (.Internal (startK fs pc))) :: (kid fs 1, .Gvar (kernelV img)) :: (kid fs 2, .Gfun userD) :: (kid fs 3, .Gfun putD) :: (kid fs 4, .Gfun getD) :: defsE 0 fs,
+  { prog_defs := (kid fs 0, .Gfun (.Internal (startK fs pc))) :: (kid fs 1, .Gvar (kernelV img)) :: (kid fs 2, .Gfun userD) :: (kid fs 3, .Gfun putD) :: (kid fs 4, .Gfun getD) :: (kid fs 5, .Gfun restD) :: defsE 0 fs,
     prog_public := [kid fs 0], prog_main := kid fs 0,
     prog_types := [], prog_comp_env := _, prog_comp_env_eq := rfl }
 
@@ -126,25 +133,31 @@ def ByUser (as : List Trap.Act) : Prop := ∀ a ∈ as, ∀ why, a ≠ .trap why
 def Lawful (X : X86.PMem) (img : Nat → Nat) (U : World) : Prop := ∀ w c r, u64n c ≠ 0 →
   ∃ as s1, Trap.Life 0 (machOf X img w c) as s1 ∧ ByUser as ∧
     ∀ i, i < 131463 → u64n ((U (wordsOf 131463 w) c r).1 i) = num (Trap.storeRegs 0 s1.r s1.h) i
-/-- **the external functions**: `user`; `putc`, a call of which shows the character and changes nothing; and `getc`, a call of which shows the answer, which may be anything -/
+/-- **the external functions**: `user`; `putc`, a call of which shows the character and changes nothing; `getc`, a call of which shows the answer, which may be anything; and `rest`, a call of which shows only that it was made -/
 def outer (U : World) : ExternalCalls.ExternalCalls where
   external := {
-    sem := fun nm sg ge vs m t v m' => (nm = userName ∧ sg = userSg) ∧ UserSem userName 131463 U ge vs m t v m' ∨ (nm = putName ∧ sg = putSg) ∧ IOSem putName putSg ge vs m t v m' ∨ (nm = getName ∧ sg = getSg) ∧ IOSem getName getSg ge vs m t v m'
+    sem := fun nm sg ge vs m t v m' => (nm = userName ∧ sg = userSg) ∧ UserSem userName 131463 U ge vs m t v m' ∨ (nm = putName ∧ sg = putSg) ∧ IOSem putName putSg ge vs m t v m' ∨ (nm = getName ∧ sg = getSg) ∧ IOSem getName getSg ge vs m t v m' ∨
+      (nm = restName ∧ sg = restSg) ∧ IOSem restName restSg ge vs m t v m'
     properties := fun nm sg => by
       have no : ∀ {P : Prop}, ¬ P → ∀ q : Prop, (P ∧ q) = False := fun h q => eq_false fun x => h x.1
       have yes : ∀ {P : Prop}, P → ∀ q : Prop, (P ∧ q) = q := fun h q => propext ⟨And.right, fun x => ⟨h, x⟩⟩
       by_cases h : nm = userName ∧ sg = userSg
       · have n : ¬ (nm = putName ∧ sg = putSg) := fun g => absurd (congrArg AST.signature.sig_res (h.2.symm.trans g.2)) (by decide)
         have n2 : ¬ (nm = getName ∧ sg = getSg) := fun g => absurd (congrArg AST.signature.sig_args (h.2.symm.trans g.2)) (by decide)
-        simp only [yes h, no n, no n2, or_false]
+        have n3 : ¬ (nm = restName ∧ sg = restSg) := fun g => absurd (congrArg AST.signature.sig_args (h.2.symm.trans g.2)) (by decide)
+        simp only [yes h, no n, no n2, no n3, or_false]
         exact user_ok userName 131463 U sg (by rw [h.2]; rfl)
       · by_cases g : nm = putName ∧ sg = putSg
         · have n2 : ¬ (nm = getName ∧ sg = getSg) := fun k => absurd (congrArg AST.signature.sig_res (g.2.symm.trans k.2)) (by decide)
-          simp only [no h, yes g, no n2, false_or, or_false]; rw [g.2]; exact io_ok putName putSg
+          have n3 : ¬ (nm = restName ∧ sg = restSg) := fun k => absurd (congrArg AST.signature.sig_args (g.2.symm.trans k.2)) (by decide)
+          simp only [no h, yes g, no n2, no n3, false_or, or_false]; rw [g.2]; exact io_ok putName putSg
         · by_cases k : nm = getName ∧ sg = getSg
-          · simp only [no h, no g, yes k, false_or]; rw [k.2]; exact io_ok getName getSg
-          · simp only [no h, no g, no k, or_false]
-            constructor <;> intros <;> exact False.elim ‹_› }
+          · have n3 : ¬ (nm = restName ∧ sg = restSg) := fun l => absurd (congrArg AST.signature.sig_res (k.2.symm.trans l.2)) (by decide)
+            simp only [no h, no g, yes k, no n3, false_or, or_false]; rw [k.2]; exact io_ok getName getSg
+          · by_cases l : nm = restName ∧ sg = restSg
+            · simp only [no h, no g, no k, yes l, false_or]; rw [l.2]; exact io_ok restName restSg
+            · simp only [no h, no g, no k, no l, or_false]
+              constructor <;> intros <;> exact False.elim ‹_› }
   inlineAssembly := {
     sem := fun _ _ _ _ _ _ _ _ => False
     properties := fun _ _ => by constructor <;> intros <;> exact False.elim ‹_› }
@@ -152,31 +165,34 @@ def outer (U : World) : ExternalCalls.ExternalCalls where
 def Leaves (U : World) (w : Nat → Integers.int64) (c : Integers.int64) (r : eventval) (s1 : Trap.Mach) : Prop :=
   ∀ i, i < 131463 → u64n ((U (wordsOf 131463 w) c r).1 i) = num (Trap.storeRegs 0 s1.r s1.h) i
 /-- **a history of the running system**, as the calls of `user` show it (for all events see `Told` below), and what is written and read in it: in each round the kernel hands over (`handover`), the programs do something, which is what the world `U` says,
-    the kernel writes or reads a character, if the running program asks for that (`Talks`), and then `trap` runs, with the reason that `U` gives -/
+    the kernel writes or reads a character, if the running program asks for that, or rests, if it asks to sleep and all others do (`Talks`), and then `trap` runs, with the reason that `U` gives -/
 inductive Story (X : X86.PMem) (img : Nat → Nat) (U : World) : Trap.Mach → List event → List Trap.Io → Trap.Mach → Prop
   | nil (s) : Story X img U s [] [] s
-  | cons {w c r as s1 o1 r1 s2 t o s'} : u64n c ≠ 0 → Trap.Life 0 (machOf X img w c) as s1 → ByUser as → Leaves U w c r s1 → Trap.Talks (u64n (U (wordsOf 131463 w) c r).2) s1.r o1 r1 →
+  | cons {w c r as s1 o1 r1 s2 t o s'} : u64n c ≠ 0 → Trap.Life 0 (machOf X img w c) as s1 → ByUser as → Leaves U w c r s1 → Trap.Talks 0 s1.h (u64n (U (wordsOf 131463 w) c r).2) s1.r o1 r1 →
       Trap.Step 0 { s1 with r := r1 } (.trap (u64n (U (wordsOf 131463 w) c r).2)) s2 → Story X img U s2 t o s' → Story X img U (machOf X img w c) (handover userName 131463 w c r :: t) (o1 ++ o) s'
 /-- the event of a character that is written; `r` is what CompCert has for the answer of a function that returns nothing -/
 def putE (c : Nat) (r : eventval) : event := .Event_syscall putName [.EVlong (L c)] r
 /-- the event of a call of `getc`; `r` is its answer -/
 def getE (r : eventval) : event := .Event_syscall getName [] r
+/-- the event of a call of `rest` -/
+def restE (r : eventval) : event := .Event_syscall restName [] r
 /-- the number that an answer means.  (CompCert also allows the address of a global variable as an answer; that counts as 0.) -/
 def answ : eventval → Nat | .EVlong k => u64n k | _ => 0
-/-- the events that write or read `o`, of which there is at most one -/
+/-- the events that go with `o`, of which there is at most one -/
 inductive Shown : List Trap.Io → List event → Prop
   | none : Shown [] []
   | out {c r} : c < 256 → eventval_type r = .Tint → Shown [.out c] [putE c r]
   | inp {r} : eventval_type r = .Tlong → Shown [.inp (answ r)] [getE r]
-/-- **a history with all events**: in each round the kernel hands over, the programs do something, the kernel writes the character that the running program asks for, or gives it the answer of `getc`, if it asks for one of these, and then `trap` runs -/
+  | rest {r} : eventval_type r = .Tint → Shown [.rest] [restE r]
+/-- **a history with all events**: in each round the kernel hands over, the programs do something, the kernel writes the character that the running program asks for, or gives it the answer of `getc`, if it asks for one of these, or calls `rest`, if all sleep, and then `trap` runs -/
 inductive Told (X : X86.PMem) (img : Nat → Nat) (U : World) : Trap.Mach → List event → Trap.Mach → Prop
   | nil (s) : Told X img U s [] s
-  | cons {w c r as s1 o1 r1 s2 ps t s'} : u64n c ≠ 0 → Trap.Life 0 (machOf X img w c) as s1 → ByUser as → Leaves U w c r s1 → Trap.Talks (u64n (U (wordsOf 131463 w) c r).2) s1.r o1 r1 →
+  | cons {w c r as s1 o1 r1 s2 ps t s'} : u64n c ≠ 0 → Trap.Life 0 (machOf X img w c) as s1 → ByUser as → Leaves U w c r s1 → Trap.Talks 0 s1.h (u64n (U (wordsOf 131463 w) c r).2) s1.r o1 r1 →
       Trap.Step 0 { s1 with r := r1 } (.trap (u64n (U (wordsOf 131463 w) c r).2)) s2 → Shown o1 ps → Told X img U s2 t s' → Told X img U (machOf X img w c) (handover userName 131463 w c r :: (ps ++ t)) s'
 /-- **what can be seen at some moment**: such a history, or one after which programs have run and one of them has asked for something, the character `e` to be written or an answer, such as `e`, that is still due -/
 inductive Sofar (X : X86.PMem) (img : Nat → Nat) (U : World) (s0 : Trap.Mach) : List event → Prop
   | told {t s} : Told X img U s0 t s → Sofar X img U s0 t
-  | due {t w c r as s1 e r1 s2} : Told X img U s0 t (machOf X img w c) → u64n c ≠ 0 → Trap.Life 0 (machOf X img w c) as s1 → ByUser as → Leaves U w c r s1 → Trap.Talks (u64n (U (wordsOf 131463 w) c r).2) s1.r [e] r1 →
+  | due {t w c r as s1 e r1 s2} : Told X img U s0 t (machOf X img w c) → u64n c ≠ 0 → Trap.Life 0 (machOf X img w c) as s1 → ByUser as → Leaves U w c r s1 → Trap.Talks 0 s1.h (u64n (U (wordsOf 131463 w) c r).2) s1.r [e] r1 →
       Trap.Step 0 { s1 with r := r1 } (.trap (u64n (U (wordsOf 131463 w) c r).2)) s2 → Sofar X img U s0 (t ++ [handover userName 131463 w c r])
 /-- the calls of `user` among some events -/
 def isCall : event → Bool | .Event_syscall nm _ _ => decide (nm = userName) | _ => false
@@ -184,7 +200,7 @@ def calls (t : List event) : List event := t.filter isCall
 /-- what they write and read -/
 def ioOf : event → Option Trap.Io
   | .Event_syscall nm [.EVlong c] _ => if nm = putName then some (.out (u64n c)) else none
-  | .Event_syscall nm [] r => if nm = getName then some (.inp (answ r)) else none
+  | .Event_syscall nm [] r => if nm = getName then some (.inp (answ r)) else if nm = restName then some .rest else none
   | _ => none
 def ios (t : List event) : List Trap.Io := t.filterMap ioOf
 /-- the characters that they write -/
@@ -197,7 +213,7 @@ theorem kid_ne {i j : Nat} (h : i ≠ j) : kid fs i ≠ kid fs j := fun e => by 
 theorem kid_new {i x} (h : x ∈ (defsE 0 fs).map Prod.fst) : x ≠ kid fs i := fun e => by
   obtain ⟨j, a, b⟩ := defs_lt h; have := pos_inj (b.symm.trans e); omega
 theorem k_norep : list_norepet ((progK fs img pc).prog_defs.map Prod.fst) := by
-  refine .cons _ (fun h => ?_) (.cons _ (fun h => ?_) (.cons _ (fun h => ?_) (.cons _ (fun h => ?_) (.cons _ (fun h => kid_new (i := 4) h rfl) defs_norep))))
+  refine .cons _ (fun h => ?_) (.cons _ (fun h => ?_) (.cons _ (fun h => ?_) (.cons _ (fun h => ?_) (.cons _ (fun h => ?_) (.cons _ (fun h => kid_new (i := 5) h rfl) defs_norep)))))
   · rcases List.mem_cons.1 h with h | h
     · exact kid_ne (i := 0) (j := 1) (by decide) h
     rcases List.mem_cons.1 h with h | h
@@ -206,6 +222,8 @@ theorem k_norep : list_norepet ((progK fs img pc).prog_defs.map Prod.fst) := by
     · exact kid_ne (i := 0) (j := 3) (by decide) h
     rcases List.mem_cons.1 h with h | h
     · exact kid_ne (i := 0) (j := 4) (by decide) h
+    rcases List.mem_cons.1 h with h | h
+    · exact kid_ne (i := 0) (j := 5) (by decide) h
     · exact kid_new (i := 0) h rfl
   · rcases List.mem_cons.1 h with h | h
     · exact kid_ne (i := 1) (j := 2) (by decide) h
@@ -213,15 +231,24 @@ theorem k_norep : list_norepet ((progK fs img pc).prog_defs.map Prod.fst) := by
     · exact kid_ne (i := 1) (j := 3) (by decide) h
     rcases List.mem_cons.1 h with h | h
     · exact kid_ne (i := 1) (j := 4) (by decide) h
+    rcases List.mem_cons.1 h with h | h
+    · exact kid_ne (i := 1) (j := 5) (by decide) h
     · exact kid_new (i := 1) h rfl
   · rcases List.mem_cons.1 h with h | h
     · exact kid_ne (i := 2) (j := 3) (by decide) h
     rcases List.mem_cons.1 h with h | h
     · exact kid_ne (i := 2) (j := 4) (by decide) h
+    rcases List.mem_cons.1 h with h | h
+    · exact kid_ne (i := 2) (j := 5) (by decide) h
     · exact kid_new (i := 2) h rfl
   · rcases List.mem_cons.1 h with h | h
     · exact kid_ne (i := 3) (j := 4) (by decide) h
+    rcases List.mem_cons.1 h with h | h
+    · exact kid_ne (i := 3) (j := 5) (by decide) h
     · exact kid_new (i := 3) h rfl
+  · rcases List.mem_cons.1 h with h | h
+    · exact kid_ne (i := 4) (j := 5) (by decide) h
+    · exact kid_new (i := 4) h rfl
 theorem k_find {id d} (h : (id, d) ∈ (progK fs img pc).prog_defs) :
     ∃ b, Globalenvs.Genv.find_symbol (globalenv (progK fs img pc)).genv_genv id = some b ∧
       Globalenvs.Genv.find_def (globalenv (progK fs img pc)).genv_genv b = some d := by
@@ -231,7 +258,7 @@ theorem k_linked (c : compile halt progT = some fs) : Linked halt (globalenv (pr
   intro g sg h
   obtain ⟨j, G, a, b, rfl⟩ := sigsFrom_get h
   obtain ⟨cf, k1, k2⟩ := fnsE_get c a
-  obtain ⟨bk, q1, q2⟩ := k_find (img := img) (pc := pc) (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (defs_mem (i := 0) k1))))))
+  obtain ⟨bk, q1, q2⟩ := k_find (img := img) (pc := pc) (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (defs_mem (i := 0) k1)))))))
   exact ⟨bk, cf, G, q1, (Globalenvs.Genv.find_funct_ptr_iff _ _ _ _ _).2 q2, b, rfl, rfl, k2⟩
 /-- `boot`, `console`, `hear` and `trap` in the program -/
 theorem k_fn (c : compile halt progT = some fs) {g : String} {F : TFn} {n : Nat} {R : type} (a : progT[n]? = some (g, F)) (l : progT.erase.lookup g = some F.fn)
@@ -239,7 +266,7 @@ theorem k_fn (c : compile halt progT = some fs) {g : String} {F : TFn} {n : Nat}
     ∃ cf bk, IsFn halt progT g F cf ∧ Globalenvs.Genv.find_symbol (globalenv (progK fs img pc)).genv_genv (fid n) = some bk ∧
       Globalenvs.Genv.find_funct_ptr (globalenv (progK fs img pc)).genv_genv bk = some (.Internal cf) ∧ type_of_fundef (.Internal cf) = .Tfunction [ptrT, usT] R cc_default := by
   obtain ⟨cf, k1, k2⟩ := fnsE_get c a
-  obtain ⟨bk, q1, q2⟩ := k_find (img := img) (pc := pc) (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (defs_mem (i := 0) k1))))))
+  obtain ⟨bk, q1, q2⟩ := k_find (img := img) (pc := pc) (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (defs_mem (i := 0) k1)))))))
   rw [Nat.zero_add] at q1
   refine ⟨cf, bk, ⟨l, k2⟩, q1, (Globalenvs.Genv.find_funct_ptr_iff _ _ _ _ _).2 q2, ?_⟩
   have Y := facts k2
@@ -530,6 +557,12 @@ theorem test_x (n : Nat) (m : mem) : Cop.bool_val (.Vint (I (bi (cmpZ .Ceq (n : 
     unfold cmpZ; simp only [h]
   rw [e]
   cases decide (n = 257) <;> rfl
+theorem test_r (n : Nat) (m : mem) : Cop.bool_val (.Vint (I (bi (cmpZ .Ceq (n : Int) 258)))) cC m = some (decide (n = 258)) := by
+  have e : cmpZ .Ceq (n : Int) 258 = decide (n = 258) := by
+    have h : (n : Int) = 258 ↔ n = 258 := by omega
+    unfold cmpZ; simp only [h]
+  rw [e]
+  cases decide (n = 258) <;> rfl
 theorem tw_tk : tw ≠ tk := by unfold tw tk; intro h; have := pos_inj h; omega
 theorem tw_tx : tw ≠ tx := by unfold tw tx; intro h; have := pos_inj h; omega
 theorem answ_lt (r) : answ r < 2 ^ 64 := by cases r <;> first | exact u64n_lt _ | exact (by decide : 0 < 2 ^ 64)
@@ -545,11 +578,11 @@ def loopK (fs : List function) : cont :=
 /-- the kernel is about to write or read in `S`, for a program that was interrupted in the state `s1` for the reason `why`; whatever the answer is, that is what `Talks` says, `trap` runs after it, and the kernel goes on to the head of the loop -/
 def Puts (fs : List function) (img : Nat → Nat) (pc : Nat) (X : X86.PMem) (U : World) (b : block) (why : Nat) (s1 : Trap.Mach) (S : state) : Prop :=
   ∃ nm args r0, eventval_valid (Globalenvs.Genv.to_senv (globalenv (progK fs img pc)).genv_genv) r0 ∧ ∀ r, eventval_type r = eventval_type r0 → eventval_valid (Globalenvs.Genv.to_senv (globalenv (progK fs img pc)).genv_genv) r →
-    ∃ S', step2 (outer U) (globalenv (progK fs img pc)) S [.Event_syscall nm args r] S' ∧ ∃ e r1 s2, Shown [e] [.Event_syscall nm args r] ∧ Trap.Talks why s1.r [e] r1 ∧ Trap.Step 0 { s1 with r := r1 } (.trap why) s2 ∧
+    ∃ S', step2 (outer U) (globalenv (progK fs img pc)) S [.Event_syscall nm args r] S' ∧ ∃ e r1 s2, Shown [e] [.Event_syscall nm args r] ∧ Trap.Talks 0 s1.h why s1.r [e] r1 ∧ Trap.Step 0 { s1 with r := r1 } (.trap why) s2 ∧
       ∃ n S2, Steps (outer U) (globalenv (progK fs img pc)) n S' S2 ∧ Head fs img pc X b s2 S2
-/-- after `user` has returned, the kernel writes or reads what the program asks for, or nothing, `trap` runs, and then the program is at the head of the loop -/
+/-- after `user` has returned, the kernel writes or reads what the program asks for, or rests, or nothing happens, `trap` runs, and then the program is at the head of the loop -/
 def After (fs : List function) (img : Nat → Nat) (pc : Nat) (X : X86.PMem) (U : World) (b : block) (why : Nat) (s1 : Trap.Mach) (S : state) : Prop :=
-  (∃ s2, Trap.Talks why s1.r [] s1.r ∧ Trap.Step 0 s1 (.trap why) s2 ∧ ∃ n S2, Steps (outer U) (globalenv (progK fs img pc)) n S S2 ∧ Head fs img pc X b s2 S2) ∨
+  (∃ s2, Trap.Talks 0 s1.h why s1.r [] s1.r ∧ Trap.Step 0 s1 (.trap why) s2 ∧ ∃ n S2, Steps (outer U) (globalenv (progK fs img pc)) n S S2 ∧ Head fs img pc X b s2 S2) ∨
   ∃ n E, Steps (outer U) (globalenv (progK fs img pc)) n S E ∧ Puts fs img pc X U b why s1 E
 /-- the kernel hands over in `S`: `s` is what the event shows; and whatever `user` returns, the program gets what it asks for, and the next round leads back to the head of the loop -/
 def Hands (fs : List function) (img : Nat → Nat) (pc : Nat) (X : X86.PMem) (U : World) (b : block) (s : Trap.Mach) (S : state) : Prop :=
@@ -580,6 +613,8 @@ theorem head_hands (comp : compile halt progT = some fs) (law : Lawful X img U)
   have p2 := (Globalenvs.Genv.find_funct_ptr_iff _ _ _ _ _).2 p2
   obtain ⟨bq, y1, y2⟩ := k_find (fs := fs) (img := img) (pc := pc) (.tail _ (.tail _ (.tail _ (.tail _ (.head _)))))
   have y2 := (Globalenvs.Genv.find_funct_ptr_iff _ _ _ _ _).2 y2
+  obtain ⟨br, z1, z2⟩ := k_find (fs := fs) (img := img) (pc := pc) (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _))))))
+  have z2 := (Globalenvs.Genv.find_funct_ptr_iff _ _ _ _ _).2 z2
   obtain ⟨ch', bh, Ih, h1, h2, th⟩ := k_fn (img := img) (pc := pc) comp (R := .Tvoid) (g := "hear") (F := hearF) (n := 42) rfl rfl rfl rfl rfl
   obtain ⟨cg, bg, Ig, g1, g2, tg⟩ := k_fn (img := img) (pc := pc) comp (R := usT) (g := "console") (F := consoleF) (n := 41) rfl rfl rfl rfl rfl
   refine ⟨_, _, .step (.step_loop _ _ _ _ _ _ _) (.step (.step_ifthenelse _ _ _ _ _ _ _ _ _ true (.eval_Etempvar _ _ _ gc) ?_) (.step (.step_seq _ _ _ _ _ _ _)
@@ -601,9 +636,9 @@ theorem head_hands (comp : compile halt progT = some fs) (law : Lawful X img U)
   let le1 := set_opttemp (some tw) (.Vlong (L why)) le
   obtain ⟨n1, m2, M2, cr⟩ := console_clight (xi := outer U) (ge := globalenv (progK fs img pc)) (b := b) (m := m1)
     (K0 := .Kcall (some tk) (startK fs pc) empty_env le1 (.Kseq (.Ssequence (writeS fs) (trapS fs)) (loopK fs))) rfl (k_linked comp) Ig R1 hw M1
-  obtain ⟨ch, ec⟩ : ∃ ch, Trap.asked why s1.r = ch := ⟨_, rfl⟩
+  obtain ⟨ch, ec⟩ : ∃ ch, Trap.bidden 0 s1.h why s1.r = ch := ⟨_, rfl⟩
   rw [ec] at cr
-  have lk : ch < 2 ^ 64 := by have := Trap.asked_cases why s1.r; omega
+  have lk : ch < 2 ^ 64 := by have := Trap.bidden_le 0 s1.h why s1.r; omega
   let le2 := set_opttemp (some tk) (.Vlong (L ch)) le1
   have gk : PTree.get tk le2 = some (.Vlong (L ch)) := get_set
   have gw : PTree.get tw le2 = some (.Vlong (L why)) := (get_ne tw_tk).trans get_set
@@ -625,21 +660,21 @@ theorem head_hands (comp : compile halt progT = some fs) (law : Lawful X img U)
       · exact .cons _ _ _ _ _ _ _ (.eval_Etempvar _ _ _ gk) (cast_id (t := usize) m2 rfl ((in_u64 _).2 (by omega))) .nil
       · exact (Globalenvs.Genv.find_funct_find_funct_ptr _ _ _ _).trans p2
       · exact ⟨_, .step_external_function _ _ _ _ _ _ _ _ _ _ (.inr (.inl ⟨⟨rfl, rfl⟩, .intro _ m2 [.EVlong (L ch)] r2 (.evl_match_cons _ _ _ _ _ _ (.ev_match_long _) .evl_match_nil) ty2 v2⟩)),
-          .out ch, s1.r, s2, .out c ty2, ec ▸ .out (ec.symm ▸ c), st, _, S2, .step (.step_returnstate _ _ _ _ _ _ _) fin, H2⟩
+          .out ch, s1.r, s2, .out c ty2, Trap.bidden_out ec c, st, _, S2, .step (.step_returnstate _ _ _ _ _ _ _) fin, H2⟩
     · rw [decide_eq_false c] at test
       -- the second test
       have test2 : Steps (outer U) (globalenv (progK fs img pc)) _ (.State (startK fs pc) (readS fs) (.Kseq (trapS fs) (loopK fs)) empty_env le2 m2) (.State (startK fs pc) (if decide (ch = 257) then _ else _) (.Kseq (trapS fs) (loopK fs)) empty_env le2 m2) :=
         .one (.step_ifthenelse _ _ _ _ _ _ _ _ _ (decide (ch = 257)) (cmp_ok (c := .Ceq) (sg := false) (x := ch) (y := 257) (.eval_Etempvar _ _ _ gk) (lit_ok _ _) rfl rfl (InL_f.2 (by omega)) (InL_f.2 (by omega))) (test_x ch m2))
       by_cases c' : ch = 257
       · -- the program gets an answer
-        have A : Trap.Asks why s1.r := Trap.asked_asks.1 (ec.trans c')
+        have A : Trap.Asks why s1.r := Trap.bidden_asks.1 (ec.trans c')
         rw [decide_eq_true c'] at test2
         refine .inr ⟨_, _, (test.trans test2).trans (.step (.step_seq _ _ _ _ _ _ _) (.one (.step_call _ _ _ _ _ _ _ _ [] usT cc_default (.Vptr bq Integers.Ptrofs.zero) [] getD rfl ?_ .nil ?_ rfl))), getName, [], .EVlong (L 0), trivial, fun r2 ty2 v2 => ?_⟩
         · exact .eval_Elvalue _ _ _ _ _ (.eval_Evar_global _ _ _ (PTree.gempty _ _) y1) (.deref_loc_reference rfl)
         · exact (Globalenvs.Genv.find_funct_find_funct_ptr _ _ _ _).trans y2
         · let le3 := set_opttemp (some tx) (.Vlong (L (answ r2))) le2
           have gw3 : PTree.get tw le3 = some (.Vlong (L why)) := (get_ne tw_tx).trans gw
-          have T : Trap.Talks why s1.r [.inp (answ r2)] _ := .inp A (answ_lt r2)
+          have T : Trap.Talks 0 s1.h why s1.r [.inp (answ r2)] _ := .inp A (answ_lt r2)
           obtain ⟨n3, cv, m3, M3, hr⟩ := hear_clight (xi := outer U) (ge := globalenv (progK fs img pc)) (b := b) (m := m2) (K0 := .Kcall none (startK fs pc) empty_env le3 (.Kseq (trapS fs) (loopK fs))) rfl (k_linked comp) Ih R1 (answ_lt r2) M2
           obtain ⟨s2, st, n2, S2, fin, H2⟩ := round_ends (U := U) comp hb (T.reached nz1 R1) nz1 hw gw3 M3
           have ex : IOSem getName getSg (Globalenvs.Genv.to_senv (globalenv (progK fs img pc)).genv_genv) [] m2 [getE r2] (.Vlong (L (answ r2))) m2 := answ_val ty2 ▸ .intro [] m2 [] r2 .evl_match_nil ty2 v2
@@ -649,12 +684,24 @@ theorem head_hands (comp : compile halt progT = some fs) (law : Lawful X img U)
             · exact .eval_Elvalue _ _ _ _ _ (.eval_Evar_global _ _ _ (PTree.gempty _ _) h1) (.deref_loc_reference rfl)
             · exact .cons _ _ _ _ _ _ _ (.eval_Eaddrof _ _ _ _ (.eval_Evar_global _ _ _ (PTree.gempty _ _) hb)) rfl (.cons _ _ _ _ _ _ _ (.eval_Etempvar _ _ _ get_set) (cast_id (t := usize) m2 rfl ((in_u64 _).2 (by have := answ_lt r2; omega))) .nil)
             · exact (Globalenvs.Genv.find_funct_find_funct_ptr _ _ _ _).trans h2
-          exact ⟨_, .step_external_function _ _ _ _ _ _ _ _ _ _ (.inr (.inr ⟨⟨rfl, rfl⟩, ex⟩)), .inp (answ r2), _, s2, .inp ty2, T, st, _, S2,
+          exact ⟨_, .step_external_function _ _ _ _ _ _ _ _ _ _ (.inr (.inr (.inl ⟨⟨rfl, rfl⟩, ex⟩))), .inp (answ r2), _, s2, .inp ty2, T, st, _, S2,
             .step (.step_returnstate _ _ _ _ _ _ _) (.step (.step_skip_seq _ _ _ _ _ _) (.step hcall (hr.trans (.step (.step_returnstate _ _ _ _ _ _ _) fin)))), H2⟩
       · obtain ⟨s2, st, n2, S2, fin, H2⟩ := round_ends (U := U) comp hb R1 nz1 hw gw M2
         rw [decide_eq_false c'] at test2
-        have a : Trap.asked why s1.r = 256 := by have := Trap.asked_cases why s1.r; omega
-        exact .inl ⟨s2, .quiet a, st, _, S2, (test.trans test2).trans fin, H2⟩
+        -- the third test
+        have test3 : Steps (outer U) (globalenv (progK fs img pc)) _ (.State (startK fs pc) (waitS fs) (.Kseq (trapS fs) (loopK fs)) empty_env le2 m2) (.State (startK fs pc) (if decide (ch = 258) then _ else _) (.Kseq (trapS fs) (loopK fs)) empty_env le2 m2) :=
+          .one (.step_ifthenelse _ _ _ _ _ _ _ _ _ (decide (ch = 258)) (cmp_ok (c := .Ceq) (sg := false) (x := ch) (y := 258) (.eval_Etempvar _ _ _ gk) (lit_ok _ _) rfl rfl (InL_f.2 (by omega)) (InL_f.2 (by omega))) (test_r ch m2))
+        by_cases c2 : ch = 258
+        · -- the kernel rests
+          have A := Trap.bidden_rest.1 (ec.trans c2)
+          rw [decide_eq_true c2] at test3
+          refine .inr ⟨_, _, ((test.trans test2).trans test3).trans (.one (.step_call _ _ _ _ _ _ _ _ [] .Tvoid cc_default (.Vptr br Integers.Ptrofs.zero) [] restD rfl ?_ .nil ?_ rfl)), restName, [], .EVint (I 0), trivial, fun r2 ty2 v2 => ?_⟩
+          · exact .eval_Elvalue _ _ _ _ _ (.eval_Evar_global _ _ _ (PTree.gempty _ _) z1) (.deref_loc_reference rfl)
+          · exact (Globalenvs.Genv.find_funct_find_funct_ptr _ _ _ _).trans z2
+          · exact ⟨_, .step_external_function _ _ _ _ _ _ _ _ _ _ (.inr (.inr (.inr ⟨⟨rfl, rfl⟩, .intro [] m2 [] r2 .evl_match_nil ty2 v2⟩))),
+              .rest, s1.r, s2, .rest ty2, .rest A.1 A.2, st, _, S2, .step (.step_returnstate _ _ _ _ _ _ _) fin, H2⟩
+        · rw [decide_eq_false c2] at test3
+          exact .inl ⟨s2, Trap.bidden_quiet (by omega) (by omega) (by omega) ec, st, _, S2, ((test.trans test2).trans test3).trans fin, H2⟩
   · exact test_k ch m2
 /-- nobody can run any more -/
 theorem head_ends {xi : ExternalCalls.ExternalCalls} {s S} (H : Head fs img pc X b s S) (z : s.c = 0) : ∃ k m, Steps xi (globalenv (progK fs img pc)) k S (.Returnstate (.Vint (I 0)) .Kstop m) := by
@@ -681,6 +728,8 @@ theorem k_start (X : X86.PMem) (comp : compile halt progT = some fs) (hi : ∀ i
         rcases List.mem_cons.1 h with h | h
         · cases h
         · obtain ⟨_, _, h⟩ := List.mem_map.1 h; cases h
+      rcases List.mem_cons.1 h with h | h
+      · cases h
       rcases List.mem_cons.1 h with h | h
       · cases h
       rcases List.mem_cons.1 h with h | h
@@ -719,7 +768,7 @@ theorem Story.app (h : Story X img U s t o s') (g : Story X img U s' t' o' s'') 
   | nil => exact g
   | cons a b c e k d _ ih => rw [List.append_assoc]; exact .cons a b c e k d (ih g)
 /-- a round is a piece of the life of the machine of `Trap.lean` -/
-theorem round_life {as s1 s2} {why : Nat} {o1 r1} (R : Trap.Reached 0 X (Trap.image 0 img) s) (nz : s.c ≠ 0) (l : Trap.Life 0 s as s1) (u : ByUser as) (T : Trap.Talks why s1.r o1 r1) (d : Trap.Step 0 { s1 with r := r1 } (.trap why) s2) :
+theorem round_life {as s1 s2} {why : Nat} {o1 r1} (R : Trap.Reached 0 X (Trap.image 0 img) s) (nz : s.c ≠ 0) (l : Trap.Life 0 s as s1) (u : ByUser as) (T : Trap.Talks 0 s1.h why s1.r o1 r1) (d : Trap.Step 0 { s1 with r := r1 } (.trap why) s2) :
     ∃ bs, Trap.Life 0 s bs s2 := by
   have R1 := reached_life R l
   exact ⟨_, life_app l (.cons (T.step ((user_cr3 l u).symm ▸ nz) R1.regs) (.cons d .nil))⟩
@@ -744,9 +793,13 @@ theorem Told.app (h : Told X img U s t s') (g : Told X img U s' t' s'') : Told X
 theorem names : userName ≠ putName := by decide +kernel
 theorem names_get : userName ≠ getName := by decide +kernel
 theorem names_io : putName ≠ getName := by decide +kernel
+theorem names_rest : userName ≠ restName := by decide +kernel
+theorem names_put_rest : putName ≠ restName := by decide +kernel
+theorem names_get_rest : getName ≠ restName := by decide +kernel
 theorem isCall_handover {w c r} : isCall (handover userName 131463 w c r) = true := decide_eq_true rfl
 theorem isCall_putE {k r} : isCall (putE k r) = false := decide_eq_false names.symm
 theorem isCall_getE {r} : isCall (getE r) = false := decide_eq_false names_get.symm
+theorem isCall_restE {r} : isCall (restE r) = false := decide_eq_false names_rest.symm
 theorem ioOf_handover {w c r} : ioOf (handover userName 131463 w c r) = none := by
   unfold handover ioOf; generalize wordsOf _ _ = l
   cases l with
@@ -754,22 +807,26 @@ theorem ioOf_handover {w c r} : ioOf (handover userName 131463 w c r) = none := 
   | cons => rfl
 theorem ioOf_putE {k r} : ioOf (putE k r) = some (.out (u64n (L k))) := if_pos rfl
 theorem ioOf_getE {r} : ioOf (getE r) = some (.inp (answ r)) := if_pos rfl
+theorem ioOf_restE {r} : ioOf (restE r) = some .rest := (if_neg names_get_rest.symm).trans (if_pos rfl)
 theorem Shown.calls {o ps} (h : Shown o ps) : calls ps = [] := by
   cases h with
   | none => rfl
   | out => exact List.filter_cons_of_neg (by rw [isCall_putE]; nofun)
   | inp => exact List.filter_cons_of_neg (by rw [isCall_getE]; nofun)
+  | rest => exact List.filter_cons_of_neg (by rw [isCall_restE]; nofun)
 theorem Shown.ios {o ps} (h : Shown o ps) : ios ps = o := by
   cases h with
   | none => rfl
   | out h => refine (List.filterMap_cons_some ioOf_putE).trans ?_; rw [u64n_L (by omega)]; rfl
   | inp => exact List.filterMap_cons_some ioOf_getE
+  | rest => exact List.filterMap_cons_some ioOf_restE
 /-- everything that a program can ask for can be shown -/
-theorem shown_some {why : Nat} {r r' o} (T : Trap.Talks why r o r') : ∃ ps, Shown o ps := by
+theorem shown_some {h : Heap Val} {why : Nat} {r r' o} (T : Trap.Talks 0 h why r o r') : ∃ ps, Shown o ps := by
   cases T with
   | quiet => exact ⟨[], .none⟩
   | out h => exact ⟨_, .out (r := .EVint (I 0)) h rfl⟩
   | @inp x _ h => exact ⟨[getE (.EVlong (L x))], by have := Shown.inp (r := .EVlong (L x)) rfl; rwa [show answ (.EVlong (L x)) = x from u64n_L h] at this⟩
+  | rest => exact ⟨_, .rest (r := .EVint (I 0)) rfl⟩
 theorem calls_app (t t' : List event) : calls (t ++ t') = calls t ++ calls t' := List.filter_append _ _
 theorem ios_app (t t' : List event) : ios (t ++ t') = ios t ++ ios t' := List.filterMap_append
 theorem outs_app (l l' : List Trap.Io) : Trap.outs (l ++ l') = Trap.outs l ++ Trap.outs l' := List.filterMap_append
@@ -781,8 +838,8 @@ theorem Told.story (h : Told X img U s t s') : Story X img U s (calls t) (ios t)
   induction h with
   | nil => exact .nil _
   | cons a b c e k d p _ ih => rw [calls_cons, calls_app, p.calls, ios_cons, ios_app, p.ios]; exact .cons a b c e k d ih
-/-- every event is a call of `user`, or writes a character, or reads one -/
-def Kind (e : event) : Prop := (∃ w c r, e = handover userName 131463 w c r) ∨ (∃ k r, e = putE k r ∧ k < 256) ∨ ∃ r, e = getE r
+/-- every event is a call of `user`, or writes a character, or reads one, or the kernel rests -/
+def Kind (e : event) : Prop := (∃ w c r, e = handover userName 131463 w c r) ∨ (∃ k r, e = putE k r ∧ k < 256) ∨ (∃ r, e = getE r) ∨ ∃ r, e = restE r
 theorem Told.kinds (h : Told X img U s t s') : ∀ e ∈ t, Kind e := by
   induction h with
   | nil => intro e h; cases h
@@ -794,14 +851,15 @@ theorem Told.kinds (h : Told X img U s t s') : ∀ e ∈ t, Kind e := by
     · cases p with
       | none => cases h
       | out l => cases List.mem_singleton.1 h; exact .inr (.inl ⟨_, _, rfl, l⟩)
-      | inp => cases List.mem_singleton.1 h; exact .inr (.inr ⟨_, rfl⟩)
+      | inp => cases List.mem_singleton.1 h; exact .inr (.inr (.inl ⟨_, rfl⟩))
+      | rest => cases List.mem_singleton.1 h; exact .inr (.inr (.inr ⟨_, rfl⟩))
     · exact ih e h
 theorem talk_user {as} (l : Trap.Life 0 s as s') (u : ByUser as) : Trap.Talk 0 s s' [] := by
   induction l with
   | nil => exact .nil
   | cons m _ ih => exact .user m (u _ (.head _)) (ih fun a h => u a (.tail _ h))
 /-- a round, with what is written and read in it -/
-theorem round_talk {as s1 s2} {why : Nat} {o1 r1} (l : Trap.Life 0 s as s1) (u : ByUser as) (T : Trap.Talks why s1.r o1 r1) (d : Trap.Step 0 { s1 with r := r1 } (.trap why) s2) :
+theorem round_talk {as s1 s2} {why : Nat} {o1 r1} (l : Trap.Life 0 s as s1) (u : ByUser as) (T : Trap.Talks 0 s1.h why s1.r o1 r1) (d : Trap.Step 0 { s1 with r := r1 } (.trap why) s2) :
     Trap.Talk 0 s s2 (o1.map fun e => (Trap.who 0 s1, e)) := by
   have := (talk_user l u).app (.trap T d .nil)
   rwa [List.nil_append, List.append_nil] at this
@@ -834,7 +892,7 @@ theorem Sofar.prints (h : Sofar X img U s t) (R : Trap.Reached 0 X (Trap.image 0
   · rw [h, outs_app]
     cases e with
     | out k => exact .inr ⟨t', w, c, r, k, et, rfl⟩
-    | inp => exact .inl (List.append_nil _)
+    | _ => exact .inl (List.append_nil _)
 theorem Sofar.story (h : Sofar X img U s t) : ∃ o s', Story X img U s (calls t) o s' := by
   cases h with
   | told h => exact ⟨_, _, h.story⟩
@@ -848,7 +906,7 @@ theorem Sofar.kinds (h : Sofar X img U s t) : ∀ e ∈ t, Kind e := by
     · exact h.kinds e m
     · cases List.mem_singleton.1 m; exact .inl ⟨_, _, _, rfl⟩
 /-- a round in front -/
-theorem Sofar.cons {w c r as s1 o1 r1 s2 ps} (a : u64n c ≠ 0) (l : Trap.Life 0 (machOf X img w c) as s1) (u : ByUser as) (e : Leaves U w c r s1) (k : Trap.Talks (u64n (U (wordsOf 131463 w) c r).2) s1.r o1 r1)
+theorem Sofar.cons {w c r as s1 o1 r1 s2 ps} (a : u64n c ≠ 0) (l : Trap.Life 0 (machOf X img w c) as s1) (u : ByUser as) (e : Leaves U w c r s1) (k : Trap.Talks 0 s1.h (u64n (U (wordsOf 131463 w) c r).2) s1.r o1 r1)
     (d : Trap.Step 0 { s1 with r := r1 } (.trap (u64n (U (wordsOf 131463 w) c r).2)) s2) (p : Shown o1 ps) (h : Sofar X img U s2 t) :
     Sofar X img U (machOf X img w c) (handover userName 131463 w c r :: (ps ++ t)) := by
   cases h with
@@ -879,6 +937,7 @@ theorem Told.start {t' : List event} (h : Told X img U s t s') : ∀ {t1}, t = t
           | none => exact absurd (congrArg List.length e1) (by simp)
           | out => rw [key _ rfl]; exact .due (.nil _) a l u lv k d
           | inp => rw [key _ rfl]; exact .due (.nil _) a l u lv k d
+          | rest => rw [key _ rfl]; exact .due (.nil _) a l u lv k d
 theorem Sofar.start {t t' t1 : List event} (h : Sofar X img U s t) (e : t = t1 ++ t') : Sofar X img U s t1 := by
   cases h with
   | told h => exact h.start e
@@ -933,6 +992,7 @@ theorem Told.call {w c r} {t' : List event} (h : Told X img U s t s') : ∀ {t1}
           | none => cases this
           | out => exact absurd (congrArg isCall (List.mem_singleton.1 this)) (by rw [isCall_handover, isCall_putE]; nofun)
           | inp => exact absurd (congrArg isCall (List.mem_singleton.1 this)) (by rw [isCall_handover, isCall_getE]; nofun)
+          | rest => exact absurd (congrArg isCall (List.mem_singleton.1 this)) (by rw [isCall_handover, isCall_restE]; nofun)
 theorem Sofar.call {w c r} (h : Sofar X img U s (t ++ [handover userName 131463 w c r])) : ∃ w', Told X img U s t (machOf X img w' c) ∧ wordsOf 131463 w' = wordsOf 131463 w ∧ u64n c ≠ 0 := by
   generalize e : t ++ [handover userName 131463 w c r] = t1 at h
   cases h with
@@ -1115,11 +1175,11 @@ theorem kernel_behaves (comp : compile halt progT = some fs) (law : Lawful X img
 def Shows : program_behavior → event → Prop
   | .Terminates t _, e | .Diverges t, e | .Goes_wrong t, e => List.Mem e t
   | .Reacts T, e => ∃ n, T n = e
-/-- **What one can see of the kernel at any time.**  Every event of every behaviour writes a character or reads one, or it is a hand-over, and then it shows a state of the running system of `Trap.lean`, so that all
+/-- **What one can see of the kernel at any time.**  Every event of every behaviour writes a character or reads one, or the kernel rests, or it is a hand-over, and then it shows a state of the running system of `Trap.lean`, so that all
     theorems there apply to it.  For example: as long as the first process `q` hasn't ended (`Stays`), it still finds the image where it was put, and can execute it. -/
 theorem kernel_always (comp : compile halt progT = some fs) (law : Lawful X img U) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (hp : pc + 65536 ≤ 2 ^ 47)
     {beh} (h : program_behaves (semantics2 (outer U) (progK fs img pc)) beh) : ∃ s0 q, Trap.Boots 0 X (Trap.image 0 img) pc s0 ∧ Trap.Running 0 s0 q ∧
-      ∀ e, Shows beh e → (∃ k r, e = putE k r ∧ k < 256) ∨ (∃ r, e = getE r) ∨ ∃ w c r as, e = handover userName 131463 w c r ∧ u64n c ≠ 0 ∧
+      ∀ e, Shows beh e → (∃ k r, e = putE k r ∧ k < 256) ∨ (∃ r, e = getE r) ∨ (∃ r, e = restE r) ∨ ∃ w c r as, e = handover userName 131463 w c r ∧ u64n c ≠ 0 ∧
       Trap.Life 0 s0 as (machOf X img w c) ∧ Trap.Reached 0 X (Trap.image 0 img) (machOf X img w c) ∧
       (Trap.Stays 0 q s0 (machOf X img w c) → ∀ va, pc / 4096 ≤ va / 4096 → va / 4096 < pc / 4096 + 16 → Trap.sees 0 (machOf X img w c) q va .exec = some (img ((va / 4096 - pc / 4096) * 512 + va % 4096 / 8))) := by
   obtain ⟨s0, B, K⟩ := kernel_behaves comp law hi hp h
@@ -1132,18 +1192,19 @@ theorem kernel_always (comp : compile halt progT = some fs) (law : Lawful X img 
     · obtain ⟨n, rfl⟩ := he
       exact ⟨_, g (n + 1), List.mem_map.2 ⟨n, List.mem_range.2 (Nat.lt_succ_self n), rfl⟩⟩
   obtain ⟨t, g, m⟩ := this
-  rcases g.kinds e m with ⟨w, c, r, rfl⟩ | k | k
+  rcases g.kinds e m with ⟨w, c, r, rfl⟩ | k | k | k
   · obtain ⟨_, s, S⟩ := g.story
     obtain ⟨w', c', r', as, e, z, l⟩ := (S.shows R).2 _ (List.mem_filter.2 ⟨m, isCall_handover⟩)
-    exact .inr (.inr ⟨w', c', r', as, e, z, l, reached_life R l, fun L va h1 h2 => (Trap.text_stays R L run.1 ((V img Im va .exec).trans (if_pos ⟨h1, h2, nofun⟩))).2.2⟩)
+    exact .inr (.inr (.inr ⟨w', c', r', as, e, z, l, reached_life R l, fun L va h1 h2 => (Trap.text_stays R L run.1 ((V img Im va .exec).trans (if_pos ⟨h1, h2, nofun⟩))).2.2⟩))
   · exact .inl k
   · exact .inr (.inl k)
+  · exact .inr (.inr (.inl k))
 /-- **There is always room for everybody**, whenever programs run: what each process, present or future, lacks to 12 frames is free, all of it at once.  (`Trap.never_starved` says what that means for a program.) -/
 theorem kernel_room (comp : compile halt progT = some fs) (law : Lawful X img U) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (hp : pc + 65536 ≤ 2 ^ 47)
-    {beh} (h : program_behaves (semantics2 (outer U) (progK fs img pc)) beh) {e} (he : Shows beh e) : (∃ k r, e = putE k r ∧ k < 256) ∨ (∃ r, e = getE r) ∨ ∃ w c r, e = handover userName 131463 w c r ∧
+    {beh} (h : program_behaves (semantics2 (outer U) (progK fs img pc)) beh) {e} (he : Shows beh e) : (∃ k r, e = putE k r ∧ k < 256) ∨ (∃ r, e = getE r) ∨ (∃ r, e = restE r) ∨ ∃ w c r, e = handover userName 131463 w c r ∧
       sums (fun q => 12 - Trap.frames 0 (machOf X img w c).h q) 16 ≤ nfree 0 (machOf X img w c).h := by
   obtain ⟨_, _, _, _, K⟩ := kernel_always comp law hi hp h
-  exact (K e he).imp id (Or.imp id fun ⟨w, c, r, _, q, _, _, R, _⟩ => ⟨w, c, r, q, Trap.room R⟩)
+  exact (K e he).imp id (Or.imp id (Or.imp id fun ⟨w, c, r, _, q, _, _, R, _⟩ => ⟨w, c, r, q, Trap.room R⟩))
 /-- `t` is what a behaviour has shown at some moment -/
 def Seen : program_behavior → List event → Prop
   | .Terminates t' _, t | .Diverges t', t | .Goes_wrong t', t => ∃ t2, (t' : List event) = t ++ t2

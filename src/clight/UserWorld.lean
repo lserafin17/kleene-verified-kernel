@@ -233,22 +233,36 @@ theorem stored_reg {r : Nat → Nat} {h : Heap Val} {i} (l : i < 18) : num (Trap
   unfold num Trap.storeRegs
   rw [show (131141 + i : Nat) = 0 + 131141 + i by omega, arr_get l]; exact Int.toNat_natCast _
 theorem round_reg {R : Round} {s1 : Trap.Mach} (ok : R.ok 0 X s1) : ∀ i, i < 18 → frameOf R.h' i = s1.r i := fun i l => by unfold frameOf; rw [ok.2.2.1]; exact stored_reg l
-/-- how often the rounds `l` ask for something, to write or to read -/
-def talkIn (l : List Round) : Nat := l.countP fun R => decide (Trap.asked R.why (frameOf R.h') ≠ 256)
+theorem round_alone {R : Round} {s1 : Trap.Mach} (ok : R.ok 0 X s1) : Trap.Alone 0 R.h' ↔ Trap.Alone 0 s1.h := by rw [ok.2.2.1]; exact Trap.alone_store
+/-- how often the rounds `l` ask for something, to write, to read, or to sleep when all others do -/
+def talkIn (l : List Round) : Nat := l.countP fun R => decide (Trap.bidden 0 R.h' R.why (frameOf R.h') ≠ 256)
 theorem talkIn_app (l l' : List Round) : talkIn (l ++ l') = talkIn l + talkIn l' := List.countP_append
-theorem talkIn_one (R : Round) : talkIn [R] = if Trap.asked R.why (frameOf R.h') = 256 then 0 else 1 := by
+theorem talkIn_one (R : Round) : talkIn [R] = if Trap.bidden 0 R.h' R.why (frameOf R.h') = 256 then 0 else 1 := by
   unfold talkIn; rw [List.countP_singleton]
-  by_cases h : Trap.asked R.why (frameOf R.h') = 256
+  by_cases h : Trap.bidden 0 R.h' R.why (frameOf R.h') = 256
   · rw [if_pos h, decide_eq_false (fun n => n h)]; rfl
   · rw [if_neg h, decide_eq_true h]; rfl
 /-- what is written or read in a round: as many things as it asks for, and the character that it asks to be written -/
-theorem talks_log {why : Nat} {r r1 r' : Nat → Nat} {o1} (T : Trap.Talks why r o1 r1) (e : ∀ i, i < 18 → r' i = r i) : Trap.outs o1 = Trap.said why r' ∧ o1.length = if Trap.asked why r' = 256 then 0 else 1 := by
+theorem talks_log {h h' : Heap Val} {why : Nat} {r r1 r' : Nat → Nat} {o1} (T : Trap.Talks 0 h why r o1 r1) (A : Trap.Alone 0 h' ↔ Trap.Alone 0 h) (e : ∀ i, i < 18 → r' i = r i) : Trap.outs o1 = Trap.said why r' ∧ o1.length = if Trap.bidden 0 h' why r' = 256 then 0 else 1 := by
   refine ⟨T.outs.trans (said_congr e).symm, ?_⟩
-  rw [(Trap.asked_congr e).2]
+  have d : (Trap.Dozes why r' ∧ Trap.Alone 0 h') ↔ (Trap.Dozes why r ∧ Trap.Alone 0 h) := by
+    unfold Trap.Dozes; rw [e 0 (by decide), e 16 (by decide), A]
+  have b : Trap.bidden 0 h' why r' = Trap.bidden 0 h why r := by
+    unfold Trap.bidden
+    rw [(Trap.asked_congr e).2]
+    by_cases g : Trap.Dozes why r ∧ Trap.Alone 0 h
+    · rw [if_pos g, if_pos (d.2 g)]
+    · rw [if_neg g, if_neg (mt d.1 g)]
+  rw [b]
   cases T with
-  | quiet h => rw [if_pos h]; rfl
-  | out h => rw [if_neg (by omega)]; rfl
-  | inp h => rw [Trap.asked_asks.2 h]; rfl
+  | quiet h n => unfold Trap.bidden; rw [if_neg n, if_pos h]; rfl
+  | out h =>
+    unfold Trap.bidden
+    split
+    · rfl
+    · rw [if_neg (by omega)]; rfl
+  | inp h => rw [Trap.bidden_asks.2 h]; rfl
+  | rest h n => rw [Trap.bidden_rest.2 ⟨h, n⟩]; rfl
 /-- **What is written and read in a history of the running system is what programs have asked for**, in the sense of `Trap.Talk`: each thing with the number of the process -/
 theorem rounds_talk {s s'} (O : Rounds 0 X s l o s') : ∃ w, Trap.Talk 0 s s' w ∧ w.map Prod.snd = o := by
   induction O with
@@ -262,7 +276,7 @@ theorem rounds_said {s s'} (O : Rounds 0 X s l o s') : Trap.outs o = saidIn l �
   induction O with
   | nil => exact ⟨rfl, rfl⟩
   | snoc O ok T st ih =>
-    have ⟨a, b⟩ := talks_log T (round_reg ok)
+    have ⟨a, b⟩ := talks_log T (round_alone ok) (round_reg ok)
     exact ⟨by rw [outs_app, ih.1, a, saidIn_snoc], by rw [List.length_append, ih.2, b, talkIn_app, talkIn_one]⟩
 /-- **`saidIn` is what programs have asked for**, in the sense of `Trap.Prints` -/
 theorem rounds_prints {s s'} (R0 : Trap.Reached 0 X (Trap.image 0 img) s) (O : Rounds 0 X s l o s') : ∃ as w, Trap.Prints 0 s as s' w ∧ w.map Prod.snd = saidIn l := by
@@ -296,7 +310,10 @@ theorem story_said {U s s'} {t : List event} {o : List Trap.Io} (h : Story X img
         have li' : 131141 + i < 131463 := by omega
         exact (((lv _ li').trans (stored_reg li)).symm.trans ((congrArg (fun q : (Nat → Integers.int64) × Integers.int64 => u64n (q.1 (131141 + i))) DR).trans (u64n_L (W.num_lt li')))).symm
       rw [DR, show u64n (Cl.L (R.why : Int)) = R.why from u64n_L (by omega)] at T
-      have ⟨b1, b2⟩ := talks_log T q1
+      have q2 : Trap.Alone 0 R.h' ↔ Trap.Alone 0 s1.h := (Trap.alone_congr fun i i1 i2 => by
+        have li' : i < 131463 := by omega
+        exact ((lv i li').symm.trans ((congrArg (fun q : (Nat → Integers.int64) × Integers.int64 => u64n (q.1 i)) DR).trans (u64n_L (W.num_lt li')))).symm).trans Trap.alone_store
+      have ⟨b1, b2⟩ := talks_log T q2 q1
       have ⟨c1, c2⟩ := ih (n := n + 1) (l := l) (fun i Q q => by rw [show n + 1 + i = n + (i + 1) by omega]; exact D (i + 1) Q q) (fun Q q => g Q (.tail _ q)) e2
       exact ⟨by rw [outs_app, b1, c1]; rfl, by rw [List.length_append, b2, c2, show R :: l = [R] ++ l from rfl, talkIn_app, talkIn_one]⟩
 theorem told_said {U s s'} {t : List event} (h : Told X img U s t s') {n} {l : List Round} (D : ∀ i R, l[i]? = some R → U (wordsOf 131463 (wd R.h)) (L R.c) (.EVlong (L (n + i : Nat))) = (wd R.h', L R.why))

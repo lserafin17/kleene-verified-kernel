@@ -65,7 +65,7 @@ structure WaitsAt [End] (X : X86.PMem) (u : ULay) (y : PLay) (code : XCode) (p :
   carries : OneCpu.Carries code cc
   user_ : OneCpu.Placed u code
   io : OneCpu.PlacedIo y code
-  gates : ∀ a ef, gate a = some ef → (ef = userF → a = W (u.int.loc entry)) ∧ (ef = putF → a = W (y.loc (Call.put 0).start)) ∧ (ef = getF → a = W (y.loc Call.get.start))
+  gates : ∀ a ef, gate a = some ef → (ef = userF → a = W (u.int.loc entry)) ∧ (ef = putF → a = W (y.loc (Call.put 0).start)) ∧ (ef = getF → a = W (y.loc Call.get.start)) ∧ (ef = restF → a = W (y.loc Call.rest.start))
   own : ∀ a, OneCpu.ownBytes u a = true → rd a = false
   low : u.lo + N ≤ top
   high : top ≤ u.hi

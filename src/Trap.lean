@@ -16,6 +16,7 @@
   text_stays (programs don't change until they end), quits (what the end of a program leaves), ends_itself (nobody else can end it), all_free (no memory is ever lost), born and fault_stops (a program that has ended never runs again),
   frames_are, frames_sum, room, call_refuses, call_takes (what a page costs, exactly), never_starved, neighbour_gets, launch_works (every process is guaranteed a share of the memory, whatever the others do), returns_low, turn, live_able, halts_idle and halts_empty, machine_confined, machine_disjoint, kernel_mapped,
   console_ends, call_writes and prints_asked (the console: a character is written exactly when a program asks for it with system call 7),
+  call_rests (when all programs sleep, the kernel rests until something has come in, exactly then, and the one that asked last finds 1),
   hear_ends, call_reads and talk_asked (input: a program that asks with system call 8 gets the answer from outside in rdi, and nobody else does),
   learns, none_over, told_true and told_once (a program that asks with system call 9 is told which processes that it has started are over, each once, and only what is true; call_asks: nothing else happens),
   wakes, typed_wakes, no_lost_wakeup, sleeps_itself, watched, asleep_since, nap_true, wait_true, window_rings and call_naps (a program that asks with system call 10 sleeps until a message has used its window, or a process is over, or something is typed; no wake-up is lost, nobody sleeps without a reason, and never all at once).  They speak about executions of the Core
@@ -529,28 +530,44 @@ def console : Prog := [
     .switch (.copy 3) [(0, 1)] (some 4)),
   ([.set 6 (.use (.const (.int (16)))), .set 7 (.bin .lt usize (.copy 6) (.const (.int (18))))],
     .assert (.copy 7) true 2),
-  ([.set 22 (.field 1 131141), .set 23 (.elem 22 (.copy 6) 18), .set 5 (.load 23), .set 9 (.cast u32 (.const (.int (47)))), .set 10 (.bin .lt u32 (.copy 9) (.const (.int (64))))],
+  ([.set 34 (.field 1 131141), .set 35 (.elem 34 (.copy 6) 18), .set 5 (.load 35), .set 9 (.cast u32 (.const (.int (47)))), .set 10 (.bin .lt u32 (.copy 9) (.const (.int (64))))],
     .assert (.copy 10) true 3),
   ([.set 8 (.bin .shl usize (.const (.int (1))) (.const (.int (47)))), .set 4 (.bin .ge usize (.copy 5) (.copy 8))],
     .switch (.copy 4) [(0, 5)] (some 4)),
   ([.set 0 (.use (.const (.int (256))))],
-    .goto 13),
+    .goto 21),
   ([.set 13 (.use (.const (.int (0)))), .set 14 (.bin .lt usize (.copy 13) (.const (.int (18))))],
     .assert (.copy 14) true 6),
-  ([.set 24 (.field 1 131141), .set 25 (.elem 24 (.copy 13) 18), .set 12 (.load 25), .set 11 (.bin .eq usize (.copy 12) (.const (.int (7))))],
+  ([.set 36 (.field 1 131141), .set 37 (.elem 36 (.copy 13) 18), .set 12 (.load 37), .set 11 (.bin .eq usize (.copy 12) (.const (.int (7))))],
     .switch (.copy 11) [(0, 9)] (some 7)),
   ([.set 16 (.use (.const (.int (5)))), .set 17 (.bin .lt usize (.copy 16) (.const (.int (18))))],
     .assert (.copy 17) true 8),
-  ([.set 26 (.field 1 131141), .set 27 (.elem 26 (.copy 16) 18), .set 15 (.load 27), .set 0 (.bin .and usize (.copy 15) (.const (.int (255))))],
-    .goto 13),
+  ([.set 38 (.field 1 131141), .set 39 (.elem 38 (.copy 16) 18), .set 15 (.load 39), .set 0 (.bin .and usize (.copy 15) (.const (.int (255))))],
+    .goto 21),
   ([.set 20 (.use (.const (.int (0)))), .set 21 (.bin .lt usize (.copy 20) (.const (.int (18))))],
     .assert (.copy 21) true 10),
-  ([.set 28 (.field 1 131141), .set 29 (.elem 28 (.copy 20) 18), .set 19 (.load 29), .set 18 (.bin .eq usize (.copy 19) (.const (.int (8))))],
+  ([.set 40 (.field 1 131141), .set 41 (.elem 40 (.copy 20) 18), .set 19 (.load 41), .set 18 (.bin .eq usize (.copy 19) (.const (.int (8))))],
     .switch (.copy 18) [(0, 12)] (some 11)),
   ([.set 0 (.use (.const (.int (257))))],
-    .goto 13),
+    .goto 21),
+  ([.set 42 (.field 1 131124), .set 22 (.load 42), .set 25 (.use (.const (.int (0)))), .set 26 (.bin .lt usize (.copy 25) (.const (.int (18))))],
+    .assert (.copy 26) true 13),
+  ([.set 43 (.field 1 131141), .set 44 (.elem 43 (.copy 25) 18), .set 24 (.load 44), .set 23 (.bin .eq usize (.copy 24) (.const (.int (10))))],
+    .switch (.copy 23) [(0, 20)] (some 14)),
+  ([.set 27 (.bin .lt usize (.copy 22) (.const (.int (16))))],
+    .switch (.copy 27) [(0, 20)] (some 15)),
+  ([.set 31 (.bin .lt usize (.copy 22) (.const (.int (16))))],
+    .assert (.copy 31) true 16),
+  ([.set 45 (.field 1 131125), .set 46 (.elem 45 (.copy 22) 16), .set 30 (.load 46), .set 29 (.bin .and usize (.copy 30) (.const (.int (8589934592)))), .set 28 (.bin .eq usize (.copy 29) (.const (.int (0))))],
+    .switch (.copy 28) [(0, 20)] (some 17)),
+  ([],
+    .call "pick" [.copy 1, .copy 22] 33 (some usize) 18),
+  ([.set 32 (.bin .eq usize (.copy 33) (.copy 22))],
+    .switch (.copy 32) [(0, 20)] (some 19)),
+  ([.set 0 (.use (.const (.int (258))))],
+    .goto 21),
   ([.set 0 (.use (.const (.int (256))))],
-    .goto 13),
+    .goto 21),
   ([],
     .ret)]
 
@@ -946,6 +963,19 @@ def Asks (why : Nat) (r : Nat → Nat) : Prop := why = 0 ∧ r 0 = 8 ∧ r 16 < 
 instance (why r) : Decidable (Asks why r) := inferInstanceAs (Decidable (_ ∧ _ ∧ _))
 /-- **What the interrupted program asks of the world outside**, `console`: with system call 7 to write the low byte of rdi; 257 stands for a request to read, and 256 for nothing. -/
 def asked (why : Nat) (r : Nat → Nat) : Nat := if why = 0 ∧ r 0 = 7 ∧ r 16 < 2 ^ 47 then r 5 % 256 else if Asks why r then 257 else 256
+/-- the interrupted program asks to sleep: system call 10, at a good address -/
+def Dozes (why : Nat) (r : Nat → Nat) : Prop := why = 0 ∧ r 0 = 10 ∧ r 16 < 2 ^ 47
+instance (why r) : Decidable (Dozes why r) := inferInstanceAs (Decidable (_ ∧ _ ∧ _))
+/-- **nobody but process `me` can run**, by the words `f`, and there is no note for it: if it asks to sleep now, then all sleep -/
+def Lone (f : Nat → Nat) (me : Nat) : Prop := me < 16 ∧ (f me).testBit 33 = false ∧ ∀ q, q < 16 → q ≠ me → ¬ Fit (f q)
+instance (f me) : Decidable (Lone f me) := inferInstanceAs (Decidable (_ ∧ _ ∧ _))
+theorem Lone.congr {f g : Nat → Nat} {me : Nat} (e : ∀ q, q < 16 → f q = g q) (h : Lone f me) : Lone g me :=
+  ⟨h.1, e me h.1 ▸ h.2.1, fun q l n => e q l ▸ h.2.2 q l n⟩
+/-- **What `console` answers**: 258 if the program asks to sleep while all others do, and then the kernel waits until something has come in; else `asked` -/
+def bids (f : Nat → Nat) (me why : Nat) (r : Nat → Nat) : Nat := if Dozes why r ∧ Lone f me then 258 else asked why r
+theorem asked_dozes {why : Nat} {r : Nat → Nat} (h : Dozes why r) : asked why r = 256 := by
+  have := h.2.1
+  unfold asked; rw [if_neg (by omega), if_neg (fun g : Asks why r => by have := g.2.1; omega)]
 /-- the image: the program of the first process, 16 pages.  It is the last part of the kernel's structure, but only `boot` uses it -/
 def image (p : Nat) (img : Nat → Nat) : Heap Val := arr (p + 131463) 8192 (fun i => img i) hempty
 /-- in the new address space with top table `f` there are the first `j` pages of the image, from `pc` on, for reading and executing, and nothing else -/
@@ -1001,7 +1031,7 @@ def spec : ASpec where
     | .unpack p S K img q va j w0 => x.1 = "unpack" ∧ vs = [.ptr p, .int q, .int va, .int j] ∧ (∃ h1, KI p S K h1 ∧ h = hu h1 (image p img)) ∧ w = w0 ∧
         S.live q ∧ usize.In va ∧ j < 16 ∧ ∀ i, i < 8192 → img i < 2 ^ 64
     | .boot p S K img pc w0 => x.1 = "boot" ∧ vs = [.ptr p, .int pc] ∧ (∃ h1, KI p S K h1 ∧ h = hu h1 (image p img)) ∧ w = w0 ∧ usize.In pc ∧ ∀ i, i < 8192 → img i < 2 ^ 64
-    | .console p K why w0 => x.1 = "console" ∧ vs = [.ptr p, .int why] ∧ h = ext p K hempty ∧ w = w0 ∧ ∀ i, i < 18 → K.frame i < 2 ^ 64
+    | .console p K why w0 => x.1 = "console" ∧ vs = [.ptr p, .int why] ∧ h = ext p K hempty ∧ w = w0 ∧ (∀ i, i < 18 → K.frame i < 2 ^ 64) ∧ Small K ∧ (K.cur < 16 → Fit (K.ready K.cur))
     | .hear p K v w0 => x.1 = "hear" ∧ vs = [.ptr p, .int v] ∧ h = ext p K hempty ∧ w = w0
     | .leave p K c w0 => x.1 = "leave" ∧ vs = [.ptr p, .int c] ∧ h = ext p K hempty ∧ w = w0 ∧ c < 16 ∧ Small K
     | .adopt p K q c w0 => x.1 = "adopt" ∧ vs = [.ptr p, .int q, .int c] ∧ h = ext p K hempty ∧ w = w0 ∧ q < 16 ∧ c < 16 ∧ Small K
@@ -1024,7 +1054,7 @@ def spec : ASpec where
         PI p own (pasted m f 512 fun i => img (j * 512 + i)) none (mem p b (pasted m f 512 fun i => img (j * 512 + i)))
     | .unpack p S K img q va j w0 => w = w0 ∧ ∃ a S', r = .int a ∧ (∃ h1, KI p S' K h1 ∧ h = hu h1 (image p img)) ∧ Pasted S q va (fun i => img (j * 512 + i)) a S'
     | .boot p S K img pc w0 => w = w0 ∧ ∃ (a : Nat) (S' : St) (K' : Kt), r = .int a ∧ (∃ h1, KI p S' K' h1 ∧ h = hu h1 (image p img)) ∧ Booted S K pc img a S' K'
-    | .console p K why w0 => w = w0 ∧ h = ext p K hempty ∧ r = .int (asked why K.frame)
+    | .console p K why w0 => w = w0 ∧ h = ext p K hempty ∧ r = .int (bids K.ready K.cur why K.frame)
     | .hear p K x w0 => w = w0 ∧ h = ext p { K with frame := upd K.frame 5 x } hempty
     | .leave p K c w0 => w = w0 ∧ h = ext p (K.left c) hempty
     | .adopt p K q c w0 => w = w0 ∧ h = ext p (K.adopted q c) hempty
@@ -2163,13 +2193,21 @@ theorem trap_ok (p S K) (why : Nat) (w h) (I : KI p S K h) (O : KOk S K) (hk : K
       (kcells_eq p b' S' { K1.counted S' with regs := upd K1.regs (K.cur * 18) a }).symm rfl
     rw [if_neg (by rw [← f0]; omega), if_neg (fun h => by obtain ⟨h, h'⟩ := h; rw [← f0] at h; omega), ← K2]; rfl
 set_option maxRecDepth 20000 in
-/-- `console` looks at the registers in `frame`, and changes nothing -/
-theorem console_ok (p K) (why : Nat) (w) (u : ∀ i, i < 18 → K.frame i < 2 ^ 64) : condAt prog spec ⟨"console", .console p K why w⟩ 60 0 (ext p K hempty) (argL [.ptr p, .int why]) w := by
-  have fin : ∀ n : Nat, asked why K.frame = n → spec.post ⟨"console", .console p K why w⟩ (.int n) (ext p K hempty) w := fun n e => ⟨rfl, rfl, by rw [e]⟩
+/-- `console` looks at the registers in `frame`, and at the words in `ready` if the program asks to sleep, and changes nothing -/
+theorem console_ok (p K) (why : Nat) (w) (u : ∀ i, i < 18 → K.frame i < 2 ^ 64) (sm : Small K) (ft : K.cur < 16 → Fit (K.ready K.cur)) : condAt prog spec ⟨"console", .console p K why w⟩ 60 0 (ext p K hempty) (argL [.ptr p, .int why]) w := by
+  have fin : ∀ n : Nat, bids K.ready K.cur why K.frame = n → spec.post ⟨"console", .console p K why w⟩ (.int n) (ext p K hempty) w := fun n e => ⟨rfl, rfl, by rw [e]⟩
   have a7 : why = 0 ∧ K.frame 0 = 7 ∧ K.frame 16 < 2 ^ 47 → asked why K.frame = K.frame 5 % 256 := fun h => if_pos h
   have a8 : why = 0 ∧ K.frame 0 = 8 ∧ K.frame 16 < 2 ^ 47 → asked why K.frame = 257 := fun h => (if_neg (by omega)).trans (if_pos h)
   have a0 : ¬ (why = 0 ∧ K.frame 0 = 7 ∧ K.frame 16 < 2 ^ 47) → ¬ (why = 0 ∧ K.frame 0 = 8 ∧ K.frame 16 < 2 ^ 47) → asked why K.frame = 256 := fun h g => (if_neg h).trans (if_neg g)
-  have none : ∀ n s, asked why K.frame = 256 → condAt prog spec ⟨"console", .console p K why w⟩ (n + 3) 4 (ext p K hempty) s w := fun n s h => by
+  -- the program doesn't ask to sleep
+  have b0 : ∀ {n : Nat}, ¬ Dozes why K.frame → asked why K.frame = n → bids K.ready K.cur why K.frame = n := fun d e => (if_neg fun h => d h.1).trans e
+  have none : ∀ n s, bids K.ready K.cur why K.frame = 256 → condAt prog spec ⟨"console", .console p K why w⟩ (n + 3) 4 (ext p K hempty) s w := fun n s h => by
+    refine condAt_code rfl rfl ?_
+    mir_simp
+    refine condAt_code rfl rfl ?_
+    mir_simp
+    exact fin 256 h
+  have zero : ∀ n s, bids K.ready K.cur why K.frame = 256 → condAt prog spec ⟨"console", .console p K why w⟩ (n + 3) 20 (ext p K hempty) s w := fun n s h => by
     refine condAt_code rfl rfl ?_
     mir_simp
     refine condAt_code rfl rfl ?_
@@ -2179,11 +2217,11 @@ theorem console_ok (p K) (why : Nat) (w) (u : ∀ i, i < 18 → K.frame i < 2 ^ 
   mir_simp
   mir_step
   rotate_left
-  · exact none _ _ (a0 (by omega) (by omega))
+  · exact none _ _ (b0 (fun d => by have := d.1; have := d.2.2; omega) (a0 (by omega) (by omega)))
   refine condAt_code rfl rfl ?_
   mir_simp
   refine condAt_code rfl rfl ?_
-  rw [show ext p K hempty = _ from rfl]; unfold ext at fin none ⊢
+  rw [show ext p K hempty = _ from rfl]; unfold ext at fin none zero ⊢
   mir_simp
   rw [show u32.wrap 47 = 47 from by decide]
   mir_simp
@@ -2192,7 +2230,7 @@ theorem console_ok (p K) (why : Nat) (w) (u : ∀ i, i < 18 → K.frame i < 2 ^ 
   rw [show usize.wrap 140737488355328 = 140737488355328 from by decide]
   mir_step
   rotate_left
-  · exact none _ _ (a0 (by omega) (by omega))
+  · exact none _ _ (b0 (fun d => by have := d.1; have := d.2.2; omega) (a0 (by omega) (by omega)))
   refine condAt_code rfl rfl ?_
   mir_simp
   refine condAt_code rfl rfl ?_
@@ -2211,7 +2249,7 @@ theorem console_ok (p K) (why : Nat) (w) (u : ∀ i, i < 18 → K.frame i < 2 ^ 
       exact congrArg Int.ofNat (Nat.and_two_pow_sub_one_eq_mod _ 8)]
     refine condAt_code rfl rfl ?_
     mir_simp
-    exact fin _ (a7 ⟨by omega, by omega, by omega⟩)
+    exact fin _ (b0 (fun d => by have := d.2.1; omega) (a7 ⟨by omega, by omega, by omega⟩))
   refine condAt_code rfl rfl ?_
   mir_simp
   refine condAt_code rfl rfl ?_
@@ -2224,12 +2262,60 @@ theorem console_ok (p K) (why : Nat) (w) (u : ∀ i, i < 18 → K.frame i < 2 ^ 
     mir_simp
     refine condAt_code rfl rfl ?_
     mir_simp
-    exact fin 257 (a8 ⟨by omega, by omega, by omega⟩)
-  · refine condAt_code rfl rfl ?_
+    exact fin 257 (b0 (fun d => by have := d.2.1; omega) (a8 ⟨by omega, by omega, by omega⟩))
+  have z : asked why K.frame = 256 := a0 (by omega) (by omega)
+  refine condAt_code rfl rfl ?_
+  mir_simp
+  refine condAt_code rfl rfl ?_
+  mir_simp
+  rw [arr_get0 (by decide)]
+  mir_simp
+  mir_step
+  rotate_left
+  · exact zero _ _ (b0 (fun d => by have := d.2.1; omega) z)
+  have d : Dozes why K.frame := ⟨by omega, by omega, by omega⟩
+  refine condAt_code rfl rfl ?_
+  mir_simp
+  mir_step
+  · exact zero _ _ ((if_neg fun h => by have := h.2.1; omega).trans z)
+  have hc : K.cur < 16 := by omega
+  have ft := ft hc
+  have wc := sm _ hc
+  have lc := hc
+  refine condAt_code rfl rfl ?_
+  mir_simp
+  rw [if_pos (by omega)]
+  refine condAt_code rfl rfl ?_
+  mir_simp
+  mir_step
+  rotate_left
+  · -- there is a note
+    exact zero _ _ ((if_neg fun h => hc ((and_bit (k := 33)).2 h.2.2.1)).trans z)
+  have b : (K.ready K.cur).testBit 33 = false := (and_bit (k := 33)).1 hc
+  refine condAt_code rfl rfl ?_
+  refine call_same (.pick p K K.cur w) ⟨rfl, rfl, rfl, rfl, lc, sm⟩ id ?_
+  rintro r k' w' ⟨rfl, rfl, n, rfl, P⟩
+  unfold ext
+  refine condAt_code rfl rfl ?_
+  mir_simp
+  mir_step
+  · -- the next one is the program itself
+    have e : n = K.cur := by omega
+    subst e
+    refine condAt_code rfl rfl ?_
     mir_simp
     refine condAt_code rfl rfl ?_
     mir_simp
-    exact fin 256 (a0 (by omega) (by omega))
+    refine fin 258 (if_pos ⟨d, lc, b, fun e he ne f => ?_⟩)
+    rcases P with ⟨h, _⟩ | ⟨d, h1, h2, h3, _, h5⟩
+    · omega
+    · by_cases c : K.cur < e
+      · exact h5 (e - K.cur) (by omega) (by omega) (by rw [show (K.cur + (e - K.cur)) % 16 = e by omega]; exact f)
+      · exact h5 (16 + e - K.cur) (by omega) (by omega) (by rw [show (K.cur + (16 + e - K.cur)) % 16 = e by omega]; exact f)
+  · refine zero _ _ ((if_neg fun h => ?_).trans z)
+    rcases P with ⟨_, h⟩ | ⟨d, h1, h2, h3, h4, _⟩
+    · exact h _ lc ft
+    · exact h.2.2.2 n (by omega) (by omega) h4
 set_option maxRecDepth 20000 in
 /-- `hear` puts one number in the place of rdi -/
 theorem hear_ok (p K) (x : Nat) (w) : condAt prog spec ⟨"hear", .hear p K x w⟩ 60 0 (ext p K hempty) (argL [.ptr p, .int x]) w := by
@@ -2556,7 +2642,7 @@ theorem prog_ok : AVC prog spec 60 where
     | fill p q own m img f j w0 => obtain ⟨rfl, rfl, ⟨b, rfl, P⟩, rfl, a1, a2, a3, a4, a5⟩ := pre; exact fill_ok _ _ _ _ _ _ _ _ _ P a1 a2 a3 a4 a5
     | unpack p S K img q va j w0 => obtain ⟨rfl, rfl, ⟨h1, I, rfl⟩, rfl, a, b, c, d⟩ := pre; exact unpack_ok _ _ _ _ _ _ _ _ _ I a b c d
     | boot p S K img pc w0 => obtain ⟨rfl, rfl, ⟨h1, I, rfl⟩, rfl, a, b⟩ := pre; exact boot_ok _ _ _ _ _ _ _ I a b
-    | console p K why w0 => obtain ⟨rfl, rfl, rfl, rfl, a⟩ := pre; exact console_ok _ _ _ _ a
+    | console p K why w0 => obtain ⟨rfl, rfl, rfl, rfl, a, b, c⟩ := pre; exact console_ok _ _ _ _ a b c
     | hear p K x w0 => obtain ⟨rfl, rfl, rfl, rfl⟩ := pre; exact hear_ok _ _ _ _
     | leave p K c w0 => obtain ⟨rfl, rfl, rfl, rfl, a, b⟩ := pre; exact leave_ok _ _ _ _ a b
     | adopt p K q c w0 => obtain ⟨rfl, rfl, rfl, rfl, a, b, c⟩ := pre; exact adopt_ok _ _ _ _ _ a b c
@@ -2624,7 +2710,7 @@ theorem prog_ok : AVC prog spec 60 where
       | _ + 2, c => cases c
     | _ => cases c
 /-- a function calls only functions of smaller rank -/
-def rank (f : String) : Nat := (List.lookup f [("save", 0), ("load", 0), ("start", 0), ("pick", 0), ("resume", 1), ("in_use", 0), ("need", 1), ("may_grow", 0), ("serve", 9), ("trap", 10), ("fill", 0), ("unpack", 5), ("boot", 6), ("console", 0), ("hear", 0), ("leave", 0), ("adopt", 0), ("ended", 0), ("wake", 0), ("nap", 1)]).getD (Process.rank f)
+def rank (f : String) : Nat := (List.lookup f [("save", 0), ("load", 0), ("start", 0), ("pick", 0), ("resume", 1), ("in_use", 0), ("need", 1), ("may_grow", 0), ("serve", 9), ("trap", 10), ("fill", 0), ("unpack", 5), ("boot", 6), ("console", 1), ("hear", 0), ("leave", 0), ("adopt", 0), ("ended", 0), ("wake", 0), ("nap", 1)]).getD (Process.rank f)
 /-- **Total correctness of the module**: everything in it also ends. -/
 theorem prog_total : TVC prog spec 60 rank todo where
   avc := prog_ok
@@ -3750,19 +3836,56 @@ theorem trap_keeps (R : Reached p X H0 s) {q why} (l : live p s.h q) (e : ¬ Run
 theorem Reached.next {a} (R : Reached p X H0 s) (h : Step p s a s') : Reached p X H0 s' := let ⟨pc, s0, _, hp, B, L⟩ := R; ⟨pc, s0, _, hp, B, L.snoc h⟩
 /-! ### The console: what the kernel writes for programs
 The kernel's main loop calls `console` between the interrupt and `trap`, and writes the character that it answers. -/
-/-- **`console` always ends, answers `asked`, and leaves the memory as it is**, whatever the program has in its registers -/
+/-- **nobody is awake but the process that runs**, and it has no note: if it asks to sleep now, then all sleep.  In terms of the kernel's words; `alone_iff` says it with `awake` -/
+def Alone (p : Nat) (h : Heap Val) : Prop := Lone (fun q => num h (p + 131125 + q)) (num h (p + 131124))
+instance (p h) : Decidable (Alone p h) := inferInstanceAs (Decidable (Lone _ _))
+/-- what `console` answers: 258 if the program asks to sleep while all others do; else `asked` -/
+def bidden (p : Nat) (h : Heap Val) (why : Nat) (r : Nat → Nat) : Nat := if Dozes why r ∧ Alone p h then 258 else asked why r
+theorem bidden_le (p h why r) : bidden p h why r ≤ 258 := by
+  unfold bidden asked
+  split
+  · exact Nat.le_refl _
+  · split
+    · omega
+    · split <;> decide
+theorem bidden_rest {p h why r} : bidden p h why r = 258 ↔ Dozes why r ∧ Alone p h := by
+  unfold bidden
+  by_cases d : Dozes why r ∧ Alone p h
+  · rw [if_pos d]; exact ⟨fun _ => d, fun _ => rfl⟩
+  · rw [if_neg d]
+    refine ⟨fun e => ?_, fun g => absurd g d⟩
+    unfold asked at e; split at e
+    · omega
+    · split at e <;> cases e
+theorem num_store {p r h a} (l : a < p + 131141 ∨ p + 131159 ≤ a) : num (storeRegs p r h) a = num h a := by unfold num storeRegs; rw [arr_ne (by omega)]
+theorem alone_congr {p : Nat} {h h' : Heap Val} (e : ∀ a, p + 131124 ≤ a → a < p + 131141 → num h a = num h' a) : Alone p h ↔ Alone p h' := by
+  unfold Alone
+  rw [e _ (by omega) (by omega)]
+  exact ⟨Lone.congr fun q l => e _ (by omega) (by omega), Lone.congr fun q l => (e _ (by omega) (by omega)).symm⟩
+/-- the registers that are stored have nothing to do with it -/
+theorem alone_store {p r h} : Alone p (storeRegs p r h) ↔ Alone p h := alone_congr fun a h1 h2 => num_store (by omega)
+theorem Inv.alone {S K} (I : Inv p H0 s S K) : Alone p s.h ↔ Lone K.ready K.cur := by
+  unfold Alone
+  rw [show num s.h (p + 131124) = K.cur from I.sys.num ext_cur]
+  exact ⟨Lone.congr fun q l => I.sys.num (ext_ready l), Lone.congr fun q l => (I.sys.num (ext_ready l)).symm⟩
+theorem Inv.bidden {S K} (I : Inv p H0 s S K) (why r) : bidden p s.h why r = bids K.ready K.cur why r := by
+  unfold Trap.bidden bids
+  by_cases d : Dozes why r ∧ Alone p s.h
+  · rw [if_pos d, if_pos ⟨d.1, I.alone.1 d.2⟩]
+  · rw [if_neg d, if_neg fun g => d ⟨g.1, I.alone.2 g.2⟩]
+/-- **`console` always ends, answers `bidden`, and leaves the memory as it is**, whatever the program has in its registers -/
 theorem console_ends (R : Reached p X H0 s) {why : Nat} (hy : why < 2 ^ 64) :
-    ∃ w l, Runs prog (enter prog "console" (some 0) (storeRegs p s.r s.h) (argL [.ptr p, .int why]) []) w (.done (storeRegs p s.r s.h) l) ∧ l 0 = .int (asked why s.r) := by
+    ∃ w l, Runs prog (enter prog "console" (some 0) (storeRegs p s.r s.h) (argL [.ptr p, .int why]) []) w (.done (storeRegs p s.r s.h) l) ∧ l 0 = .int (bidden p s.h why s.r) := by
   obtain ⟨S, K, I, _⟩ := R.inv
   obtain ⟨h1, ⟨h2, ⟨_, b, rfl, _⟩, rfl⟩, j⟩ := (sys_iff I.clear).1 (I.sys.stored s.r)
   have sb : Sub (ext p { K with frame := s.r } hempty) (storeRegs p s.r s.h) := fun x v e => by
     rw [Join.eq_hu j, hu_comm (apart _ _ _ _)]; unfold hu; rw [e]
   have j' := Join.of_sub sb
-  obtain ⟨_, w, c, r, e⟩ := total_sound prog_total ⟨"console", .console p { K with frame := s.r } why []⟩ rfl rfl ⟨rfl, rfl, rfl, rfl, I.regs⟩ j'
+  obtain ⟨_, w, c, r, e⟩ := total_sound prog_total ⟨"console", .console p { K with frame := s.r } why []⟩ rfl rfl ⟨rfl, rfl, rfl, rfl, I.regs, fun q l => (I.ok.word q l).1, I.ok.up⟩ j'
   rcases e with ⟨_, e⟩ | ⟨h', l, k, rfl, jk, _, rfl, e⟩
   · exact e.elim
   · have : h' = storeRegs p s.r s.h := (Join.eq_hu jk).trans (Join.eq_hu j').symm
-    subst this; exact ⟨w, l, r, e⟩
+    subst this; exact ⟨w, l, r, e.trans (by rw [I.bidden])⟩
 /-- the character written when a program with the registers `r` is interrupted, if any -/
 def said (why : Nat) (r : Nat → Nat) : List Nat := if asked why r < 256 then [asked why r] else []
 /-- a character is written exactly for system call 7, by a program that goes on at a good address, and it is the low byte of rdi -/
@@ -3847,17 +3970,19 @@ theorem hear_ends (R : Reached p X H0 s) {x : Nat} : ∃ w l, Runs prog (enter p
       exact store_twice _ _ _ _
     subst this; exact ⟨w, l, r⟩
 /-! ### Reading and writing -/
-/-- what goes out of the machine or comes in: a character is written, or somebody who asks for one gets the answer `x` -/
+/-- what goes out of the machine or comes in: a character is written, or somebody who asks for one gets the answer `x`; or the kernel rests until something has come in -/
 inductive Io
   | out (c : Nat)
   | inp (x : Nat)
+  | rest
   deriving DecidableEq
-/-- **What happens between the interrupt and `trap`**, for a program that is interrupted with the registers `r`, and the registers with which it goes on: a character is written, if it asks for that; or if it asks for one, it gets an
-    answer, any number of 64 bits, in rdi; or nothing happens -/
-inductive Talks (why : Nat) (r : Nat → Nat) : List Io → (Nat → Nat) → Prop
-  | quiet : asked why r = 256 → Talks why r [] r
-  | out : asked why r < 256 → Talks why r [.out (asked why r)] r
-  | inp {x : Nat} : Asks why r → x < 2 ^ 64 → Talks why r [.inp x] (upd r 5 x)
+/-- **What happens between the interrupt and `trap`**, for a program that is interrupted with the registers `r`, when the kernel's memory is `h`, and the registers with which it goes on: a character is written, if it asks for that; or if it asks for one, it gets an
+    answer, any number of 64 bits, in rdi; or if it asks to sleep and nobody else is awake, the kernel rests; or nothing happens -/
+inductive Talks (p : Nat) (h : Heap Val) (why : Nat) (r : Nat → Nat) : List Io → (Nat → Nat) → Prop
+  | quiet : asked why r = 256 → ¬ (Dozes why r ∧ Alone p h) → Talks p h why r [] r
+  | out : asked why r < 256 → Talks p h why r [.out (asked why r)] r
+  | inp {x : Nat} : Asks why r → x < 2 ^ 64 → Talks p h why r [.inp x] (upd r 5 x)
+  | rest : Dozes why r → Alone p h → Talks p h why r [.rest] r
 theorem asked_asks {why : Nat} {r : Nat → Nat} : asked why r = 257 ↔ Asks why r := by
   unfold asked
   by_cases h : why = 0 ∧ r 0 = 7 ∧ r 16 < 2 ^ 47
@@ -3866,6 +3991,28 @@ theorem asked_asks {why : Nat} {r : Nat → Nat} : asked why r = 257 ↔ Asks wh
     by_cases g : Asks why r
     · rw [if_pos g]; exact ⟨fun _ => g, fun _ => rfl⟩
     · rw [if_neg g]; exact ⟨fun e => (by cases e), fun e => absurd e g⟩
+theorem bidden_asks {p : Nat} {h : Heap Val} {why : Nat} {r : Nat → Nat} : bidden p h why r = 257 ↔ Asks why r := by
+  unfold bidden
+  by_cases d : Dozes why r ∧ Alone p h
+  · rw [if_pos d]; exact ⟨fun e => (by cases e), fun a => by have := a.2.1; have := d.1.2.1; omega⟩
+  · rw [if_neg d]; exact asked_asks
+/-- what the kernel does after `console` is what `Talks` says -/
+theorem bidden_out {p : Nat} {h : Heap Val} {why c : Nat} {r : Nat → Nat} (e : bidden p h why r = c) (l : c < 256) : Talks p h why r [.out c] r := by
+  unfold bidden at e
+  by_cases d : Dozes why r ∧ Alone p h
+  · rw [if_pos d] at e; omega
+  · rw [if_neg d] at e; subst e; exact .out l
+theorem bidden_quiet {p : Nat} {h : Heap Val} {why c : Nat} {r : Nat → Nat} (l : ¬ c < 256) (n1 : c ≠ 257) (n2 : c ≠ 258) (e : bidden p h why r = c) : Talks p h why r [] r := by
+  unfold bidden at e
+  by_cases d : Dozes why r ∧ Alone p h
+  · rw [if_pos d] at e; omega
+  · rw [if_neg d] at e
+    refine .quiet ?_ d
+    unfold asked at e ⊢; split at e
+    · omega
+    · split at e
+      · omega
+      · rename_i a b; rw [if_neg a, if_neg b]
 theorem asked_congr {why : Nat} {r r' : Nat → Nat} (e : ∀ i, i < 18 → r i = r' i) : (Asks why r ↔ Asks why r') ∧ asked why r = asked why r' := by
   have a : Asks why r ↔ Asks why r' := by unfold Asks; rw [e 0 (by decide), e 16 (by decide)]
   have c : (why = 0 ∧ r 0 = 7 ∧ r 16 < 2 ^ 47) ↔ (why = 0 ∧ r' 0 = 7 ∧ r' 16 < 2 ^ 47) := by rw [e 0 (by decide), e 16 (by decide)]
@@ -3883,56 +4030,60 @@ theorem asked_cases (why : Nat) (r : Nat → Nat) : asked why r < 256 ∨ asked 
   · exact .inl (Nat.mod_lt _ (by decide))
   · split <;> simp
 /-- something always happens, or nothing, in this sense; and if the program asks for a character, with any answer -/
-theorem talks_some (why : Nat) (r : Nat → Nat) : ∃ o r', Talks why r o r' := by
+theorem talks_some (p : Nat) (H : Heap Val) (why : Nat) (r : Nat → Nat) : ∃ o r', Talks p H why r o r' := by
   rcases asked_cases why r with h | h | h
   · exact ⟨_, _, .out h⟩
-  · exact ⟨_, _, .quiet h⟩
+  · by_cases d : Dozes why r ∧ Alone p H
+    · exact ⟨_, _, .rest d.1 d.2⟩
+    · exact ⟨_, _, .quiet h d⟩
   · exact ⟨_, _, .inp (asked_asks.1 h) (show 0 < 2 ^ 64 by decide)⟩
 section
-variable {why : Nat} {r r' : Nat → Nat} {o : List Io}
+variable {p why : Nat} {h : Heap Val} {r r' : Nat → Nat} {o : List Io}
 /-- only rdi can change -/
-theorem Talks.reg (h : Talks why r o r') {i} (n : i ≠ 5) : r' i = r i := by
+theorem Talks.reg (h : Talks p h why r o r') {i} (n : i ≠ 5) : r' i = r i := by
   cases h with
   | inp => exact upd_ne _ _ n
   | _ => rfl
-theorem Talks.asks (h : Talks why r o r') : Asks why r' ↔ Asks why r := by unfold Asks; rw [h.reg (by decide), h.reg (by decide)]
+theorem Talks.asks (h : Talks p h why r o r') : Asks why r' ↔ Asks why r := by unfold Asks; rw [h.reg (by decide), h.reg (by decide)]
 /-- nothing happens to a program that doesn't ask for a character -/
-theorem Talks.same (h : Talks why r o r') (n : ¬ Asks why r) : r' = r := by
+theorem Talks.same (h : Talks p h why r o r') (n : ¬ Asks why r) : r' = r := by
   cases h with
   | inp a => exact absurd a n
   | _ => rfl
-theorem Talks.lt (h : Talks why r o r') (b : ∀ i, i < 18 → r i < 2 ^ 64) : ∀ i, i < 18 → r' i < 2 ^ 64 := fun i l => by
+theorem Talks.lt (h : Talks p h why r o r') (b : ∀ i, i < 18 → r i < 2 ^ 64) : ∀ i, i < 18 → r' i < 2 ^ 64 := fun i l => by
   cases h with
   | inp _ hx => unfold upd; split; exact hx; exact b i l
   | _ => exact b i l
 /-- the characters among it, and the answers -/
-def outs (l : List Io) : List Nat := l.filterMap fun | .out c => some c | .inp _ => none
-def inps (l : List Io) : List Nat := l.filterMap fun | .out _ => none | .inp x => some x
-theorem Talks.outs (h : Talks why r o r') : outs o = said why r := by
+def outs (l : List Io) : List Nat := l.filterMap fun | .out c => some c | _ => none
+def inps (l : List Io) : List Nat := l.filterMap fun | .inp x => some x | _ => none
+theorem Talks.outs (T : Talks p h why r o r') : outs o = said why r := by
   unfold said
-  cases h with
+  cases T with
   | quiet h => rw [h]; rfl
   | out h => rw [if_pos h]; rfl
   | inp h => rw [asked_asks.2 h]; rfl
-theorem Talks.ended (h : Talks why r o r') : Ended why r' ↔ Ended why r := by unfold Ended; rw [h.reg (by decide), h.reg (by decide)]
+  | rest h => rw [asked_dozes h]; rfl
+theorem Talks.ended (h : Talks p h why r o r') : Ended why r' ↔ Ended why r := by unfold Ended; rw [h.reg (by decide), h.reg (by decide)]
 end
 /-- **For the machine, an answer is something that the program computes**, so everything that is proved about programs that compute applies: `Reached` and the kernel's invariant are kept -/
-theorem Talks.step {why : Nat} {o r'} (h : Talks why s.r o r') (nz : s.c ≠ 0) (b : ∀ i, i < 18 → s.r i < 2 ^ 64) : Step p s (.comp r') { s with r := r' } := .comp nz (h.lt b)
+theorem Talks.step {why : Nat} {o r'} (h : Talks p s.h why s.r o r') (nz : s.c ≠ 0) (b : ∀ i, i < 18 → s.r i < 2 ^ 64) : Step p s (.comp r') { s with r := r' } := .comp nz (h.lt b)
 theorem Reached.regs (R : Reached p X H0 s) : ∀ i, i < 18 → s.r i < 2 ^ 64 := let ⟨_, _, I, _⟩ := R.inv; I.regs
-theorem Talks.reached {why : Nat} {o r'} (h : Talks why s.r o r') (nz : s.c ≠ 0) (R : Reached p X H0 s) : Reached p X H0 { s with r := r' } := R.next (h.step nz R.regs)
-/-- **A life of the machine with all that is read and written**, each with the number of the process that asked for it: programs do something, are interrupted, are given an answer if they ask for one, and then `trap` runs -/
+theorem Talks.reached {why : Nat} {o r'} (h : Talks p s.h why s.r o r') (nz : s.c ≠ 0) (R : Reached p X H0 s) : Reached p X H0 { s with r := r' } := R.next (h.step nz R.regs)
+/-- **A life of the machine with all that is read and written**, each with the number of the process that asked for it: programs do something, are interrupted, are given an answer if they ask for one, or the kernel rests, and then `trap` runs -/
 inductive Talk (p : Nat) : Mach → Mach → List (Nat × Io) → Prop
   | nil {s : Mach} : Talk p s s []
   | user {s s1 s' : Mach} {a l} : Step p s a s1 → (∀ why, a ≠ .trap why) → Talk p s1 s' l → Talk p s s' l
-  | trap {s s1 s' : Mach} {why : Nat} {o r' l} : Talks why s.r o r' → Step p { s with r := r' } (.trap why) s1 → Talk p s1 s' l → Talk p s s' (o.map (fun e => (who p s, e)) ++ l)
+  | trap {s s1 s' : Mach} {why : Nat} {o r' l} : Talks p s.h why s.r o r' → Step p { s with r := r' } (.trap why) s1 → Talk p s1 s' l → Talk p s s' (o.map (fun e => (who p s, e)) ++ l)
 /-- the characters among it, with the numbers of the processes -/
-def outsQ (l : List (Nat × Io)) : List (Nat × Nat) := l.filterMap fun | (q, .out c) => some (q, c) | (_, .inp _) => none
-theorem Talks.outsQ {why : Nat} {r r' o} (h : Talks why r o r') (q : Nat) : outsQ (o.map fun e => (q, e)) = (said why r).map fun c => (q, c) := by
+def outsQ (l : List (Nat × Io)) : List (Nat × Nat) := l.filterMap fun | (q, .out c) => some (q, c) | _ => none
+theorem Talks.outsQ {p why : Nat} {h : Heap Val} {r r' o} (T : Talks p h why r o r') (q : Nat) : outsQ (o.map fun e => (q, e)) = (said why r).map fun c => (q, c) := by
   unfold said
-  cases h with
+  cases T with
   | quiet h => rw [h]; rfl
   | out h => rw [if_pos h]; rfl
   | inp h => rw [asked_asks.2 h]; rfl
+  | rest h => rw [asked_dozes h]; rfl
 theorem outsQ_snd (l : List (Nat × Io)) : (outsQ l).map Prod.snd = outs (l.map Prod.snd) := by
   induction l with
   | nil => rfl
@@ -3940,7 +4091,7 @@ theorem outsQ_snd (l : List (Nat × Io)) : (outsQ l).map Prod.snd = outs (l.map 
     obtain ⟨q, e⟩ := e
     cases e with
     | out c => exact congrArg (c :: ·) ih
-    | inp x => exact ih
+    | _ => exact ih
 theorem Talk.app {s2 l l'} (h : Talk p s s' l) (g : Talk p s' s2 l') : Talk p s s2 (l ++ l') := by
   induction h with
   | nil => exact g
@@ -3967,10 +4118,10 @@ theorem Talk.prints (R : Reached p X H0 s) {l} (h : Talk p s s' l) : ∃ as, Pri
       unfold said; rw [asked_asks.2 a', show asked why (upd s.r 5 _) = 257 from asked_asks.2 a']
     | _ => rfl
 theorem Talk.life (R : Reached p X H0 s) {l} (h : Talk p s s' l) : ∃ as, Life p s as s' := let ⟨_, h⟩ := h.prints R; ⟨_, h.life⟩
-/-- **Everything in it was asked for by a program**: when `e` was written or read, process `q` was running and was interrupted by its own system call, 7 with this character in rdi, or 8, and then it is given the answer; and what was read or written before and after
+/-- **Everything in it was asked for by a program**: when `e` was written or read, process `q` was running and was interrupted by its own system call, 7 with this character in rdi, or 8, and then it is given the answer; when the kernel rested, it was 10; and what was read or written before and after
     that is in front of `e` and behind it -/
 theorem talk_asked (R : Reached p X H0 s) {l} (h : Talk p s s' l) {q e} (m : (q, e) ∈ l) :
-    ∃ s1 r' s2 l1 l2, Talk p s s1 l1 ∧ Running p s1 q ∧ Talks 0 s1.r [e] r' ∧ Step p { s1 with r := r' } (.trap 0) s2 ∧ Talk p s2 s' l2 ∧ l = l1 ++ (q, e) :: l2 := by
+    ∃ s1 r' s2 l1 l2, Talk p s s1 l1 ∧ Running p s1 q ∧ Talks p s1.h 0 s1.r [e] r' ∧ Step p { s1 with r := r' } (.trap 0) s2 ∧ Talk p s2 s' l2 ∧ l = l1 ++ (q, e) :: l2 := by
   have R0 := R
   clear R
   induction h with
@@ -3988,6 +4139,7 @@ theorem talk_asked (R : Reached p X H0 s) {l} (h : Talk p s s' l) {q e} (m : (q,
         | quiet => cases m
         | out h => exact Classical.byContradiction fun c => by unfold asked at h; rw [if_neg fun x => c x.1, if_neg fun x : Asks why _ => c x.1] at h; omega
         | inp a => exact a.1
+        | rest d => exact d.1
       subst w0
       have eo : o = [e] := by
         cases t with
@@ -4022,7 +4174,7 @@ theorem call_writes (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16
   exact ⟨pr, call_talks R r low H (.inl nr)⟩
 /-- **System call 8.**  Whatever the answer `x` from outside is, the program finds it in rdi, exactly once; it finds 0 in rax, its other registers as they were; and nothing else happens: every process is still there with the memory and the window that
     it had, and no frame is taken. -/
-theorem call_reads (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 < 2 ^ 47) (nr : s.r 0 = 8) {o r'} (T : Talks 0 s.r o r') (H : Step p { s with r := r' } (.trap 0) s') :
+theorem call_reads (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 < 2 ^ 47) (nr : s.r 0 = 8) {o r'} (T : Talks p s.h 0 s.r o r') (H : Step p { s with r := r' } (.trap 0) s') :
     ∃ x, o = [.inp x] ∧ Talk p s s' [(q, .inp x)] ∧ reg p s' q 0 = 0 ∧ reg p s' q 5 = x ∧ (∀ i, 1 ≤ i → i < 18 → i ≠ 5 → reg p s' q i = s.r i) ∧ nfree p s'.h = nfree p s.h ∧
     ∀ q', live p s.h q' → live p s'.h q' ∧ num s'.h (p + 131092 + q') = num s.h (p + 131092 + q') ∧ num s'.h (p + 131108 + q') = num s.h (p + 131108 + q') ∧ ∀ va a, sees p s' q' va a = sees p s q' va a := by
   have nz : s.c ≠ 0 := by cases H; assumption
@@ -4034,6 +4186,7 @@ theorem call_reads (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 
     | quiet h => rw [a] at h; cases h
     | out h => rw [a] at h; omega
     | inp => exact ⟨_, rfl, rfl⟩
+    | rest d => have := d.2.1; omega
   obtain ⟨x, rfl, rfl⟩ := e
   have ⟨_, _, _, kept⟩ := call_returns R1 (q := q) r low (show s.r 0 ≠ 6 by omega) H
   have ⟨z, f, V⟩ := call_talks R1 (q := q) r low H (.inr nr)
@@ -5009,7 +5162,7 @@ theorem sleeps_itself (R : Reached p X H0 s) {q a} (l : live p s.h q) (w : awake
   · exact (h1 b).1
   · exact (h3 b nn).1.trans ((awake_iff I l).1 w)
 theorem Naps.stays {q a} (N : Naps p q s a) : ¬ Quits p q s a := fun ⟨_, w, e, E⟩ => goes_on N.2.2.2 (by have := N.2.2.1; omega) ((show w = 0 by have := N.1.symm.trans e; injection this with e; exact e.symm) ▸ E)
-/-- **What happens at the call**: the answer is 0 or 1, and nothing else changes, in no process.  With the answer 1 the program is awake; it is the answer when all others sleep, or there are none, because then nobody could wake it. -/
+/-- **What happens at the call**: the answer is 0 or 1, and nothing else changes, in no process.  With the answer 1 the program is awake; it is the answer when all others sleep, or there are none, because then nobody could wake it; the kernel has rested then, until something has come in (`call_rests`). -/
 theorem call_naps (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 < 2 ^ 47) (H : Step p s (.trap 0) s') (nr : s.r 0 = 10) :
     reg p s' q 0 ≤ 1 ∧ (reg p s' q 0 = 1 → awake p s' q ∧ ∀ x, live p s.h x → x ≠ q → ¬ awake p s x) ∧ (∀ i, 1 ≤ i → i < 18 → reg p s' q i = s.r i) ∧ nfree p s'.h = nfree p s.h ∧
     ∀ q', (live p s'.h q' ↔ live p s.h q') ∧ (live p s.h q' → cr3 p s'.h q' = cr3 p s.h q' ∧ num s'.h (p + 131092 + q') = num s.h (p + 131092 + q') ∧ num s'.h (p + 131108 + q') = num s.h (p + 131108 + q') ∧
@@ -5043,6 +5196,49 @@ theorem call_naps (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 <
   · have a := I.sys.nfree; have b := I'.sys.nfree; omega
   · have lS := I.live.1 l'
     exact ⟨by rw [I.sys.cr3 lS, I'.sys.cr3 lS], (I'.sys.buf lS.1).trans (I.sys.buf lS.1).symm, (I'.sys.len lS.1).trans (I.sys.len lS.1).symm, fun va a => by rw [I.sees lS, I'.sees lS, eX]⟩
+/-- **When the kernel rests, and what the program finds then.**  A program asks to sleep with system call 10.  The kernel rests, until something has come in, exactly if the answer is 1; that is, if all others sleep, or there are none, and nothing has happened
+    since the program last asked.  The registers stay as they are, but for rax -/
+theorem call_rests (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 < 2 ^ 47) (nr : s.r 0 = 10) {o r'} (T : Talks p s.h 0 s.r o r') (H : Step p { s with r := r' } (.trap 0) s') :
+    r' = s.r ∧ (o = [.rest] ∧ reg p s' q 0 = 1 ∧ (∀ x, live p s.h x → x ≠ q → ¬ awake p s x) ∨ o = [] ∧ reg p s' q 0 = 0) := by
+  have nA : ¬ Asks 0 s.r := fun a => by have := a.2.1; omega
+  have a : asked 0 s.r = 256 := asked_dozes ⟨rfl, nr, low⟩
+  have e := T.same nA
+  have key : o = [.rest] ∧ Alone p s.h ∨ o = [] ∧ ¬ Alone p s.h := by
+    cases T with
+    | out h => omega
+    | inp h => exact absurd h nA
+    | rest _ A => exact .inl ⟨rfl, A⟩
+    | quiet _ n => exact .inr ⟨rfl, fun A => n ⟨⟨rfl, nr, low⟩, A⟩⟩
+  subst e
+  refine ⟨rfl, ?_⟩
+  have Nq : Naps p q s (.trap 0) := ⟨rfl, r, nr, low⟩
+  obtain ⟨S, K, I, _⟩ := R.inv
+  obtain ⟨S2, K2, I2, _, h, _⟩ := nap_step I r.1 H Nq.stays
+  have N := h Nq
+  obtain ⟨l, rfl⟩ := I.running_iff.1 r
+  rcases key with ⟨ho, A⟩ | ⟨ho, A⟩
+  · have L := I.alone.1 A
+    rcases N with ⟨h, _⟩ | ⟨_, _, h, _⟩ | ⟨_, ⟨x, l1, l2, l3⟩, _⟩
+    · rw [L.2.1] at h; cases h
+    · exact .inl ⟨ho, h, fun x lx nx w => L.2.2 x (I.live.1 lx).1 nx ((I.awake (I.live.1 lx).1).1 w)⟩
+    · exact absurd l3 (L.2.2 x l1 l2)
+  · rcases N with ⟨_, h, _⟩ | ⟨h1, h2, _⟩ | ⟨_, _, h, _⟩
+    · exact .inr ⟨ho, h⟩
+    · exact absurd (I.alone.2 ⟨l.1, h1, h2⟩) A
+    · exact .inr ⟨ho, h⟩
+theorem Reached.lives {as} (R : Reached p X H0 s) (L : Life p s as s') : Reached p X H0 s' := by
+  induction L with
+  | nil => exact R
+  | cons h _ ih => exact ih (R.next h)
+/-- **The kernel never rests while somebody is awake**, at any time: each time that it has rested, process `q` had asked to sleep, all others slept, or there were none, and `q` found 1 in rax -/
+theorem talk_rests (R : Reached p X H0 s) {l} (h : Talk p s s' l) {q} (m : (q, Io.rest) ∈ l) : ∃ s1 s2 l1 l2, Talk p s s1 l1 ∧ Running p s1 q ∧ s1.r 0 = 10 ∧ (∀ x, live p s1.h x → x ≠ q → ¬ awake p s1 x) ∧
+    Step p s1 (.trap 0) s2 ∧ reg p s2 q 0 = 1 ∧ Talk p s2 s' l2 ∧ l = l1 ++ (q, .rest) :: l2 := by
+  obtain ⟨s1, r', s2, l1, l2, a1, a2, a3, a4, a5, e⟩ := talk_asked R h m
+  obtain ⟨as, L⟩ := a1.life R
+  have D : Dozes 0 s1.r := by cases a3; assumption
+  obtain ⟨rfl, ⟨_, z, al⟩ | ⟨h, _⟩⟩ := call_rests (R.lives L) a2 D.2.2 D.2.1 a3 a4
+  · exact ⟨s1, s2, l1, l2, a1, a2, D.2.1, al, a4, z, a5, e⟩
+  · cases h
 /-- any steps in which process `q` neither ends nor asks to sleep -/
 inductive Busy (p q : Nat) : Mach → Mach → Prop
   | nil {s : Mach} : Busy p q s s
@@ -5607,6 +5803,8 @@ example : ¬ Picked (fun n => if n < 2 then 1 else 0) 0 0 := by
 #print axioms kernel_mapped
 #print axioms console_ends
 #print axioms prints_asked
+#print axioms call_rests
+#print axioms talk_rests
 #print axioms call_writes
 #print axioms hear_ends
 #print axioms Talk.prints

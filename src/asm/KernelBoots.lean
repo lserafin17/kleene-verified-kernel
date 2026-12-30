@@ -2,7 +2,7 @@
 /-
   The start of `KernelOneCpu.lean` is possible, and its theorems for the running kernel.
 
-  `can_boot` constructs, for every image of the first program, the memory with which the kernel begins, and says where everything is: compiled code from `KV + 2^28` on, the kernel's structure at the address where `user` has it, the stack of compiled code in the layout `ulay0`, the kernel's own page tables in frames 4092 to 4094, and the code of `user`, `putc` and `getc` where `code0` has it.
+  `can_boot` constructs, for every image of the first program, the memory with which the kernel begins, and says where everything is: compiled code from `KV + 2^28` on, the kernel's structure at the address where `user` has it, the stack of compiled code in the layout `ulay0`, the kernel's own page tables in frames 4092 to 4094, and the code of `user`, `putc`, `getc` and `rest` where `code0` has it.
   All of that is in the kernel's gigabyte.  Our linker script chooses other addresses, for which `KernelImage.lean` has the theorems; this shows that nothing impossible is asked.
   The address to which the kernel returns at its end (`stop`) may be any where the kernel has no instruction.
 
@@ -35,7 +35,7 @@ section
 variable (p : X86.Asm.program)
 /-- where functions begin -/
 def baseK (b : Values.block) : Nat := match Genv.find_funct_ptr (Ge p) b with
-  | some (.External ef) => if ours ef = true then (if ef = userF then ulay0.int.loc entry else if ef = putF then play0.loc (Call.put 0).start else play0.loc Call.get.start) else KV + 2 ^ 28
+  | some (.External ef) => if ours ef = true then (if ef = userF then ulay0.int.loc entry else if ef = putF then play0.loc (Call.put 0).start else if ef = getF then play0.loc Call.get.start else play0.loc Call.rest.start) else KV + 2 ^ 28
   | _ => KV + 2 ^ 28 + 2 ^ 16 * posToNat b
 open Classical in
 /-- where data are: the kernel's structure at its place, everything else behind the code -/
@@ -45,7 +45,7 @@ def okK (N : Nat) (a : Word) : Bool := decide (ulay0.hi ≤ a.toNat + N + 16 ∧
 /-- the rest of the memory: the address where the kernel ends, in the uppermost word of its stack; the kernel's own page tables; and zeros -/
 def restK [End] : Word → BitVec 8 := OneCpu.bytes fun j => if j = (ulay0.hi - 8) / 8 then stop.toNat else if KV / 8 + 2095104 ≤ j ∧ j < KV / 8 + 2096640 then X2 (j - KV / 8) else 0
 end
-/-- the whole code: `user`, `putc` and `getc`; other instructions `ex`; and compiled code -/
+/-- the whole code: `user`, `putc`, `getc` and `rest`; other instructions `ex`; and compiled code -/
 def codeK (ex : XCode) (cc : Machine.Code) : XCode := fun a => match OneCpu.code0 a with | some x => some x | none => match ex a with | some x => some x | none => (cc a).map fun x => (.op x.1, x.2)
 /-- the kernel's own code is in the first 16 megabytes -/
 theorem code0_no {a : Word} (h : a.toNat < KV ∨ KV + 2 ^ 24 ≤ a.toNat) : OneCpu.code0 a = none := by
@@ -54,7 +54,7 @@ theorem code0_no {a : Word} (h : a.toNat < KV ∨ KV + 2 ^ 24 ≤ a.toNat) : One
     have e := congrArg BitVec.toNat (eq_of_beq e)
     have := ulay0.int.code q
     rw [W_nat (by omega)] at e; omega
-  have e2 : (List.range 17).find? (fun q => W (play0.loc q) == a) = none := List.find?_eq_none.2 fun q _ e => by
+  have e2 : (List.range 22).find? (fun q => W (play0.loc q) == a) = none := List.find?_eq_none.2 fun q _ e => by
     have e := congrArg BitVec.toNat (eq_of_beq e)
     have := play0.code q
     rw [W_nat (by omega)] at e; omega
@@ -68,12 +68,13 @@ theorem restK_word [End] {j : Nat} (h : j < 2 ^ 61 - 1) : OneCpu.wd restK (8 * j
   · decide)
 section
 variable {cf : Config.CompilerConfig} {N : Nat} {img : Nat → Nat} {p : X86.Asm.program}
-/-- the three functions begin with an instruction -/
-theorem code0_starts : OneCpu.code0 (W (ulay0.int.loc entry)) ≠ none ∧ OneCpu.code0 (W (play0.loc (Call.put 0).start)) ≠ none ∧ OneCpu.code0 (W (play0.loc Call.get.start)) ≠ none := by
-  refine ⟨?_, ?_, ?_⟩
+/-- the four functions begin with an instruction -/
+theorem code0_starts : OneCpu.code0 (W (ulay0.int.loc entry)) ≠ none ∧ OneCpu.code0 (W (play0.loc (Call.put 0).start)) ≠ none ∧ OneCpu.code0 (W (play0.loc Call.get.start)) ≠ none ∧ OneCpu.code0 (W (play0.loc Call.rest.start)) ≠ none := by
+  refine ⟨?_, ?_, ?_, ?_⟩
   · obtain ⟨o, _, e⟩ := OneCpu.placed0.1 entry _ (List.getElem?_eq_getElem (by decide)); rw [e]; nofun
   · rw [OneCpu.placed0.2 (Call.put 0).start _ (List.getElem?_eq_getElem (by decide))]; nofun
   · rw [OneCpu.placed0.2 Call.get.start _ (List.getElem?_eq_getElem (by decide))]; nofun
+  · rw [OneCpu.placed0.2 Call.rest.start _ (List.getElem?_eq_getElem (by decide))]; nofun
 /-- **The start is possible** for a compiled kernel that passes the computed checks, whatever the address is to which it returns at its end, if no instruction of the kernel is there; and other instructions `ex` can be in memory too, where the kernel has none -/
 theorem can_boot [End] {ex : XCode} (fex : ∀ a, ex a ≠ none → OneCpu.code0 a = none ∧ (a.toNat < KV + 2 ^ 28 ∨ KV + 2 ^ 29 ≤ a.toNat)) (exs : ex stop = none) (free0 : OneCpu.code0 stop = none) (free1 : stop.toNat < KV + 2 ^ 28 ∨ KV + 2 ^ 29 ≤ stop.toNat) (fa : Fair p) (Ck : Checks cf N img p) (ld : Loads.loadable p = true) (sm : small p = true) (hN : N ≤ 4096) :
     ∃ code b rd wr sb sym ent C cc gate m0 adr0, BootedAt X2 ulay0 play0 code p N ulay0.hi rd wr sb sym ent C cc gate m0 adr0 b ∧ b.port = ⟨true, none, []⟩ ∧ b.ip = W (baseK p sb) ∧ ∀ a x, ex a = some x → code a = some x := by
@@ -95,24 +96,29 @@ theorem can_boot [End] {ex : XCode} (fex : ∀ a, ex a ≠ none → OneCpu.code0
     split at ne
     · next hf => rw [hf]; exact ⟨fn hf, rfl⟩
     · exact absurd rfl ne
-  have eb : ∀ {b ef}, Genv.find_funct_ptr (Ge p) b = some (.External ef) → (ef = userF ∧ baseK p b = ulay0.int.loc entry) ∨ (ef = putF ∧ baseK p b = play0.loc (Call.put 0).start) ∨ (ef = getF ∧ baseK p b = play0.loc Call.get.start) := fun {b ef} hf => by
+  have eb : ∀ {b ef}, Genv.find_funct_ptr (Ge p) b = some (.External ef) → (ef = userF ∧ baseK p b = ulay0.int.loc entry) ∨ (ef = putF ∧ baseK p b = play0.loc (Call.put 0).start) ∨ (ef = getF ∧ baseK p b = play0.loc Call.get.start) ∨ (ef = restF ∧ baseK p b = play0.loc Call.rest.start) := fun {b ef} hf => by
     have o : ours ef = true := by
       obtain ⟨id, m⟩ := Genv.find_funct_ptr_inversion _ _ _ _ _ hf
       exact List.all_eq_true.1 Ck.ours _ m
     have e1 : putF ≠ userF := fun e => by injection e with _ e; exact put_user ▸ e
     have e2 : getF ≠ userF := fun e => by injection e with _ e; exact get_user ▸ e
     have e3 : getF ≠ putF := fun e => by injection e with _ e; exact get_put ▸ e
+    have e4 : restF ≠ userF := fun e => by injection e with _ e; exact rest_user ▸ e
+    have e5 : restF ≠ putF := fun e => by injection e with _ e; exact rest_put ▸ e
+    have e6 : restF ≠ getF := fun e => by injection e with _ e; exact rest_get ▸ e
     unfold baseK
     rw [hf]; dsimp only; rw [if_pos o]
-    rcases ours_is Ck.ours hf with rfl | rfl | rfl
+    rcases ours_is Ck.ours hf with rfl | rfl | rfl | rfl
     · exact .inl ⟨rfl, if_pos rfl⟩
     · exact .inr (.inl ⟨rfl, by rw [if_neg e1, if_pos rfl]⟩)
-    · exact .inr (.inr ⟨rfl, by rw [if_neg e2, if_neg e3]⟩)
+    · exact .inr (.inr (.inl ⟨rfl, by rw [if_neg e2, if_neg e3, if_pos rfl]⟩))
+    · exact .inr (.inr (.inr ⟨rfl, by rw [if_neg e4, if_neg e5, if_neg e6]⟩))
   have el : ∀ {b ef}, Genv.find_funct_ptr (Ge p) b = some (.External ef) → KV ≤ baseK p b ∧ baseK p b < KV + 2 ^ 24 := fun {b ef} hf => by
-    rcases eb hf with ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> rw [e]
+    rcases eb hf with ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> rw [e]
     · have := ulay0.int.code entry; omega
     · have := play0.code (Call.put 0).start; omega
     · have := play0.code Call.get.start; omega
+    · have := play0.code Call.rest.start; omega
   -- data
   have pm : ∀ {b} {o : _root_.Int} {q z}, Mem.perm m0 b (zOfInt o) q z → 0 ≤ o ∧ o < 1117240 ∧ posToNat b ≤ 2 ^ 7 ∧ (Genv.find_symbol (Ge p) heart = some b ∧ (adrK p b).toNat = KV + 16777184 ∨ Genv.find_symbol (Ge p) heart ≠ some b ∧ (adrK p b).toNat = KV + 2 ^ 29 + 2 ^ 21 * posToNat b) := fun {b o q z} h => by
     obtain ⟨_, _, a3, _⟩ := Loads.perms ld hm h
@@ -166,16 +172,20 @@ theorem can_boot [End] {ex : XCode} (fex : ∀ a, ex a ≠ none → OneCpu.code0
       have k1 : W (ulay0.int.loc entry) ≠ W (play0.loc (Call.put 0).start) := by decide +kernel
       have k2 : W (ulay0.int.loc entry) ≠ W (play0.loc Call.get.start) := by decide +kernel
       have k3 : W (play0.loc (Call.put 0).start) ≠ W (play0.loc Call.get.start) := by decide +kernel
-      rcases eb hf with ⟨rfl, a⟩ | ⟨rfl, a⟩ | ⟨rfl, a⟩ <;> rcases eb hf' with ⟨rfl, a'⟩ | ⟨rfl, a'⟩ | ⟨rfl, a'⟩ <;> rw [a, a'] at e <;>
-        first | rfl | exact absurd e k1 | exact absurd e k2 | exact absurd e k3 | exact absurd e.symm k1 | exact absurd e.symm k2 | exact absurd e.symm k3
+      have k4 : W (ulay0.int.loc entry) ≠ W (play0.loc Call.rest.start) := by decide +kernel
+      have k5 : W (play0.loc (Call.put 0).start) ≠ W (play0.loc Call.rest.start) := by decide +kernel
+      have k6 : W (play0.loc Call.get.start) ≠ W (play0.loc Call.rest.start) := by decide +kernel
+      rcases eb hf with ⟨rfl, a⟩ | ⟨rfl, a⟩ | ⟨rfl, a⟩ | ⟨rfl, a⟩ <;> rcases eb hf' with ⟨rfl, a'⟩ | ⟨rfl, a'⟩ | ⟨rfl, a'⟩ | ⟨rfl, a'⟩ <;> rw [a, a'] at e <;>
+        first | rfl | exact absurd e k1 | exact absurd e k2 | exact absurd e k3 | exact absurd e k4 | exact absurd e k5 | exact absurd e k6 | exact absurd e.symm k1 | exact absurd e.symm k2 | exact absurd e.symm k3 | exact absurd e.symm k4 | exact absurd e.symm k5 | exact absurd e.symm k6
     · obtain ⟨a, a'⟩ := ib n
       have := congrArg BitVec.toNat e
       rw [a', W_nat (by omega)] at this
       omega
-    · rcases eb hf with ⟨_, a⟩ | ⟨_, a⟩ | ⟨_, a⟩ <;> rw [a] at e <;> rw [← e] at free0
+    · rcases eb hf with ⟨_, a⟩ | ⟨_, a⟩ | ⟨_, a⟩ | ⟨_, a⟩ <;> rw [a] at e <;> rw [← e] at free0
       · exact code0_starts.1 free0
       · exact code0_starts.2.1 free0
-      · exact code0_starts.2.2 free0
+      · exact code0_starts.2.2.1 free0
+      · exact code0_starts.2.2.2 free0
     · obtain ⟨a1, a2, a3, a4⟩ := pm h
       rcases a4 with ⟨_, a4⟩ | ⟨_, a4⟩ <;> rw [a4] <;> refine ⟨a1, ?_, ?_, .inr ?_⟩ <;> omega
     · obtain ⟨a1, a2, a3, a4⟩ := pm h; obtain ⟨c1, c2, c3, c4⟩ := pm h'
@@ -230,10 +240,14 @@ theorem can_boot [End] {ex : XCode} (fex : ∀ a, ex a ≠ none → OneCpu.code0
     have e1 : putF ≠ userF := fun e => by injection e with _ e; exact put_user ▸ e
     have e2 : getF ≠ userF := fun e => by injection e with _ e; exact get_user ▸ e
     have e3 : getF ≠ putF := fun e => by injection e with _ e; exact get_put ▸ e
-    rcases eb hf with ⟨rfl, a⟩ | ⟨rfl, a⟩ | ⟨rfl, a⟩ <;> rw [a]
-    · exact ⟨fun _ => rfl, fun e => absurd e.symm e1, fun e => absurd e.symm e2⟩
-    · exact ⟨fun e => absurd e e1, fun _ => rfl, fun e => absurd e.symm e3⟩
-    · exact ⟨fun e => absurd e e2, fun e => absurd e e3, fun _ => rfl⟩
+    have e4 : restF ≠ userF := fun e => by injection e with _ e; exact rest_user ▸ e
+    have e5 : restF ≠ putF := fun e => by injection e with _ e; exact rest_put ▸ e
+    have e6 : restF ≠ getF := fun e => by injection e with _ e; exact rest_get ▸ e
+    rcases eb hf with ⟨rfl, a⟩ | ⟨rfl, a⟩ | ⟨rfl, a⟩ | ⟨rfl, a⟩ <;> rw [a]
+    · exact ⟨fun _ => rfl, fun e => absurd e.symm e1, fun e => absurd e.symm e2, fun e => absurd e.symm e4⟩
+    · exact ⟨fun e => absurd e e1, fun _ => rfl, fun e => absurd e.symm e3, fun e => absurd e.symm e5⟩
+    · exact ⟨fun e => absurd e e2, fun e => absurd e e3, fun _ => rfl, fun e => absurd e.symm e6⟩
+    · exact ⟨fun e => absurd e e4, fun e => absurd e e5, fun e => absurd e e6, fun _ => rfl⟩
   · have := of_decide_eq_true h
     have ht : ulay0.int.top = Trap.Entry.lay0.top := rfl
     have hs : ulay0.ksp = KV + 2097152 := rfl
@@ -267,7 +281,7 @@ theorem kernel_boots [End] (img : Nat → Nat) (free0 : OneCpu.code0 stop = none
 theorem Opt.kernel_boots [End] (img : Nat → Nat) (free0 : OneCpu.code0 stop = none) (free1 : stop.toNat < KV + 2 ^ 28 ∨ KV + 2 ^ 29 ≤ stop.toNat) : ∃ code b, Booted X2 ulay0 play0 code (Opt.kernelAsm img) 464 b ∧ b.port = ⟨true, none, []⟩ := can_boot0 free0 free1 (Opt.kernel_fair img) (Opt.kernel_checks img) (okR_ok (Opt.loadableR img) (Opt.asm_is img)) (okR_ok (Opt.smallR img) (Opt.asm_is img)) (by decide)
 
 /-! ## The running kernel -/
-/-- **What is proved of a machine that begins in the state `b0`**: after any run, in which `user` has been entered fewer than 2^64 times: it has come to its end, or no step can fail and there is a next one; a program runs again after finitely many steps, or the end comes, or `putc` waits for the port;
+/-- **What is proved of a machine that begins in the state `b0`**: after any run, in which `user` has been entered fewer than 2^64 times: it has come to its end, or no step can fail and there is a next one; a program runs again after finitely many steps, or the end comes, or the kernel waits for the port (`Waits`), with a character to write or because all programs sleep;
     if a program runs, the bytes show a state of the running system of `Trap.lean`, reached from `boot` by a history in which `w` is written and read, and that has gone over the wire; and at the end, when compiled code has returned to the address `stop` that was on the stack in `b0`, no process is left, and eax is 0 -/
 def Works [End] (X : X86.PMem) (img : Nat → Nat) (u : Trap.Entry.UserCode.ULay) (y : Trap.Entry.Port.PLay) (code : XCode) (b0 : Proc) : Prop := ∀ n b, Runs u code b0 n b → n < 2 ^ 64 →
   (Ended b ∨ ¬ OneCpu.Go u code b none ∧ ∃ b', OneCpu.Go u code b (some b')) ∧ OneCpu.Leads u code (fun b' => b'.prog.isSome ∨ Ended b' ∨ Waits y b') b ∧

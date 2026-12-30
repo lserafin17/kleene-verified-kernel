@@ -32,7 +32,7 @@ namespace KernelRuns
 /-- where the kernel's structure is, and its size with the image -/
 def kvA : Nat := KV + 16777184
 def kvS : Nat := 1117240
-/-- **Where the linker has put everything.**  `T`: the definitions of the compiled program, in their order; `us`: the code of `user`; `ps`: that of `putc` and `getc`; `ss`: the last two instructions of the start-up code;
+/-- **Where the linker has put everything.**  `T`: the definitions of the compiled program, in their order; `us`: the code of `user`; `ps`: that of `putc`, `getc` and `rest`; `ss`: the last two instructions of the start-up code;
     `int`: the upper end of the stack for interrupts; `ksp`: the word in which `user` keeps rsp; `lo`, `hi`: the stack of compiled code; `atop`, `aroom`: the upper end and the size of a part of the memory with both stacks and `ksp` -/
 structure Spots where
   T : List Place
@@ -51,7 +51,7 @@ instance (t n) : Decidable (Own t n) := by unfold Own; infer_instance
 /-- **What is asked of the addresses**, by themselves: all of it is computed -/
 structure Spots.Fine (S : Spots) (N : Nat) : Prop where
   us : Own S.us 79
-  ps : Own S.ps 17
+  ps : Own S.ps 22
   ss : Own S.ss 2
   int : KV + 96 ≤ S.int ∧ S.int ≤ S.atop ∧ S.int % 16 = 0 ∧ S.atop - S.aroom ≤ S.int - 96
   all : KV + S.aroom ≤ S.atop ∧ S.atop ≤ KV + 4092 * 4096 ∧ S.atop % 16 = 0 ∧ 96 ≤ S.aroom
@@ -62,7 +62,7 @@ structure Spots.Fine (S : Spots) (N : Nat) : Prop where
   free : Linked.free (S.us :: S.ps :: S.ss :: S.T) (S.ss.at 2) = true
   table : Linked.sepAll S.T = true ∧ Linked.clear S.T S.hi N = true ∧ (S.T.all fun t => decide (KV ≤ t.1) && decide (t.top + 16 ≤ KV + 2 ^ 30)) = true
 instance (S : Spots) (N) : Decidable (S.Fine N) :=
-  decidable_of_iff (Own S.us 79 ∧ Own S.ps 17 ∧ Own S.ss 2 ∧ (KV + 96 ≤ S.int ∧ S.int ≤ S.atop ∧ S.int % 16 = 0 ∧ S.atop - S.aroom ≤ S.int - 96) ∧ (KV + S.aroom ≤ S.atop ∧ S.atop ≤ KV + 4092 * 4096 ∧ S.atop % 16 = 0 ∧ 96 ≤ S.aroom) ∧
+  decidable_of_iff (Own S.us 79 ∧ Own S.ps 22 ∧ Own S.ss 2 ∧ (KV + 96 ≤ S.int ∧ S.int ≤ S.atop ∧ S.int % 16 = 0 ∧ S.atop - S.aroom ≤ S.int - 96) ∧ (KV + S.aroom ≤ S.atop ∧ S.atop ≤ KV + 4092 * 4096 ∧ S.atop % 16 = 0 ∧ 96 ≤ S.aroom) ∧
     (S.atop - S.aroom ≤ S.lo ∧ S.hi ≤ S.atop ∧ S.lo + N + 16 ≤ S.hi ∧ S.hi % 8 = 0) ∧ (S.atop - S.aroom ≤ S.ksp ∧ S.ksp + 8 ≤ S.atop ∧ S.ksp % 8 = 0) ∧
     ((S.int ≤ S.lo ∨ S.hi ≤ S.int - 96) ∧ (S.int ≤ S.ksp ∨ S.ksp + 8 ≤ S.int - 96) ∧ (S.ksp + 8 ≤ S.lo ∨ S.hi ≤ S.ksp)) ∧
     Linked.sepAll (S.us :: S.ps :: S.ss :: S.T.filter fun t => !t.2.isEmpty) = true ∧ Linked.free (S.us :: S.ps :: S.ss :: S.T) (S.ss.at 2) = true ∧ Linked.sepAll S.T = true ∧ Linked.clear S.T S.hi N = true ∧ (S.T.all fun t => decide (KV ≤ t.1) && decide (t.top + 16 ≤ KV + 2 ^ 30)) = true)
@@ -85,11 +85,11 @@ def Spots.u (S : Spots) {N : Nat} (ok : S.Fine N) : ULay where
   int_own := ok.sep.1
   int_ksp := ok.sep.2.1
   own_ksp := ok.sep.2.2
-/-- ... and that of `putc` and `getc` -/
+/-- ... and that of `putc`, `getc` and `rest` -/
 def Spots.y (S : Spots) {N : Nat} (ok : S.Fine N) : PLay := ⟨S.ps.at, ok.ps.at⟩
 /-- the function with which the program begins -/
 def mainB (p : X86.Asm.program) : Values.block := (Genv.find_symbol (Ge p) p.prog_main).getD .xH
-/-- **All the code**: `user`, `putc` and `getc`, the last two instructions of the start-up code, and compiled code, each piece at its place -/
+/-- **All the code**: `user`, `putc`, `getc` and `rest`, the last two instructions of the start-up code, and compiled code, each piece at its place -/
 def Spots.whole (S : Spots) {N : Nat} (ok : S.Fine N) (p : X86.Asm.program) : List (Place × List XOp) :=
   (S.us, ucode.map fun i => (OneCpu.tr (S.u ok) i).getD .cld) :: (S.ps, pcode.map (OneCpu.trp (S.y ok))) ::
   (S.ss, [.op (.lea .q rsp ⟨none, none, W S.hi⟩), .op (.call (W (Linked.base S.T (mainB p))))]) ::
@@ -100,7 +100,7 @@ def Spots.code (S : Spots) {N : Nat} (ok : S.Fine N) (p : X86.Asm.program) : XCo
 def Spots.stop (S : Spots) : End := ⟨W (S.ss.at 2)⟩
 /-- the calls of external functions go where these are, and `heart`, which is number `h`, is the kernel's structure -/
 def Spots.gatesOK (S : Spots) (h : Nat) (p : X86.Asm.program) : Bool := (p.prog_defs.zip S.T).all fun x => (decide (posToNat x.1.1 ≠ h) || decide (x.2.1 = kvA)) && match x.1.2 with
-  | .Gfun (.External ef) => if ef = userF then decide (x.2.1 = S.us.at entry) else if ef = putF then decide (x.2.1 = S.ps.at (Call.put 0).start) else decide (x.2.1 = S.ps.at Call.get.start)
+  | .Gfun (.External ef) => if ef = userF then decide (x.2.1 = S.us.at entry) else if ef = putF then decide (x.2.1 = S.ps.at (Call.put 0).start) else if ef = getF then decide (x.2.1 = S.ps.at Call.get.start) else decide (x.2.1 = S.ps.at Call.rest.start)
   | _ => true
 /-- **What the start-up code leaves**, just before its last two instructions: these come next, in the kernel; the direction flag is clear, and CR3 names the kernel's own page tables, which are in memory;
     and the kernel's structure contains zeros and, in its last 8192 words, the image of the first program.  Nothing is asked of the registers, rsp included, and of other memory -/
@@ -286,13 +286,18 @@ theorem linked_waits_at (ok : S.Fine N) (fa : @Fair S.stop p) (Ck : Checks cf N 
     have e1 : putF ≠ userF := fun e => by injection e with _ e; exact put_user ▸ e
     have e2 : getF ≠ userF := fun e => by injection e with _ e; exact get_user ▸ e
     have e3 : getF ≠ putF := fun e => by injection e with _ e; exact get_put ▸ e
-    rcases ours_is Ck.ours hf with rfl | rfl | rfl
+    have e4 : restF ≠ userF := fun e => by injection e with _ e; exact rest_user ▸ e
+    have e5 : restF ≠ putF := fun e => by injection e with _ e; exact rest_put ▸ e
+    have e6 : restF ≠ getF := fun e => by injection e with _ e; exact rest_get ▸ e
+    rcases ours_is Ck.ours hf with rfl | rfl | rfl | rfl
     · rw [if_pos rfl, decide_eq_true_eq] at q
-      exact ⟨fun _ => congrArg W q, fun e => absurd e.symm e1, fun e => absurd e.symm e2⟩
+      exact ⟨fun _ => congrArg W q, fun e => absurd e.symm e1, fun e => absurd e.symm e2, fun e => absurd e.symm e4⟩
     · rw [if_neg e1, if_pos rfl, decide_eq_true_eq] at q
-      exact ⟨fun e => absurd e e1, fun _ => congrArg W q, fun e => absurd e.symm e3⟩
-    · rw [if_neg e2, if_neg e3, decide_eq_true_eq] at q
-      exact ⟨fun e => absurd e e2, fun e => absurd e e3, fun _ => congrArg W q⟩
+      exact ⟨fun e => absurd e e1, fun _ => congrArg W q, fun e => absurd e.symm e3, fun e => absurd e.symm e5⟩
+    · rw [if_neg e2, if_neg e3, if_pos rfl, decide_eq_true_eq] at q
+      exact ⟨fun e => absurd e e2, fun e => absurd e e3, fun _ => congrArg W q, fun e => absurd e.symm e6⟩
+    · rw [if_neg e4, if_neg e5, if_neg e6, decide_eq_true_eq] at q
+      exact ⟨fun e => absurd e e4, fun e => absurd e e5, fun e => absurd e e6, fun _ => congrArg W q⟩
   · have h : S.int - 96 ≤ a.toNat ∧ a.toNat < S.int ∨ S.ksp ≤ a.toNat ∧ a.toNat < S.ksp + 8 := of_decide_eq_true h
     exact decide_eq_false (by omega)
   · show S.lo + N ≤ S.hi; omega

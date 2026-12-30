@@ -29,24 +29,27 @@ set_option linter.deprecated false
 namespace KernelRuns
 /-- the number of words in the kernel's structure -/
 def words : Nat := 131463
-/-! ## What `user`, `putc` and `getc` do, on numbers -/
+/-! ## What `user`, `putc`, `getc` and `rest` do, on numbers -/
 /-- **What happens at a call of an external function of the kernel.**
     `user`: rdi is the address of the kernel's structure, 131463 words, and rsi has the value for CR3.  The event shows both.  At the return the words are those that the world `U` leaves for some `k`, and rax has the reason; no other byte has changed, but for the 96 bytes of the stack that `user` may use, and those of its own (`own`: the stack for interrupts and the word where it keeps rsp).
-    `putc` shows rdi, and `getc` returns any number `k`; both leave memory alone, but for their part of the stack.  All three keep rbx, rbp, r12 to r15 and return with `ret` -/
+    `putc` shows rdi, `getc` returns any number `k`, and `rest` shows only that it was called; these leave memory alone, but for their part of the stack.  All four keep rbx, rbp, r12 to r15 and return with `ret` -/
 inductive KOut (own : Word → Bool) (U : World) : Outside
   | user {s s' : Machine.St} {k : int64} : Returns own 96 s (wrs s.mem (s.g 5) (U (wordsOf words (got s.mem (s.g 5))) (w64 (s.g 4)) (.EVlong k)).1 words) s' → s'.g rax = bl (U (wordsOf words (got s.mem (s.g 5))) (w64 (s.g 4)) (.EVlong k)).2 →
       KOut own U (.EF_external userName userSg) s [handover userName words (got s.mem (s.g 5)) (w64 (s.g 4)) (.EVlong k)] s'
   | putc {s s' : Machine.St} {k : int} : Returns own 416 s s.mem s' → KOut own U (.EF_external putName putSg) s [.Event_syscall putName [.EVlong (w64 (s.g 5))] (.EVint k)] s'
   | getc {s s' : Machine.St} {k : int64} : Returns own 416 s s.mem s' → s'.g rax = bl k → KOut own U (.EF_external getName getSg) s [.Event_syscall getName [] (.EVlong k)] s'
+  | rest {s s' : Machine.St} {k : int} : Returns own 416 s s.mem s' → KOut own U (.EF_external restName restSg) s [.Event_syscall restName [] (.EVint k)] s'
 
 theorem KOut.which {own U ef s t s'} (h : KOut own U ef s t s') :
     (ef = .EF_external userName userSg ∧ ∃ k, t = [handover userName words (got s.mem (s.g 5)) (w64 (s.g 4)) (.EVlong k)] ∧ Returns own 96 s (wrs s.mem (s.g 5) (U (wordsOf words (got s.mem (s.g 5))) (w64 (s.g 4)) (.EVlong k)).1 words) s' ∧ s'.g rax = bl (U (wordsOf words (got s.mem (s.g 5))) (w64 (s.g 4)) (.EVlong k)).2) ∨
     (ef = .EF_external putName putSg ∧ ∃ k, t = [.Event_syscall putName [.EVlong (w64 (s.g 5))] (.EVint k)] ∧ Returns own 416 s s.mem s') ∨
-    (ef = .EF_external getName getSg ∧ ∃ k, t = [.Event_syscall getName [] (.EVlong k)] ∧ Returns own 416 s s.mem s' ∧ s'.g rax = bl k) := by
+    (ef = .EF_external getName getSg ∧ ∃ k, t = [.Event_syscall getName [] (.EVlong k)] ∧ Returns own 416 s s.mem s' ∧ s'.g rax = bl k) ∨
+    (ef = .EF_external restName restSg ∧ ∃ k, t = [.Event_syscall restName [] (.EVint k)] ∧ Returns own 416 s s.mem s') := by
   cases h with
   | user a b => exact .inl ⟨rfl, _, rfl, a, b⟩
   | putc a => exact .inr (.inl ⟨rfl, _, rfl, a⟩)
-  | getc a b => exact .inr (.inr ⟨rfl, _, rfl, a, b⟩)
+  | getc a b => exact .inr (.inr (.inl ⟨rfl, _, rfl, a, b⟩))
+  | rest a => exact .inr (.inr (.inr ⟨rfl, _, rfl, a⟩))
 
 /-! ## They do what their semantics says -/
 /-- the calling convention -/
@@ -58,8 +61,9 @@ structure Sysv (cfg : Config.CompilerConfig) : Prop where
   user : X86.Conventions1.loc_arguments cfg userSg = [.One (.R .DI), .One (.R .SI)]
   putc : X86.Conventions1.loc_arguments cfg putSg = [.One (.R .DI)]
   getc : X86.Conventions1.loc_arguments cfg getSg = []
-theorem sysv : Sysv cfg := ⟨fun rs r h => by cases r <;> first | rfl | exact absurd h (by decide), fun rs r h n => by cases r <;> first | rfl | exact absurd h (by decide) | exact absurd rfl n, fun _ => rfl, fun rs c => by cases c <;> rfl, rfl, rfl, rfl⟩
-theorem sysvOpt : Sysv optimizedCfg := ⟨fun rs r h => by cases r <;> first | rfl | exact absurd h (by decide), fun rs r h n => by cases r <;> first | rfl | exact absurd h (by decide) | exact absurd rfl n, fun _ => rfl, fun rs c => by cases c <;> rfl, rfl, rfl, rfl⟩
+  rest : X86.Conventions1.loc_arguments cfg restSg = []
+theorem sysv : Sysv cfg := ⟨fun rs r h => by cases r <;> first | rfl | exact absurd h (by decide), fun rs r h n => by cases r <;> first | rfl | exact absurd h (by decide) | exact absurd rfl n, fun _ => rfl, fun rs c => by cases c <;> rfl, rfl, rfl, rfl, rfl⟩
+theorem sysvOpt : Sysv optimizedCfg := ⟨fun rs r h => by cases r <;> first | rfl | exact absurd h (by decide), fun rs r h n => by cases r <;> first | rfl | exact absurd h (by decide) | exact absurd rfl n, fun _ => rfl, fun rs c => by cases c <;> rfl, rfl, rfl, rfl, rfl⟩
 /-- what CompCert's semantics has in the registers after a call -/
 def back (cf : Config.CompilerConfig) (rs : regset) (v : val) : regset := X86.Asm.Pregmap.set .PC (X86.Asm.Pregmap.get .RA rs) (X86.Asm.Pregmap.set (.IR .RAX) v (undef_caller_save_regs cf rs))
 theorem back_ax {cf rs v} : back cf rs v (.IR .RAX) = v := rfl
@@ -97,10 +101,10 @@ theorem user_num {nm n U ge} (M : Map rd wr adr m) (S : Same adr m s.mem) {v1 v2
       | succ n ih => intro m m' w h; obtain ⟨m1, h1, h2⟩ := bind_some h; exact (Mem.nextblock_store _ _ _ _ _ _ h2).trans (ih h1)
     exact this p
 end
-/-- the external functions of the program are these three -/
-def ours : external_function → Bool | .EF_external nm sg => (decide (nm = userName) && decide (sg = userSg)) || (decide (nm = putName) && decide (sg = putSg)) || (decide (nm = getName) && decide (sg = getSg)) | _ => false
+/-- the external functions of the program are these four -/
+def ours : external_function → Bool | .EF_external nm sg => (decide (nm = userName) && decide (sg = userSg)) || (decide (nm = putName) && decide (sg = putSg)) || (decide (nm = getName) && decide (sg = getSg)) || (decide (nm = restName) && decide (sg = restSg)) | _ => false
 def allOurs (p : X86.Asm.program) : Bool := p.prog_defs.all fun d => match d.2 with | .Gfun (.External ef) => ours ef | _ => true
-theorem ours_is {p b ef} (h : allOurs p = true) (hf : Genv.find_funct_ptr (Ge p) b = some (.External ef)) : ef = .EF_external userName userSg ∨ ef = .EF_external putName putSg ∨ ef = .EF_external getName getSg := by
+theorem ours_is {p b ef} (h : allOurs p = true) (hf : Genv.find_funct_ptr (Ge p) b = some (.External ef)) : ef = .EF_external userName userSg ∨ ef = .EF_external putName putSg ∨ ef = .EF_external getName getSg ∨ ef = .EF_external restName restSg := by
   obtain ⟨id, m⟩ := Genv.find_funct_ptr_inversion _ _ _ _ _ hf
   have := List.all_eq_true.1 h _ m
   dsimp only at this
@@ -108,10 +112,11 @@ theorem ours_is {p b ef} (h : allOurs p = true) (hf : Genv.find_funct_ptr (Ge p)
   split at this
   · next nm sg =>
     simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at this
-    rcases this with (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩) | ⟨rfl, rfl⟩
+    rcases this with ((⟨rfl, rfl⟩ | ⟨rfl, rfl⟩) | ⟨rfl, rfl⟩) | ⟨rfl, rfl⟩
     · exact .inl rfl
     · exact .inr (.inl rfl)
-    · exact .inr (.inr rfl)
+    · exact .inr (.inr (.inl rfl))
+    · exact .inr (.inr (.inr rfl))
   · cases this
 /-- what `putc` shows is a number.  (CompCert also allows the address of a global variable.) -/
 def Plain (cf : Config.CompilerConfig) (U : World) (sh : Z → val → val) (N : Nat) (p : X86.Asm.program) (x : VSt) : Prop :=
@@ -122,15 +127,24 @@ theorem put_get : (putSg = getSg) = False := eq_false fun e => absurd (congrArg 
 theorem put_user : (putSg = userSg) = False := eq_false fun e => absurd (congrArg AST.signature.sig_res e) (by decide)
 theorem get_user : (getSg = userSg) = False := eq_false fun e => absurd (congrArg AST.signature.sig_args e) (by decide)
 theorem get_put : (getSg = putSg) = False := eq_false fun e => absurd (congrArg AST.signature.sig_res e) (by decide)
+theorem user_rest : (userSg = restSg) = False := eq_false fun e => absurd (congrArg AST.signature.sig_args e) (by decide)
+theorem put_rest : (putSg = restSg) = False := eq_false fun e => absurd (congrArg AST.signature.sig_args e) (by decide)
+theorem get_rest : (getSg = restSg) = False := eq_false fun e => absurd (congrArg AST.signature.sig_res e) (by decide)
+theorem rest_user : (restSg = userSg) = False := eq_false fun e => absurd (congrArg AST.signature.sig_args e) (by decide)
+theorem rest_put : (restSg = putSg) = False := eq_false fun e => absurd (congrArg AST.signature.sig_args e) (by decide)
+theorem rest_get : (restSg = getSg) = False := eq_false fun e => absurd (congrArg AST.signature.sig_res e) (by decide)
 theorem sem_user {U ge vs m t v m'} : external_call (outer U) (.EF_external userName userSg) ge vs m t v m' ↔ UserSem userName words U ge vs m t v m' := by
-  show ((_ ∧ _) ∧ _ ∨ (_ ∧ _) ∧ _ ∨ (_ ∧ _) ∧ _) ↔ _
-  simp only [user_put, user_get, and_false, false_and, or_false, true_and]; rfl
+  show ((_ ∧ _) ∧ _ ∨ (_ ∧ _) ∧ _ ∨ (_ ∧ _) ∧ _ ∨ (_ ∧ _) ∧ _) ↔ _
+  simp only [user_put, user_get, user_rest, and_false, false_and, or_false, true_and]; rfl
 theorem sem_put {U ge vs m t v m'} : external_call (outer U) (.EF_external putName putSg) ge vs m t v m' ↔ IOSem putName putSg ge vs m t v m' := by
-  show ((_ ∧ _) ∧ _ ∨ (_ ∧ _) ∧ _ ∨ (_ ∧ _) ∧ _) ↔ _
-  simp only [put_user, put_get, and_false, false_and, or_false, false_or, true_and]
+  show ((_ ∧ _) ∧ _ ∨ (_ ∧ _) ∧ _ ∨ (_ ∧ _) ∧ _ ∨ (_ ∧ _) ∧ _) ↔ _
+  simp only [put_user, put_get, put_rest, and_false, false_and, or_false, false_or, true_and]
 theorem sem_get {U ge vs m t v m'} : external_call (outer U) (.EF_external getName getSg) ge vs m t v m' ↔ IOSem getName getSg ge vs m t v m' := by
-  show ((_ ∧ _) ∧ _ ∨ (_ ∧ _) ∧ _ ∨ (_ ∧ _) ∧ _) ↔ _
-  simp only [get_user, get_put, and_false, false_and, false_or, true_and]
+  show ((_ ∧ _) ∧ _ ∨ (_ ∧ _) ∧ _ ∨ (_ ∧ _) ∧ _ ∨ (_ ∧ _) ∧ _) ↔ _
+  simp only [get_user, get_put, get_rest, and_false, false_and, or_false, false_or, true_and]
+theorem sem_rest {U ge vs m t v m'} : external_call (outer U) (.EF_external restName restSg) ge vs m t v m' ↔ IOSem restName restSg ge vs m t v m' := by
+  show ((_ ∧ _) ∧ _ ∨ (_ ∧ _) ∧ _ ∨ (_ ∧ _) ∧ _ ∨ (_ ∧ _) ∧ _) ↔ _
+  simp only [rest_user, rest_put, rest_get, and_false, false_and, false_or, true_and]
 /-- a call of an external function, taken apart -/
 theorem ext_inv {cf xi ext sh N ge x t y b ef} (pc : x.rs .PC = .Vptr b Ptrofs.zero) (hf : Genv.find_funct_ptr ge b = some (.External ef)) (g : VStep cf xi ext sh N ge x t y) :
     x.t = true ∧ AnyReturn.used x.L + ext ef ≤ N ∧ ∃ args v, X86.Asm.extcall_arguments cf x.rs x.m (ef_sig ef) args ∧ external_call xi ef (Genv.to_senv ge) args x.m t v y.m := by
@@ -163,8 +177,9 @@ theorem args_none {cf : Config.CompilerConfig} {rs m sg args} (e : X86.Conventio
 theorem need_user : need (.EF_external userName userSg) = (96 : Nat) := if_pos rfl
 theorem need_put : need (.EF_external putName putSg) = (416 : Nat) := if_neg (by decide +kernel)
 theorem need_get : need (.EF_external getName getSg) = (416 : Nat) := if_neg (by decide +kernel)
+theorem need_rest : need (.EF_external restName restSg) = (416 : Nat) := if_neg (by decide +kernel)
 theorem put_put {vs r nm vs' r'} (h : [Events.event.Event_syscall nm vs r] = [.Event_syscall nm vs' r']) : vs = vs' ∧ r = r' := by cases h; exact ⟨rfl, rfl⟩
-/-- **`KOut` agrees with the semantics of `user`, `putc` and `getc`** -/
+/-- **`KOut` agrees with the semantics of `user`, `putc`, `getc` and `rest`** -/
 theorem kernel_meets [End] {cf : Config.CompilerConfig} (V : Sysv cf) {U : World} {p : X86.Asm.program} (o : allOurs p = true) {rd wr : Word → Bool} {C : Values.block → ptrofs → Word} {top N : Nat} (Zn : Zone rd wr top N) {own : Word → Bool} (ow : ∀ a, own a = true → rd a = false) {m0 : mem} {adr0 : Values.block → Word} :
     Meets cf (outer U) need (shows C) N (Ge p) rd wr C top m0 adr0 (KOut own U) (Plain cf U (shows C) N p) := by
   rintro adr _ ⟨t, L, rs, m⟩ s b ef t0 ⟨_, _, _, m0⟩ pc hf g gd R
@@ -175,7 +190,7 @@ theorem kernel_meets [End] {cf : Config.CompilerConfig} (V : Sysv cf) {U : World
   have r5 : Holds adr (rs (.IR .RDI)) (s.g 5) := R.regs .RDI (by decide)
   have r4 : Holds adr (rs (.IR .RSI)) (s.g 4) := R.regs .RSI (by decide)
   have bw : ∀ a, beyond top L a = true → (fun a => wr a && !beyond top L a) a = false := fun a g => by dsimp only; rw [g]; simp
-  rcases ours_is o hf with rfl | rfl | rfl
+  rcases ours_is o hf with rfl | rfl | rfl | rfl
   · -- `user`
     have ha' := args_two V.user ha
     subst ha'
@@ -185,12 +200,13 @@ theorem kernel_meets [End] {cf : Config.CompilerConfig} (V : Sysv cf) {U : World
     · obtain ⟨s', K, ax⟩ := can_return own 96 s (wrs s.mem (s.g 5) (U (wordsOf words (got s.mem (s.g 5))) (w64 (s.g 4)) (.EVlong Int64.zero)).1 words) (bl (U (wordsOf words (got s.mem (s.g 5))) (w64 (s.g 4)) (.EVlong Int64.zero)).2)
       exact ⟨_, s', .user K ax⟩
     · intro t s' ou
-      rcases ou.which with ⟨_, k, rfl, K, ax⟩ | ⟨e, _⟩ | ⟨e, _⟩
+      rcases ou.which with ⟨_, k, rfl, K, ax⟩ | ⟨e, _⟩ | ⟨e, _⟩ | ⟨e, _⟩
       · obtain ⟨m', u, nb, kp, M', S', ro⟩ := user_num M S r5 r4 hc k
         obtain ⟨b1, b2, b3⟩ := back_regs V R K (v := .Vlong (U (wordsOf words (got s.mem (s.g 5))) (w64 (s.g 4)) (.EVlong k)).2) ax
         exact ⟨_, ext_do pc hf V (by rw [need_user]; exact room) ha (sem_user.2 u) rfl, nb, back_num Zn R (e := 96) (by decide) room M' S' kp (fun a g => ro a (bw a g)) ow K b1 b2 b3⟩
       · injection e with _ e; exact absurd e (user_put ▸ id)
       · injection e with _ e; exact absurd e (user_get ▸ id)
+      · injection e with _ e; exact absurd e (user_rest ▸ id)
   · -- `putc`
     have ha' := args_one V.putc ha
     subst ha'
@@ -209,13 +225,14 @@ theorem kernel_meets [End] {cf : Config.CompilerConfig} (V : Sysv cf) {U : World
     · obtain ⟨s', K, ax⟩ := can_return own 416 s s.mem 0
       exact ⟨_, s', .putc (k := Int.zero) K⟩
     · intro t s' ou
-      rcases ou.which with ⟨e, _⟩ | ⟨_, k, rfl, K⟩ | ⟨e, _⟩
+      rcases ou.which with ⟨e, _⟩ | ⟨_, k, rfl, K⟩ | ⟨e, _⟩ | ⟨e, _⟩
       · injection e with _ e; exact absurd e (put_user ▸ id)
       · have e : w64 (s.g 5) = k0 := by rw [dv] at r5; rw [show s.g 5 = bl k0 from r5]; exact w64_bl k0
         obtain ⟨b1, b2, b3⟩ := back_regs V R K (v := resV putSg.sig_res (.EVint k)) trivial
         rw [e]
         exact ⟨_, ext_do pc hf V (by rw [need_put]; exact room) ha (sem_put.2 (.intro _ _ _ (.EVint k) get rfl trivial)) rfl, rfl, back_num Zn R (e := 416) (by decide) room M S (fun _ _ _ => id) (fun _ _ => rfl) ow K b1 b2 b3⟩
       · injection e with _ e; exact absurd e (put_get ▸ id)
+      · injection e with _ e; exact absurd e (put_rest ▸ id)
   · -- `getc`
     have ha' := args_none V.getc ha
     subst ha'
@@ -224,11 +241,26 @@ theorem kernel_meets [End] {cf : Config.CompilerConfig} (V : Sysv cf) {U : World
     · obtain ⟨s', K, ax⟩ := can_return own 416 s s.mem (bl Int64.zero)
       exact ⟨_, s', .getc K ax⟩
     · intro t s' ou
-      rcases ou.which with ⟨e, _⟩ | ⟨e, _⟩ | ⟨_, k, rfl, K, ax⟩
+      rcases ou.which with ⟨e, _⟩ | ⟨e, _⟩ | ⟨_, k, rfl, K, ax⟩ | ⟨e, _⟩
       · injection e with _ e; exact absurd e (get_user ▸ id)
       · injection e with _ e; exact absurd e (get_put ▸ id)
       · obtain ⟨b1, b2, b3⟩ := back_regs V R K (v := .Vlong k) ax
         exact ⟨_, ext_do pc hf V (by rw [need_get]; exact room) ha (sem_get.2 (.intro [] m [] (.EVlong k) .evl_match_nil rfl trivial)) rfl, rfl, back_num Zn R (e := 416) (by decide) room M S (fun _ _ _ => id) (fun _ _ => rfl) ow K b1 b2 b3⟩
+      · injection e with _ e; exact absurd e (get_rest ▸ id)
+  · -- `rest`
+    have ha' := args_none V.rest ha
+    subst ha'
+    rw [need_rest] at room
+    constructor
+    · obtain ⟨s', K, _⟩ := can_return own 416 s s.mem 0
+      exact ⟨_, s', .rest (k := Int.zero) K⟩
+    · intro t s' ou
+      rcases ou.which with ⟨e, _⟩ | ⟨e, _⟩ | ⟨e, _⟩ | ⟨_, k, rfl, K⟩
+      · injection e with _ e; exact absurd e (rest_user ▸ id)
+      · injection e with _ e; exact absurd e (rest_put ▸ id)
+      · injection e with _ e; exact absurd e (rest_get ▸ id)
+      · obtain ⟨b1, b2, b3⟩ := back_regs V R K (v := resV restSg.sig_res (.EVint k)) trivial
+        exact ⟨_, ext_do pc hf V (by rw [need_rest]; exact room) ha (sem_rest.2 (.intro [] m [] (.EVint k) .evl_match_nil rfl trivial)) rfl, rfl, back_num Zn R (e := 416) (by decide) room M S (fun _ _ _ => id) (fun _ _ => rfl) ow K b1 b2 b3⟩
 /-! ## The kernel -/
 theorem seen_of {t beh} (h : behavior_prefix t beh) : Seen beh t := by
   obtain ⟨b, rfl⟩ := h
@@ -244,13 +276,14 @@ theorem shows_of {t : List event} {beh e} (h : Seen beh t) (m : e ∈ t) : Shows
 variable {img : Nat → Nat} {X : X86.PMem} {U : World}
 /-- `putc` is only called with numbers -/
 theorem plain_put {cf : Config.CompilerConfig} {sh : Z → val → val} {N : Nat} {p : X86.Asm.program} {m0} (hm : Genv.init_mem p = some m0)
-    (al : ∀ beh, program_behaves (AnyReturn.Any.semantics cf (outer U) need sh N p) beh → ∀ e, Shows beh e → (∃ k r, e = putE k r ∧ k < 256) ∨ (∃ r, e = getE r) ∨ ∃ w c r, e = handover userName words w c r) :
+    (al : ∀ beh, program_behaves (AnyReturn.Any.semantics cf (outer U) need sh N p) beh → ∀ e, Shows beh e → (∃ k r, e = putE k r ∧ k < 256) ∨ (∃ r, e = getE r) ∨ (∃ r, e = restE r) ∨ ∃ w c r, e = handover userName words w c r) :
     ∀ t x, Smallstep.star (VStep cf (outer U) need sh N) (Ge p) (first p m0) t x → Plain cf U sh N p x := by
   intro t x g vs r y st
   obtain ⟨beh, b⟩ := Behaviors.state_behaves_exists (AnyReturn.Any.semantics cf (outer U) need sh N p) y
   have q := part_of hm (star_then g (Smallstep.star_one _ _ _ _ _ _ _ st)) b
-  rcases al _ q _ (shows_of (seen_of ⟨beh, rfl⟩) (List.mem_append_right _ List.mem_cons_self)) with ⟨k, r', e, _⟩ | ⟨r', e⟩ | ⟨w, c, r', e⟩
+  rcases al _ q _ (shows_of (seen_of ⟨beh, rfl⟩) (List.mem_append_right _ List.mem_cons_self)) with ⟨k, r', e, _⟩ | ⟨r', e⟩ | ⟨r', e⟩ | ⟨w, c, r', e⟩
   · injection e with _ e; exact ⟨_, e⟩
+  · injection e with e; exact absurd e (by decide +kernel)
   · injection e with e; exact absurd e (by decide +kernel)
   · injection e with e; exact absurd e (by decide +kernel)
 theorem oursR (img : Nat → Nat) : okR allOurs (X86.Asmgen.transf_program (L9 img)) = true := by kernel_true
@@ -266,13 +299,14 @@ theorem machOf_eq {w w' : Nat → int64} {c c' r r'} (e : handover userName word
   have : shown img w = shown img w' := MIR.Calls.arr_congr fun i l => congrArg (fun x => (u64n x : Int)) (k i l)
   unfold machOf; rw [this]
 theorem always_of {beh t} (h : ∃ s0 q, Trap.Boots 0 X (Trap.image 0 img) pc s0 ∧ Trap.Running 0 s0 q ∧
-      ∀ e, Shows beh e → (∃ k r, e = putE k r ∧ k < 256) ∨ (∃ r, e = getE r) ∨ ∃ w c r l, e = handover userName 131463 w c r ∧ u64n c ≠ 0 ∧ Trap.Life 0 s0 l (machOf X img w c) ∧ Trap.Reached 0 X (Trap.image 0 img) (machOf X img w c) ∧
+      ∀ e, Shows beh e → (∃ k r, e = putE k r ∧ k < 256) ∨ (∃ r, e = getE r) ∨ (∃ r, e = restE r) ∨ ∃ w c r l, e = handover userName 131463 w c r ∧ u64n c ≠ 0 ∧ Trap.Life 0 s0 l (machOf X img w c) ∧ Trap.Reached 0 X (Trap.image 0 img) (machOf X img w c) ∧
       (Trap.Stays 0 q s0 (machOf X img w c) → ∀ va, pc / 4096 ≤ va / 4096 → va / 4096 < pc / 4096 + 16 → Trap.sees 0 (machOf X img w c) q va .exec = some (img ((va / 4096 - pc / 4096) * 512 + va % 4096 / 8)))) (q : Seen beh t) :
     ∃ s0 q, Trap.Boots 0 X (Trap.image 0 img) pc s0 ∧ Trap.Running 0 s0 q ∧ ∀ w c r, handover userName words w c r ∈ (show List event from t) → Trap.Reached 0 X (Trap.image 0 img) (machOf X img w c) ∧
       (Trap.Stays 0 q s0 (machOf X img w c) → ∀ va, pc / 4096 ≤ va / 4096 → va / 4096 < pc / 4096 + 16 → Trap.sees 0 (machOf X img w c) q va .exec = some (img ((va / 4096 - pc / 4096) * 512 + va % 4096 / 8))) := by
   obtain ⟨s0, p, B, R, k⟩ := h
   refine ⟨s0, p, B, R, fun w c r m => ?_⟩
-  rcases k _ (shows_of q m) with ⟨_, _, e, _⟩ | ⟨_, e⟩ | ⟨w', c', r', l, e, _, _, a, b⟩
+  rcases k _ (shows_of q m) with ⟨_, _, e, _⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨w', c', r', l, e, _, _, a, b⟩
+  · injection e with e; exact absurd e (by decide +kernel)
   · injection e with e; exact absurd e (by decide +kernel)
   · injection e with e; exact absurd e (by decide +kernel)
   · have e := machOf_eq (X := X) (img := img) e
@@ -301,10 +335,11 @@ theorem kernel_on_cpu (A : Ready rd wr (kernelAsm img) sb top 496 sym ent C code
   have F := shows_fine C
   obtain ⟨⟨beh, b, q⟩, sp, e⟩ := on_ready A (kernel_covered img) (kernel_lively F law hi) (kernel_meets sysv (okR_ok (oursR img) (asm_is img)) (A.loaded adr0 fun _ _ => rfl).zone ow) (plain_put A.mem0 fun beh h e sh => by
     obtain ⟨_, _, _, _, k⟩ := kernel_asm_always (kernel_compiled img) law hi (by decide) ((kernel_any F law hi).1 h)
-    rcases k e sh with k | k | ⟨w, c, r, _, k, _⟩
+    rcases k e sh with k | k | k | ⟨w, c, r, _, k, _⟩
     · exact .inl k
     · exact .inr (.inl k)
-    · exact .inr (.inr ⟨w, c, r, k⟩)) g
+    · exact .inr (.inr (.inl k))
+    · exact .inr (.inr (.inr ⟨w, c, r, k⟩))) g
   refine ⟨⟨beh, (kernel_any F law hi).1 b, seen_of q⟩, sp, fun z => ?_⟩
   obtain ⟨r, b, ax⟩ := e z
   have b := (kernel_any F law hi).1 b
@@ -328,10 +363,11 @@ theorem Opt.kernel_on_cpu (A : Ready rd wr (Opt.kernelAsm img) sb top 464 sym en
   have F := shows_fine C
   obtain ⟨⟨beh, b, q⟩, sp, e⟩ := on_ready A (Opt.kernel_covered img) (Opt.kernel_lively F law hi) (kernel_meets sysvOpt (okR_ok (Opt.oursR img) (Opt.asm_is img)) (A.loaded adr0 fun _ _ => rfl).zone ow) (plain_put A.mem0 fun beh h e sh => by
     obtain ⟨_, _, _, _, k⟩ := kernel_asm_always (kernel_opt_compiled img) law hi (by decide) ((Opt.kernel_any F law hi).1 h)
-    rcases k e sh with k | k | ⟨w, c, r, _, k, _⟩
+    rcases k e sh with k | k | k | ⟨w, c, r, _, k, _⟩
     · exact .inl k
     · exact .inr (.inl k)
-    · exact .inr (.inr ⟨w, c, r, k⟩)) g
+    · exact .inr (.inr (.inl k))
+    · exact .inr (.inr (.inr ⟨w, c, r, k⟩))) g
   refine ⟨⟨beh, (Opt.kernel_any F law hi).1 b, seen_of q⟩, sp, fun z => ?_⟩
   obtain ⟨r, b, ax⟩ := e z
   have b := (Opt.kernel_any F law hi).1 b

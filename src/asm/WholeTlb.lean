@@ -337,19 +337,19 @@ theorem whole_asks (C : CompiledKernel complete cfg sel inl ra en img pc tp) (hi
   unfold finds
   rw [tlb_whole_current C hi hp H0 n0 i.isUser U, tlb_whole_current C hi hp H' n u' U']; exact this
 /-- **A program that asks to sleep**: it has 10 in rax and executes `int 128`.  When it runs again for the first time, it finds 0 or 1 in rax, and all the rest as it was, except in its window.  If it finds 0, something has happened that it may be waiting for: a message has used its
-    window, or a process is over; either before this call and after its last one of this kind, or since then.  `wakes`, `no_lost_wakeup` and `turn` of `Trap.lean` say that it doesn't sleep longer than that. -/
+    window, or a process is over; either before this call and after its last one of this kind, or since then.  If it finds 1, all others slept, and the kernel rested until something had come in.  `wakes`, `no_lost_wakeup` and `turn` of `Trap.lean` say that it doesn't sleep longer than that. -/
 theorem whole_sleeps (C : CompiledKernel complete cfg sel inl ra en img pc tp) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (hp : pc + 65536 ≤ 2 ^ 47) {l o b ofs m k s0 s s1 O l' o' b' ofs' m' k' s0' s' O'}
     (H : TWLog cfg tp u img X l o (.call b ofs m k s0 s) O) (low : s.ip < 2 ^ 47) (nr : s.g 0 = 10) (i : UStep u.int 0 s (.event (.int 128)) s1)
     (P : Passes cfg (Globalenvs.Genv.globalenv tp) u img (Not s.cr3) (.call b ofs m k s0 s1) (O.and (s1.mem 0)) l' o' (.call b' ofs' m' k' s0' s') O') (n : (l ++ l').length ≤ 2 ^ 64)
-    (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) : ∃ a a1 a' q, Trap.Entry.Shows s a ∧ Trap.Reached 0 X (Trap.image 0 img) a ∧ Trap.Running 0 a q ∧ Trap.Step 0 a (.trap 0) a1 ∧ Trap.Entry.Shows s' a' ∧ Trap.Away 0 q a1 a' ∧ s'.g 0 = Trap.reg 0 a1 q 0 ∧ s'.g 0 ≤ 1 ∧
+    (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) : ∃ a a1 a' q, Trap.Entry.Shows s a ∧ Trap.Reached 0 X (Trap.image 0 img) a ∧ Trap.Running 0 a q ∧ Trap.Step 0 a (.trap 0) a1 ∧ Trap.Entry.Shows s' a' ∧ Trap.Away 0 q a1 a' ∧ s'.g 0 = Trap.reg 0 a1 q 0 ∧ s'.g 0 ≤ 1 ∧ (s'.g 0 = 1 → ∃ w, o' = .rest :: w) ∧
     (s'.g 0 = 0 → ∃ b c d, Trap.Reached 0 X (Trap.image 0 img) b ∧ Trap.Step 0 b c d ∧ Trap.Rings 0 q b c d ∧ (Trap.Busy 0 q d a ∨ Trap.Away 0 q a1 b ∧ Trap.Away 0 q d a')) ∧
     (∀ i, 1 ≤ i → i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧ Whose 0 s q ∧ ∀ va a, Outside (num s.h (0 + 131092 + q)) (num s.h (0 + 131108 + q)) va → ∀ M M', Uses O M → Uses O' M' →
       finds M' (s'.mem 0) (s'.cr3 / 4096) va a = finds M (s.mem 0) (s.cr3 / 4096) va a := by
   have n0 : l.length ≤ 2 ^ 64 := by rw [List.length_append] at n; omega
   have H0 : TWHist cfg tp u img X l (.call b ofs m k s0 s) O := ⟨o, H⟩
   obtain ⟨H', m0, _, Hs, P'⟩ := Passes.both C hi hp H0 (.user i nofun) P n
-  obtain ⟨a, a1, a', q, sh, R, r, st, sh', aw, z, le, hap, a2, b1, c, lv, W⟩ := Trap.Entry.UserCode.user_sleeps Hs low nr i P' u' c'
-  refine ⟨a, a1, a', q, sh, R, r, st, sh', aw, z, le, hap, a2, b1, c, lv, fun va a o M M' U U' => ?_⟩
+  obtain ⟨a, a1, a', q, sh, R, r, st, sh', aw, z, le, rs, hap, a2, b1, c, lv, W⟩ := Trap.Entry.UserCode.user_sleeps Hs low nr i P' u' c'
+  refine ⟨a, a1, a', q, sh, R, r, st, sh', aw, z, le, rs, hap, a2, b1, c, lv, fun va a o M M' U U' => ?_⟩
   have := W va a o
   unfold X86.uread at this
   unfold finds
@@ -439,9 +439,9 @@ theorem code_path (C : CompiledKernel complete cfg sel inl ra en img pc tp) (hi 
 /-- **From an interrupt to the next program**, through the compiled kernel, if there is a program that can run, whatever is written or read on the way -/
 theorem whole_event_path (C : CompiledKernel complete cfg sel inl ra en img pc tp) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (hp : pc + 65536 ≤ 2 ^ 47) {l b ofs m k s0 s e s1 O O1 mt}
     (H : TWHist cfg tp u img X l (.call b ofs m k s0 s) O) (n : l.length + 1 ≤ 2 ^ 64) (F : Trap.Entry.Fine 0 X (Trap.image 0 img) s mt) (i : UStep u.int 0 s (.event e) s1) (e1 : O1 = O.and (s1.mem 0))
-    (nz : ∀ o1 r1 m', Trap.Talks e.why mt.r o1 r1 → Trap.Step 0 { mt with r := r1 } (.trap e.why) m' → m'.c ≠ 0) :
+    (nz : ∀ o1 r1 m', Trap.Talks 0 mt.h e.why mt.r o1 r1 → Trap.Step 0 { mt with r := r1 } (.trap e.why) m' → m'.c ≠ 0) :
     ∃ R o1 r1 b' ofs' m' k' s0' s' O' mt', Passes cfg (Ge tp) u img A (.call b ofs m k s0 s1) O1 [R] o1 (.call b' ofs' m' k' s0' s') O' ∧ s'.mode = .user ∧ Trap.Entry.Fine 0 X (Trap.image 0 img) s' mt' ∧
-      Trap.Talks e.why mt.r o1 r1 ∧ Trap.Step 0 { mt with r := r1 } (.trap e.why) mt' := by
+      Trap.Talks 0 mt.h e.why mt.r o1 r1 ∧ Trap.Step 0 { mt with r := r1 } (.trap e.why) mt' := by
   subst e1
   obtain ⟨o, H⟩ := H
   have md := i.isUser
@@ -514,12 +514,13 @@ theorem whole_event_path (C : CompiledKernel complete cfg sel inl ra en img pc t
       exact nz _ r1 mt' T1 st h2
     | _ => cases eq
 /-- nothing is written or read after an interrupt by a device -/
-theorem irq_quiet {v : Nat} {r r1 : Nat → Nat} {o1} (T : Trap.Talks (Trap.Entry.Event.irq v).why r o1 r1) : o1 = [] ∧ r1 = r := by
+theorem irq_quiet {h : Heap Val} {v : Nat} {r r1 : Nat → Nat} {o1} (T : Trap.Talks 0 h (Trap.Entry.Event.irq v).why r o1 r1) : o1 = [] ∧ r1 = r := by
   have a : Trap.asked (Trap.Entry.Event.irq v).why r = 256 := (if_neg fun h => Trap.Entry.irq_ne v h.1).trans (if_neg fun h => Trap.Entry.irq_ne v h.1)
   cases T with
   | quiet => exact ⟨rfl, rfl⟩
   | out h => rw [a] at h; omega
   | inp h => exact absurd h.1 (Trap.Entry.irq_ne v)
+  | rest h => exact absurd h.1 (Trap.Entry.irq_ne v)
 /-- **Every process that is awake gets there**, if the timer interrupts the others; with at most `n` calls of `user` more -/
 theorem whole_turn_path (C : CompiledKernel complete cfg sel inl ra en img pc tp) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (hp : pc + 65536 ≤ 2 ^ 47) {q c} : ∀ (n : Nat) {l b ofs m k s0 s O mt}, TWHist cfg tp u img X l (.call b ofs m k s0 s) O →
     l.length + n ≤ 2 ^ 64 → Trap.Entry.Fine 0 X (Trap.image 0 img) s mt → s.mode = .user → live 0 mt.h q → Trap.awake 0 mt q → cr3 0 mt.h q * 4096 = c → Trap.dist (num mt.h (0 + 131124)) q < n →
@@ -570,12 +571,13 @@ theorem whole_comes_back (C : CompiledKernel complete cfg sel inl ra en img pc t
   obtain ⟨l', b', ofs', m', k', s0', s', O', P', n', e⟩ := whole_turn_path C hi hp 16 H3 (by rw [List.length_append]; show l.length + 1 + 16 ≤ _; omega) F3 u3 a3 b3 (c := s.cr3) (by rw [c3, hc, ← r.2]) (Nat.mod_lt _ (by decide))
   exact ⟨[R] ++ l', b', ofs', m', k', s0', s', O', P.trans P', by rw [List.length_append]; show 1 + l'.length ≤ _; omega, e⟩
 /-- nothing is written or read after an error of a program -/
-theorem exc_quiet {r r1 : Nat → Nat} {o1} (T : Trap.Talks 2 r o1 r1) : o1 = [] ∧ r1 = r := by
+theorem exc_quiet {h : Heap Val} {r r1 : Nat → Nat} {o1} (T : Trap.Talks 0 h 2 r o1 r1) : o1 = [] ∧ r1 = r := by
   have a : Trap.asked 2 r = 256 := rfl
   cases T with
   | quiet => exact ⟨rfl, rfl⟩
   | out h => rw [a] at h; omega
   | inp h => cases h.1
+  | rest h => cases h.1
 /-- **... and so can one that has called the kernel**, for example to write a character, or to sleep, unless it has ended: there is a path on which it runs again, after at most 17 calls of `user`.  (If it sleeps, the path is one on which another program ends.)  So `whole_writes`, `whole_reads` and `whole_gives_back` speak about something. -/
 theorem whole_calls_back (C : CompiledKernel complete cfg sel inl ra en img pc tp) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (hp : pc + 65536 ≤ 2 ^ 47) {l b ofs m k s0 s e s1 O}
     (H : TWHist cfg tp u img X l (.call b ofs m k s0 s) O) (n : l.length + 17 ≤ 2 ^ 64) (ne : ¬ Trap.Ended e.why s.reg) (i : UStep u.int 0 s (.event e) s1) :
@@ -587,7 +589,7 @@ theorem whole_calls_back (C : CompiledKernel complete cfg sel inl ra en img pc t
   obtain ⟨hc, q, r⟩ := F.runs md
   have ne : ¬ Trap.Ended e.why mt.r := fun h => ne (by
     unfold Trap.Ended at h ⊢; rwa [F.shows.r md 16 (by decide), F.shows.r md 0 (by decide)] at h)
-  have after : ∀ {o1 r1 m'}, Trap.Talks e.why mt.r o1 r1 → Trap.Step 0 { mt with r := r1 } (.trap e.why) m' → live 0 m'.h q ∧ Trap.able 0 m' q ∧ cr3 0 m'.h q = cr3 0 mt.h q := fun T1 st =>
+  have after : ∀ {o1 r1 m'}, Trap.Talks 0 mt.h e.why mt.r o1 r1 → Trap.Step 0 { mt with r := r1 } (.trap e.why) m' → live 0 m'.h q ∧ Trap.able 0 m' q ∧ cr3 0 m'.h q = cr3 0 mt.h q := fun T1 st =>
     have R1 := T1.reached (F.user.1 md) F.reached
     have ⟨a, c⟩ := Trap.trap_keeps R1 (q := q) r.1 (.inr fun h => ne (T1.ended.1 h)) st
     ⟨a, Trap.live_able (Trap.Entry.Reached.snoc R1 st) a, c⟩

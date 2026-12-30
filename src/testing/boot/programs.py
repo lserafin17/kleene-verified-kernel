@@ -178,11 +178,11 @@ def reader(i):
     return s + f"movq %rdi, %r13; orq ${i << 6}, %rdi; movq $7, %rax; int $0x80\n" + check(0) + "cmpq $63, %r13; jne 1b\n" + done("0x600d") + "9:\n" + done("0xbad")
 # programs that sleep.  Each counts in r14 how often it has asked to sleep.  Every answer 0 needs a message or the end of a process, so that isn't more often than there are messages for it and processes that end (`ends`)
 NAP = "incq %r14; movq $10, %rax; int $0x80; "
-def sleepy(k, ends):
-    """accepts k messages of 8 words, like `receiver`, but sleeps until they come.  Somebody else is always awake until the last one is there, or it has a note, so the answer is always 0"""
+def sleepy(k, ends, one=False):
+    """accepts k messages of 8 words, like `receiver`, but sleeps until they come.  Somebody else is always awake until the last one is there, or it has a note, so the answer is always 0; with `one` it may be 1 too"""
     s = f"xorl %r8d, %r8d; xorl %r14d, %r14d; movq ${k}, %r15\n1:\n"
     s += f"movq $0, ({D+0x800+56})\n" + sysc(2, D + 0x800, 8) + check(0)
-    s += f"2: cmpq $0, ({D+0x800+56}); jne 3f\n" + NAP + check(0) + "jmp 2b\n3:\n"
+    s += f"2: cmpq $0, ({D+0x800+56}); jne 3f\n" + NAP + ("cmpq $1, %rax; ja 9f\n" if one else check(0)) + "jmp 2b\n3:\n"
     for i in range(8): s += f"addq ({D+0x800+8*i}), %r8\n"
     s += f"decq %r15; jnz 1b\ncmpq ${k + ends + 1}, %r14; ja 9f\nmovq %r8, ({D+8})\n" + done("0x600d") + "9:\n" + done("0xbad")
     return s
@@ -212,13 +212,20 @@ def patient(rng, n, ends):
     s += "child3: " + wait(rng.randrange(1, 2000000)) + "movq $6, %rax; int $0x80; jmp 9f\n"
     return s + "9: jmp 9b\n"
 def last(ends):
-    """sleeps again and again until the answer is 1: then nobody else is awake"""
+    """sleeps again and again until the answer is 1: then nobody else is awake.  A character has been typed that nobody reads, so the kernel doesn't wait"""
     return "xorl %r14d, %r14d\n1:\n" + NAP + "cmpq $1, %rax; je 2f; ja 9f; jmp 1b\n" + f"2: cmpq ${ends + 2}, %r14; ja 9f\n" + done("0x600d") + "9:\n" + done("0xbad")
 def dozer(i, to, words, most):
     """like `reader`, but sleeps when there is no character.  Somebody else, `receiver`, is awake until it has a message from all of these, so the answer is always 0.  Each answer 0 needs a character, a message or the end of a process, so there are not more than `most`.  If a
     character woke nobody, it would sleep for ever, and `receiver` would wait for ever"""
     s = f"xorl %r14d, %r14d\n1: movq $8, %rax; int $0x80\n" + check(0) + "cmpq $256, %rdi; ja 9f; jne 2f\n" + NAP + check(0) + "jmp 1b\n"
     s += f"2: movq %rdi, %r13; orq ${i << 6}, %rdi; movq $7, %rax; int $0x80\n" + check(0) + f"cmpq $63, %r13; jne 1b\ncmpq ${most}, %r14; ja 9f\n"
+    for j, x in enumerate(words): s += f"movabs ${x}, %rax; movq %rax, ({D+0x400+8*j})\n"
+    s += "3:\n" + sysc(3, to, D + 0x400, 8) + "cmpq $5, %rax; je 3b\n" + check(0)
+    return s + done("0x600d") + "9:\n" + done("0xbad")
+def rester(i, to, words, most):
+    """like `dozer`, but nobody stays awake for it: if all sleep, the kernel waits until something is typed, and then the answer is 1"""
+    s = f"xorl %r14d, %r14d\n1: movq $8, %rax; int $0x80\n" + check(0) + "cmpq $256, %rdi; ja 9f; jne 2f\n" + NAP + "cmpq $1, %rax; ja 9f; jmp 1b\n"
+    s += f"2: movq %rdi, %r13; orq ${i << 6}, %rdi; movq $7, %rax; int $0x80\n" + check(0) + f"cmpq $63, %r13; jne 1b\ncmpq ${2 * most}, %r14; ja 9f\n"
     for j, x in enumerate(words): s += f"movabs ${x}, %rax; movq %rax, ({D+0x400+8*j})\n"
     s += "3:\n" + sysc(3, to, D + 0x400, 8) + "cmpq $5, %rax; je 3b\n" + check(0)
     return s + done("0x600d") + "9:\n" + done("0xbad")
@@ -246,11 +253,14 @@ def scenario(name, seed):
         return [(reader(i), 0x600d, ("reads", n, seed)) for i in range(n)] + [(spin(rng, 300), 0x600d, None)]
     if name == "parent": return [(parent(rng, 60), 0x600d, None), (spin(rng, 300), 0x600d, None), (parent(rng, 40), 0x600d, None)][:rng.choice([2, 3, 3])]
     if name == "sleep":        # senders that don't sleep; two that sleep in turn; one that waits for processes; one that waits until nobody else is awake
-        a, t = sender(rng, 1, 6); b, u = sender(rng, 1, 6); n = rng.choice([1, 20, 60]); m = rng.choice([5, 30]); ends = m + 8
+        a, t = sender(rng, 1, 6); b, u = sender(rng, 1, 6); n = rng.choice([1, 20, 60]); m = rng.choice([5, 30]); ends = m + 9     # with one for the character that is typed
         return [(sleepy(12, ends), 0x600d, (t + u) % 2**64), (a, 0x600d, None), (pair(True, 4, n, ends), 0x600d, None), (pair(False, 3, n, ends), 0x600d, None), (b, 0x600d, None), (patient(rng, m, ends), 0x600d, None), (last(ends), 0x600d, None)]
     if name == "typed":        # several programs sleep until something is typed; one is awake until all of them have ended their work.  It is the first, so that their messages can't get into the window of its loader
         n = rng.randrange(1, 5); ws = [[rng.getrandbits(64) | 1 for _ in range(8)] for _ in range(n)]; most = len(incoming(n, seed)) + n + 5
         return [(receiver(n), 0x600d, sum(map(sum, ws)) % 2**64)] + [(dozer(i, 1, ws[i], most), 0x600d, ("reads", n, seed)) for i in range(n)] + [(spin(rng, 300), 0x600d, None)]
+    if name == "rest":         # the same, but nobody stays awake: when all sleep, the kernel waits until something is typed
+        n = rng.randrange(1, 5); ws = [[rng.getrandbits(64) | 1 for _ in range(8)] for _ in range(n)]; most = len(incoming(n, seed)) + n + 5
+        return [(sleepy(n, 2 * most, True), 0x600d, sum(map(sum, ws)) % 2**64)] + [(rester(i, 1, ws[i], most), 0x600d, ("reads", n, seed)) for i in range(n)]
     if name == "stop": return [(evil(rng.choice(list(EVIL.values()))), 0, None) for _ in range(2)]     # everything is over soon
     if name.startswith("evil"):
         ks = list(EVIL)[int(name[4:]) * 6:][:6]
@@ -300,7 +310,7 @@ def write(name, div, seed, out="image.bin"):
     b = assemble(init([len(b) // 4096 for b in bs])) + assemble(loader(), 0x10000) + b"".join(bs)
     assert len(b) <= 65536 and len(assemble(loader(), 0x10000)) == 4096 and len(assemble(init([len(b) // 4096 for b in bs]))) == 4096, len(b)
     open(out, "wb").write(b.ljust(65536, b"\0"))
-    open("serial.in", "wb").write(typed(ps))
+    open("serial.in", "wb").write(typed(ps) or (b"!" if name == "sleep" else b""))
     open("divisor.bin", "wb").write(struct.pack("<H", div))
     return ps
 if __name__ == "__main__": write(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]))

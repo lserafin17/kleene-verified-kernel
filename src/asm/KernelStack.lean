@@ -5,7 +5,7 @@
   This file depends on code under INRIA's non-commercial license (see ../README.md).
 
   `need` says what the external functions need: `user` 96 bytes, that is the return address and the 88 bytes that `Called` in
-  `UserCode.lean` asks for; and 416 for `putc` and `getc`, whose machine code isn't verified: as much as doesn't change the bound,
+  `UserCode.lean` asks for; and 416 for `putc`, `getc` and `rest`, whose machine code isn't verified: as much as doesn't change the bound,
   because the kernel calls them from its main loop.
 
   Main theorems: `kernel_fits` (the check; the bound is the number `stack`), `kernel_bounded` (on a machine with that many
@@ -52,7 +52,7 @@ theorem kernel_small (law : Lawful X img U) (hi : ∀ i, i < 8192 → img i < 2 
     ∀ beh, program_behaves (Bounded.semantics cfg (outer U) need stack (kernelAsm img)) beh → ∃ s0, Trap.Boots 0 X (Trap.image 0 img) pc s0 ∧
       ((∃ t s, beh = .Terminates t (I 0) ∧ Told X img U s0 t s ∧ s.c = 0) ∨ ∃ T, beh = .Reacts T ∧ ∀ n, Sofar X img U s0 ((List.range n).map T)) :=
   ⟨Behaviors.program_behaves_exists _, fun _ h => kernel_asm (kernel_compiled img) law hi (by decide) ((kernel_bounded law hi).1 h)⟩
-/-- **At no moment are more than `stack` bytes in use**: after any run from the start, whatever programs do, for any number of system calls and interrupts; and when `user`, `putc` or `getc` is called, there is still room for what it needs -/
+/-- **At no moment are more than `stack` bytes in use**: after any run from the start, whatever programs do, for any number of system calls and interrupts; and when `user`, `putc`, `getc` or `rest` is called, there is still room for what it needs -/
 theorem kernel_never_exceeds (law : Lawful X img U) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) {s0 t s n} (i : X86.Asm.initial_state (kernelAsm img) s0) (h : Uses cfg (outer U) (Globalenvs.Genv.globalenv (kernelAsm img)) s0 t s n) :
     n ≤ stack ∧ ∀ t' s', X86.Asm.step cfg (outer U) (Globalenvs.Genv.globalenv (kernelAsm img)) s t' s' → t' ≠ E0 → n + needs need (Globalenvs.Genv.globalenv (kernelAsm img)) s ≤ stack := by
   obtain ⟨fs, c, t⟩ := kernel_compiled img

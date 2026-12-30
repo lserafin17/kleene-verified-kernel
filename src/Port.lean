@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: Apache-2.0
 /-
-  The machine code of `putc` and `getc`, the two external functions by which the kernel (`KernelMain.lean` in clight/) writes and reads characters: 17 instructions, `in` and `out` among them, a model of the
+  The machine code of `putc`, `getc` and `rest`, the three external functions by which the kernel (`KernelMain.lean` in clight/) writes and reads characters, and waits for one when all programs sleep: 22 instructions, `in` and `out` among them, a model of the
   serial port that they use, and the proof that they do what the kernel's theorems assume of them.
 
     Part 1  the port
@@ -11,8 +11,8 @@
     Part 6  examples
 
   Main theorems: `io_step` (from the call to the return no step fails: no fault, no character written while the port is busy, none fetched when there is none; the next step always exists; and when they return, `Done` holds: the caller finds rsp, the registers that belong to it, its
-  whole stack, the direction flag and the page tables as they were, exactly one character has gone out, the low byte of rdi; or the answer is the character that has come in, or 256 if there was none), `Done.kept` (which is what `Kept` in UserCode.lean asks),
-  `io_ends` (`getc` returns after at most nine instructions; so does `putc`, as soon as the port is ready, whatever it does on its own meanwhile), `get_sure` (`getc` answers 256 only if nothing had come in when it was called).
+  whole stack, the direction flag and the page tables as they were, exactly one character has gone out, the low byte of rdi; or the answer is the character that has come in, or 256 if there was none; and `rest` leaves the port as it is, with a character that has come in), `Done.kept` (which is what `Kept` in UserCode.lean asks),
+  `io_ends` (`getc` returns after at most nine instructions; so does `putc`, as soon as the port is ready, and `rest`, as soon as something has come in, whatever the port does on its own meanwhile), `get_sure` (`getc` answers 256 only if nothing had come in when it was called).
   asm/PortStack.lean puts this code under the compiled kernel.
   Trusted: Parts 1 and 3, on top of Part 2 of Entry.lean.
 -/
@@ -45,19 +45,20 @@ abbrev statusPort : Nat := 1021
 /-- the instructions: a number into a register; a register into another; a byte from the port dx to al, and from al to the port dx; whether bit `b` of al is 0 (the flag ZF); a jump if so; and return -/
 inductive PInstr | movi (r n : Nat) | mov (d r : Nat) | inb | outb | testb (b : Nat) | jz (l : Nat) | ret
   deriving DecidableEq, Repr
-/-- **The code.**  0: `putc`, which waits until the port is ready and writes the low byte of rdi.  8: `getc`, which looks once, and answers 256 if nothing has come in.  Register 0 is rax, 3 is rdx, 5 is rdi. -/
+/-- **The code.**  0: `putc`, which waits until the port is ready and writes the low byte of rdi.  8: `getc`, which looks once, and answers 256 if nothing has come in.  17: `rest`, which waits until something has come in, and leaves it there.  Register 0 is rax, 3 is rdx, 5 is rdi. -/
 def pcode : List PInstr := [
   .movi 3 statusPort, .inb, .testb 5, .jz 1, .mov 0 5, .movi 3 dataPort, .outb, .ret,
-  .movi 3 statusPort, .inb, .testb 0, .movi 0 256, .jz 16, .movi 3 dataPort, .movi 0 0, .inb, .ret]
-/-- a call: of `putc` with a character, or of `getc` -/
-inductive Call | put (c : Nat) | get
+  .movi 3 statusPort, .inb, .testb 0, .movi 0 256, .jz 16, .movi 3 dataPort, .movi 0 0, .inb, .ret,
+  .movi 3 statusPort, .inb, .testb 0, .jz 18, .ret]
+/-- a call: of `putc` with a character, of `getc`, or of `rest` -/
+inductive Call | put (c : Nat) | get | rest
   deriving DecidableEq, Repr
 /-- where the code begins -/
-def Call.start : Call → Nat | .put _ => 0 | .get => 8
+def Call.start : Call → Nat | .put _ => 0 | .get => 8 | .rest => 17
 /-- what the kernel's record (`Io`) has for a call that is answered with `x` -/
-def Call.io : Call → Nat → List Io | .put c, _ => [.out c] | .get, x => [.inp x]
-/-- what the port has to do with an entry of the kernel's record: the low byte has gone out, or a character has been fetched, but not if the answer was that there is none -/
-def onWire : Io → Option Io | .out c => some (.out (c % 256)) | .inp x => if x < 256 then some (.inp x) else none
+def Call.io : Call → Nat → List Io | .put c, _ => [.out c] | .get, x => [.inp x] | .rest, _ => [.rest]
+/-- what the port has to do with an entry of the kernel's record: the low byte has gone out, or a character has been fetched, but not if the answer was that there is none; nothing while the kernel rests -/
+def onWire : Io → Option Io | .out c => some (.out (c % 256)) | .inp x => if x < 256 then some (.inp x) else none | .rest => none
 
 /-! ## Part 3. The processor -/
 /-- where the instructions are, in the part of the kernel's memory that `Lay` allows -/
@@ -99,7 +100,7 @@ inductive PStep (y : PLay) (u : ULay) (p : Nat) : Cpu → Uart → Option (At ×
 
 /-! ## Part 4. What is true at each instruction -/
 /-- what has gone over the wire when the code returns with `x` in rax: the low byte of rdi, or the character that is the answer -/
-def Call.wired (c : Nat) : Call → Nat → List Io | .put _, _ => [.out (c % 256)] | .get, x => (Call.get.io x).filterMap onWire
+def Call.wired (c : Nat) : Call → Nat → List Io | .put _, _ => [.out (c % 256)] | .get, x => (Call.get.io x).filterMap onWire | .rest, _ => []
 /-- at instruction `pc`, after a call in state `s0`, when `w` had gone over the wire -/
 def Pos (s0 : Cpu) (w : List Io) (s : Cpu) (d : Uart) : Call → Nat → Prop
   | .put _, 0 => d.wire = w
@@ -119,6 +120,11 @@ def Pos (s0 : Cpu) (w : List Io) (s : Cpu) (d : Uart) : Call → Nat → Prop
   | .get, 14 => d.wire = w ∧ d.got.isSome = true ∧ s.g 3 = dataPort
   | .get, 15 => d.wire = w ∧ d.got.isSome = true ∧ s.g 3 = dataPort ∧ s.g 0 = 0
   | .get, 16 => s.g 0 ≤ 256 ∧ d.wire = w ++ (Call.get.io (s.g 0)).filterMap onWire
+  | .rest, 17 => d.wire = w
+  | .rest, 18 => d.wire = w ∧ s.g 3 = statusPort
+  | .rest, 19 => d.wire = w ∧ s.g 3 = statusPort ∧ ((s.g 0).testBit 0 = true → d.got.isSome = true)
+  | .rest, 20 => d.wire = w ∧ s.g 3 = statusPort ∧ (s.zf = false → d.got.isSome = true)
+  | .rest, 21 => d.wire = w ∧ d.got.isSome = true
   | _, _ => False
 /-- **What is true while the code runs**: only rax, rdx and the flags have changed -/
 structure Busy (s0 : Cpu) (w : List Io) (k : Call) (s : Cpu) (d : Uart) : Prop where
@@ -129,7 +135,7 @@ structure Busy (s0 : Cpu) (w : List Io) (k : Call) (s : Cpu) (d : Uart) : Prop w
   df : s.df = s0.df
   regs : ∀ r, r ≠ 0 → r ≠ 3 → s.g r = s0.g r
   pos : ∃ pc, s.mode = .kern pc ∧ Pos s0 w s d k pc
-/-- **What is true when it has returned**: the caller goes on at the address that was on its stack, rsp is right above it, all other registers but rax and rdx, its stack, its memory, the direction flag and CR3 are as they were, and over the wire has gone what the kernel's record says -/
+/-- **What is true when it has returned**: the caller goes on at the address that was on its stack, rsp is right above it, all other registers but rax and rdx, its stack, its memory, the direction flag and CR3 are as they were, and over the wire has gone what the kernel's record says; and `rest` returns only when a character is there -/
 structure Done (s0 : Cpu) (w : List Io) (k : Call) (s : Cpu) (d : Uart) : Prop where
   X : s.X = s0.X
   h : s.h = s0.h
@@ -141,6 +147,7 @@ structure Done (s0 : Cpu) (w : List Io) (k : Call) (s : Cpu) (d : Uart) : Prop w
   regs : ∀ r, r ≠ 0 → r ≠ 3 → r ≠ 7 → s.g r = s0.g r
   ans : k = .get → s.g 0 ≤ 256
   wire : d.wire = w ++ k.wired (s0.g 5) (s.g 0)
+  woke : k = .rest → d.got.isSome = true
 section
 variable {y : PLay} {u : ULay} {p : Nat} {s0 s s' : Cpu} {w : List Io} {k : Call} {d d' : Uart}
 theorem Own.refl (d : Uart) : Own d d := ⟨rfl, id, id⟩
@@ -159,7 +166,7 @@ theorem low_bit {x b i : Nat} (h : b < 256) (l : i < 8) : (low x b).testBit i = 
   rw [e] at this; rw [this]; simp [l]
 theorem nx_same {pc r v} : (nxt pc { s with g := upd s.g r v }).g r = v := upd_same _ _ _
 theorem nx_ne {pc q r v} (h : q ≠ r) : (nxt pc { s with g := upd s.g r v }).g q = s.g q := upd_ne _ _ h
-theorem pcode_lt {pc : Nat} (h : pc < 17) : ∃ i, pcode[pc]? = some i := ⟨_, List.getElem?_eq_getElem (by exact h)⟩
+theorem pcode_lt {pc : Nat} (h : pc < 22) : ∃ i, pcode[pc]? = some i := ⟨_, List.getElem?_eq_getElem (by exact h)⟩
 /-- the port can always say something about its state -/
 theorem says_some (d : Uart) : ∃ b, Says d b := by
   obtain ⟨f, g, w⟩ := d
@@ -228,11 +235,11 @@ theorem io_step (V : Sees p s.X s.h s.cr3) (o : u.all.on (s0.g 7) = true) (B : B
     obtain ⟨b, hb⟩ := says_some d
     exact ⟨fun g => by obtain ⟨_, _, h⟩ := key _ g; (cases h), ⟨_, .status m c e' hb⟩, fun s' d' g => by obtain ⟨b, h, e⟩ := key _ g; cases e; exact B1 b h, fun s' d' g => by obtain ⟨_, _, h⟩ := key _ g; cases h⟩
   -- the return
-  have rt : pcode[pc]? = some .ret → (k = .get → s.g 0 ≤ 256) → (d.wire = w ++ k.wired (s0.g 5) (s.g 0)) → Right y u p s0 w k s d := fun c an wi => by
+  have rt : pcode[pc]? = some .ret → (k = .get → s.g 0 ≤ 256) → (d.wire = w ++ k.wired (s0.g 5) (s.g 0)) → (k = .rest → d.got.isSome = true) → Right y u p s0 w k s d := fun c an wi wo => by
     have key : ∀ x, PStep y u p s d x → x = some (.back { s with ip := s.stk (s.g 7), g := upd s.g 7 (s.g 7 + 8) }, d) := fun x g => (g.inv m c fet).resolve_right fun n => n rd
     refine ⟨fun g => by (cases key _ g), ⟨_, .ret m c rd.1 rd.2⟩, fun s' d' g => by (cases key _ g), fun s' d' g => ?_⟩
     cases key _ g
-    exact ⟨a1, a2, a3, a4, a5, by show s.stk (s.g 7) = _; rw [a3, e7], by show upd s.g 7 (s.g 7 + 8) 7 = _; rw [upd_same, e7], fun r h0 h3 h7 => (upd_ne _ _ h7).trans (a6 r h0 h3), an, wi⟩
+    exact ⟨a1, a2, a3, a4, a5, by show s.stk (s.g 7) = _; rw [a3, e7], by show upd s.g 7 (s.g 7 + 8) 7 = _; rw [upd_same, e7], fun r h0 h3 h7 => (upd_ne _ _ h7).trans (a6 r h0 h3), an, wi, wo⟩
   -- only rax and rdx change
   have ch : ∀ {r v}, (r = 0 ∨ r = 3) → ∀ q, q ≠ 0 → q ≠ 3 → upd s.g r v q = s0.g q := fun h q h0 h3 => (upd_ne _ _ (by omega)).trans (a6 q h0 h3)
   unfold Pos at P
@@ -256,7 +263,7 @@ theorem io_step (V : Sees p s.X s.h s.cr3) (o : u.all.on (s0.g 7) = true) (B : B
       · rw [fr] at h; cases h
       · exact absurd e' h
     exact ⟨fun g => by (cases key _ g), ⟨_, .send m rfl e' fr⟩, fun s' d' g => by cases key _ g; exact ⟨a1, a2, a3, a4, a5, a6, _, rfl, by show d.wire ++ [Io.out (s.g 0 % 256)] = _; rw [w1, g0]⟩, fun s' d' g => by cases key _ g⟩
-  · exact rt rfl nofun P
+  · exact rt rfl nofun P nofun
   · exact pl rfl rfl trivial ⟨a1, a2, a3, a4, a5, ch (.inr rfl), _, rfl, P, nx_same⟩
   · exact st rfl P.2 fun b hb => ⟨a1, a2, a3, a4, a5, ch (.inl rfl), _, rfl, P.1, fun h => by
       have h : (upd s.g 0 (low (s.g 0) b) 0).testBit 0 = true := h
@@ -292,7 +299,16 @@ theorem io_step (V : Sees p s.X s.h s.cr3) (o : u.all.on (s0.g 7) = true) (B : B
     show _ = w ++ [Io.inp c.val].filterMap onWire
     have : onWire (.inp c.val) = some (.inp c.val) := if_pos l
     rw [List.filterMap_cons_some this]; rfl
-  · exact rt rfl (fun _ => P.1) P.2
+  · exact rt rfl (fun _ => P.1) P.2 nofun
+  · exact pl rfl rfl trivial ⟨a1, a2, a3, a4, a5, ch (.inr rfl), _, rfl, P, nx_same⟩
+  · exact st rfl P.2 fun b hb => ⟨a1, a2, a3, a4, a5, ch (.inl rfl), _, rfl, P.1, (nx_ne (by decide)).trans P.2, fun h => by
+      have h : (upd s.g 0 (low (s.g 0) b) 0).testBit 0 = true := h
+      rw [upd_same, low_bit hb.1 (by decide), hb.2.2] at h; exact h⟩
+  · exact pl rfl rfl trivial ⟨a1, a2, a3, a4, a5, a6, _, rfl, P.1, P.2.1, fun h => P.2.2 (by have h : (!(s.g 0).testBit 0) = false := h; simpa using h)⟩
+  · cases z : s.zf
+    · exact pl rfl rfl trivial ⟨a1, a2, a3, a4, a5, a6, 21, by show Mode.kern (if s.zf then 18 else 21) = _; rw [z]; rfl, P.1, P.2.2 z⟩
+    · exact pl rfl rfl trivial ⟨a1, a2, a3, a4, a5, a6, 18, by show Mode.kern (if s.zf then 18 else 21) = _; rw [z]; rfl, P.1, P.2.1⟩
+  · exact rt rfl nofun (P.1.trans (List.append_nil w).symm) fun _ => P.2
   · exact P.elim
 /-- **What is true after the return** (`Done`), in the form in which the caller of a function needs it: as `Kept` in UserCode.lean, for a caller that uses the kernel's own page tables -/
 theorem Done.kept {s0 s : Cpu} (D : Done s0 w k s d) (T : KTab s0.X) (c : s0.cr3 = kcr3) (f : s0.df = false) : UserCode.Kept u p s0 s where
@@ -311,9 +327,17 @@ inductive Ends (y : PLay) (u : ULay) (p : Nat) : Nat → Cpu → Uart → Prop
   | mk {n s d} : (∀ d1, Own d d1 → ¬ PStep y u p s d1 none) → (∀ d1, Own d d1 → ∃ x, PStep y u p s d1 (some x)) → (∀ d1 s' d', Own d d1 → PStep y u p s d1 (some (.code s', d')) → Ends y u p n s' d') → Ends y u p (n + 1) s d
 /-- how many steps are left, if the port is ready -/
 def rank (s : Cpu) : Nat → Nat
-  | 0 => 8 | 1 => 7 | 2 => if (s.g 0).testBit 5 then 6 else 9 | 3 => if s.zf then 8 else 5 | n => if n < 8 then 8 - n else 17 - n
+  | 0 => 8 | 1 => 7 | 2 => if (s.g 0).testBit 5 then 6 else 9 | 3 => if s.zf then 8 else 5
+  | 17 => 5 | 18 => 4 | 19 => if (s.g 0).testBit 0 then 3 else 6 | 20 => if s.zf then 5 else 2 | 21 => 1 | n => if n < 8 then 8 - n else 17 - n
+/-- **nobody has to be waited for**: the port is ready for the next character, for `putc`, or something has come in, for `rest` -/
+def Call.ready (d : Uart) : Call → Prop | .put _ => d.free = true | .get => True | .rest => d.got.isSome = true
+theorem Call.ready.own (h : k.ready d) (o : Own d d') : k.ready d' := by
+  cases k with
+  | put => exact o.free h
+  | get => trivial
+  | rest => exact o.got h
 /-- the port is ready for `putc` as long as the character hasn't gone out -/
-def Free (k : Call) (pc : Nat) (d : Uart) : Prop := k = .get ∨ 7 ≤ pc ∨ d.free = true
+def Free (k : Call) (pc : Nat) (d : Uart) : Prop := (∃ c, k = .put c ∧ 7 ≤ pc) ∨ k.ready d
 theorem ends (V : Sees p s0.X s0.h s0.cr3) (o : u.all.on (s0.g 7) = true) : ∀ n {s d pc}, Busy s0 w k s d → s.mode = .kern pc → Free k pc d → rank s pc ≤ n → Ends y u p n s d := by
   intro n
   induction n with
@@ -331,7 +355,7 @@ theorem ends (V : Sees p s0.X s0.h s0.cr3) (o : u.all.on (s0.g 7) = true) : ∀ 
     have B1 := B.own ow
     obtain ⟨nf, ex, co, _⟩ := io_step (y := y) V1 o B1
     have B2 := co _ _ g
-    have F1 : Free k pc d1 := F.imp id (Or.imp id ow.free)
+    have F1 : Free k pc d1 := F.imp id (·.own ow)
     have fet : ∀ b, b < 16 → s.at p (y.loc pc + b) .exec = true := Classical.byContradiction fun h => nf (.blind m h)
     -- an instruction that has nothing to do with the port
     have pl : ∀ {i s1 pc2}, pcode[pc]? = some i → plain pc s i = some s1 → (match i with | .inb | .outb | .ret => False | _ => True) → s1.mode = .kern pc2 → Free k pc2 d1 → rank s1 pc2 ≤ n → Ends y u p n s' d' := fun {i s1 pc2} c e t e2 f2 r2 => by
@@ -342,81 +366,102 @@ theorem ends (V : Sees p s0.X s0.h s0.cr3) (o : u.all.on (s0.g 7) = true) : ∀ 
     obtain ⟨_, _, _, _, _, _, pc', m', P⟩ := B1
     rw [m] at m'; cases m'
     have fr : ∀ {c}, k = .put c → pc < 7 → d1.free = true := fun e l => by
-      rcases F1 with h | h | h
-      · rw [e] at h; cases h
+      subst e
+      rcases F1 with ⟨_, _, h⟩ | h
       · omega
+      · exact h
+    have rs : k = .rest → d1.got.isSome = true := fun e => by
+      subst e
+      rcases F1 with ⟨_, h, _⟩ | h
+      · cases h
       · exact h
     unfold Pos at P
     split at P
-    · exact pl rfl rfl trivial rfl (.inr (.inr (fr rfl (by decide)))) (by simp only [rank] at r ⊢; omega)
+    · exact pl rfl rfl trivial rfl (.inr (fr rfl (by decide))) (by simp only [rank] at r ⊢; omega)
     · have f := fr rfl (by decide)
       rcases g.inv m rfl fet with ⟨b, _, h, e⟩ | ⟨_, _, _, h⟩ | ⟨_, h⟩ | ⟨h, _⟩
       · cases e
-        refine ih B2 rfl (.inr (.inr f)) ?_
+        refine ih B2 rfl (.inr f) ?_
         have e : (upd s.g 0 (low (s.g 0) b) 0).testBit 5 = true := by rw [upd_same, low_bit h.1 (by decide), h.2.1]; exact f
         show (if (upd s.g 0 (low (s.g 0) b) 0).testBit 5 = true then 6 else 9) ≤ n
         rw [if_pos e]; simp only [rank] at r; omega
       · rw [P.2] at h; cases h
       · rw [P.2] at h; cases h
       · rw [P.2] at h; exact absurd rfl h
-    · refine pl rfl rfl trivial rfl (.inr (.inr (fr rfl (by decide)))) ?_
+    · refine pl rfl rfl trivial rfl (.inr (fr rfl (by decide))) ?_
       show (if (!(s.g 0).testBit 5) = true then 8 else 5) ≤ n
       simp only [rank] at r
       cases h : (s.g 0).testBit 5 <;> simp [h] at r ⊢ <;> omega
     · have f := fr rfl (by decide)
       simp only [rank] at r
       cases z : s.zf <;> simp [z] at r
-      · exact pl (pc2 := 4) rfl rfl trivial (by show Mode.kern (if s.zf then 1 else 4) = _; rw [z]; rfl) (.inr (.inr f)) (by show 8 - 4 ≤ n; omega)
-      · exact pl (pc2 := 1) rfl rfl trivial (by show Mode.kern (if s.zf then 1 else 4) = _; rw [z]; rfl) (.inr (.inr f)) (by show 7 ≤ n; omega)
-    · exact pl rfl rfl trivial rfl (.inr (.inr (fr rfl (by decide)))) (by have r : 8 - 4 ≤ n + 1 := r; show 8 - 5 ≤ n; omega)
-    · exact pl rfl rfl trivial rfl (.inr (.inr (fr rfl (by decide)))) (by have r : 8 - 5 ≤ n + 1 := r; show 8 - 6 ≤ n; omega)
+      · exact pl (pc2 := 4) rfl rfl trivial (by show Mode.kern (if s.zf then 1 else 4) = _; rw [z]; rfl) (.inr f) (by show 8 - 4 ≤ n; omega)
+      · exact pl (pc2 := 1) rfl rfl trivial (by show Mode.kern (if s.zf then 1 else 4) = _; rw [z]; rfl) (.inr f) (by show 7 ≤ n; omega)
+    · exact pl rfl rfl trivial rfl (.inr (fr rfl (by decide))) (by have r : 8 - 4 ≤ n + 1 := r; show 8 - 5 ≤ n; omega)
+    · exact pl rfl rfl trivial rfl (.inr (fr rfl (by decide))) (by have r : 8 - 5 ≤ n + 1 := r; show 8 - 6 ≤ n; omega)
     · have e' : s.g 3 % 65536 = dataPort := by rw [P.2.2.2]; rfl
       rcases g.inv m rfl fet with h | h | h
-      · cases h; exact ih B2 rfl (.inr (.inl (Nat.le_refl _))) (by have r : 8 - 6 ≤ n + 1 := r; show 8 - 7 ≤ n; omega)
+      · cases h; exact ih B2 rfl (.inl ⟨_, rfl, Nat.le_refl _⟩) (by have r : 8 - 6 ≤ n + 1 := r; show 8 - 7 ≤ n; omega)
       · rw [P.2.1] at h; cases h
       · exact absurd e' h
     · exfalso; have h := g.inv m rfl fet
       rcases h with h | h
       · cases h
       · exact nf (.noret m rfl h)
-    · exact pl rfl rfl trivial rfl (.inl rfl) (by have r : 17 - 8 ≤ n + 1 := r; show 17 - 9 ≤ n; omega)
+    · exact pl rfl rfl trivial rfl (.inr trivial) (by have r : 17 - 8 ≤ n + 1 := r; show 17 - 9 ≤ n; omega)
     · rcases g.inv m rfl fet with ⟨b, _, h, e⟩ | ⟨_, _, _, h⟩ | ⟨_, h⟩ | ⟨h, _⟩
-      · cases e; exact ih B2 rfl (.inl rfl) (by have r : 17 - 9 ≤ n + 1 := r; show 17 - 10 ≤ n; omega)
+      · cases e; exact ih B2 rfl (.inr trivial) (by have r : 17 - 9 ≤ n + 1 := r; show 17 - 10 ≤ n; omega)
       · rw [P.2] at h; cases h
       · rw [P.2] at h; cases h
       · rw [P.2] at h; exact absurd rfl h
-    · exact pl rfl rfl trivial rfl (.inl rfl) (by have r : 17 - 10 ≤ n + 1 := r; show 17 - 11 ≤ n; omega)
-    · exact pl rfl rfl trivial rfl (.inl rfl) (by have r : 17 - 11 ≤ n + 1 := r; show 17 - 12 ≤ n; omega)
+    · exact pl rfl rfl trivial rfl (.inr trivial) (by have r : 17 - 10 ≤ n + 1 := r; show 17 - 11 ≤ n; omega)
+    · exact pl rfl rfl trivial rfl (.inr trivial) (by have r : 17 - 11 ≤ n + 1 := r; show 17 - 12 ≤ n; omega)
     · have r : 17 - 12 ≤ n + 1 := r
       cases z : s.zf
-      · exact pl (pc2 := 13) rfl rfl trivial (by show Mode.kern (if s.zf then 16 else 13) = _; rw [z]; rfl) (.inl rfl) (by show 17 - 13 ≤ n; omega)
-      · exact pl (pc2 := 16) rfl rfl trivial (by show Mode.kern (if s.zf then 16 else 13) = _; rw [z]; rfl) (.inl rfl) (by show 17 - 16 ≤ n; omega)
-    · exact pl rfl rfl trivial rfl (.inl rfl) (by have r : 17 - 13 ≤ n + 1 := r; show 17 - 14 ≤ n; omega)
-    · exact pl rfl rfl trivial rfl (.inl rfl) (by have r : 17 - 14 ≤ n + 1 := r; show 17 - 15 ≤ n; omega)
+      · exact pl (pc2 := 13) rfl rfl trivial (by show Mode.kern (if s.zf then 16 else 13) = _; rw [z]; rfl) (.inr trivial) (by show 17 - 13 ≤ n; omega)
+      · exact pl (pc2 := 16) rfl rfl trivial (by show Mode.kern (if s.zf then 16 else 13) = _; rw [z]; rfl) (.inr trivial) (by show 17 - 16 ≤ n; omega)
+    · exact pl rfl rfl trivial rfl (.inr trivial) (by have r : 17 - 13 ≤ n + 1 := r; show 17 - 14 ≤ n; omega)
+    · exact pl rfl rfl trivial rfl (.inr trivial) (by have r : 17 - 14 ≤ n + 1 := r; show 17 - 15 ≤ n; omega)
     · have e' : s.g 3 % 65536 = dataPort := by rw [P.2.2.1]; rfl
       rcases g.inv m rfl fet with ⟨_, h, _⟩ | ⟨c', h, e, _⟩ | ⟨h, _⟩ | ⟨_, h⟩
       · rw [e'] at h; cases h
-      · cases e; exact ih B2 rfl (.inl rfl) (by have r : 17 - 15 ≤ n + 1 := r; show 17 - 16 ≤ n; omega)
+      · cases e; exact ih B2 rfl (.inr trivial) (by have r : 17 - 15 ≤ n + 1 := r; show 17 - 16 ≤ n; omega)
       · have := P.2.1; rw [h] at this; cases this
       · exact absurd e' h
     · exfalso; have h := g.inv m rfl fet
       rcases h with h | h
       · cases h
       · exact nf (.noret m rfl h)
+    · exact pl rfl rfl trivial rfl (.inr (rs rfl)) (by have r : 5 ≤ n + 1 := r; show 4 ≤ n; omega)
+    · have f := rs rfl
+      rcases g.inv m rfl fet with ⟨b, _, h, e⟩ | ⟨_, _, _, h⟩ | ⟨_, h⟩ | ⟨h, _⟩
+      · cases e
+        refine ih B2 rfl (.inr f) ?_
+        have e : (upd s.g 0 (low (s.g 0) b) 0).testBit 0 = true := by rw [upd_same, low_bit h.1 (by decide), h.2.2]; exact f
+        show (if (upd s.g 0 (low (s.g 0) b) 0).testBit 0 = true then 3 else 6) ≤ n
+        rw [if_pos e]; have r : 4 ≤ n + 1 := r; omega
+      · rw [P.2] at h; cases h
+      · rw [P.2] at h; cases h
+      · rw [P.2] at h; exact absurd rfl h
+    · refine pl rfl rfl trivial rfl (.inr (rs rfl)) ?_
+      show (if (!(s.g 0).testBit 0) = true then 5 else 2) ≤ n
+      simp only [rank] at r
+      cases h : (s.g 0).testBit 0 <;> simp [h] at r ⊢ <;> omega
+    · have f := rs rfl
+      simp only [rank] at r
+      cases z : s.zf <;> simp [z] at r
+      · exact pl (pc2 := 21) rfl rfl trivial (by show Mode.kern (if s.zf then 18 else 21) = _; rw [z]; rfl) (.inr f) (by show 1 ≤ n; omega)
+      · exact pl (pc2 := 18) rfl rfl trivial (by show Mode.kern (if s.zf then 18 else 21) = _; rw [z]; rfl) (.inr f) (by show 4 ≤ n; omega)
+    · exfalso; have h := g.inv m rfl fet
+      rcases h with h | h
+      · cases h
+      · exact nf (.noret m rfl h)
     · exact P.elim
-/-- **The code comes to its end**: wherever it is, after at most nine more instructions, if it is that of `getc`, or if the port is ready for the next character.  Until then `putc` asks again and again, as `io_step` says -/
-theorem io_ends (V : Sees p s0.X s0.h s0.cr3) (o : u.all.on (s0.g 7) = true) (B : Busy s0 w k s d) (f : k = .get ∨ d.free = true) : Ends y u p 9 s d := by
+/-- **The code comes to its end**: wherever it is, after at most nine more instructions, if nobody has to be waited for (`Call.ready`): `getc` always does, `putc` if the port is ready for the next character, and `rest` if something has come in.  Until then `putc` and `rest` ask again and again, as `io_step` says -/
+theorem io_ends (V : Sees p s0.X s0.h s0.cr3) (o : u.all.on (s0.g 7) = true) (B : Busy s0 w k s d) (f : k.ready d) : Ends y u p 9 s d := by
   obtain ⟨pc, m, _⟩ := B.pos
-  refine ends V o 9 B m (f.imp id .inr) ?_
-  unfold rank; split
-  · decide
-  · decide
-  · split <;> decide
-  · split <;> decide
-  · split
-    · omega
-    · -- `getc` begins at 8
-      omega
+  refine ends V o 9 B m (.inr f) ?_
+  unfold rank; split <;> first | decide | (split <;> first | decide | omega)
 /-- the code runs, any number of steps, and the port does what it likes in between -/
 inductive Path (y : PLay) (u : ULay) (p : Nat) (s : Cpu) (d : Uart) : Cpu → Uart → Prop
   | nil : Path y u p s d s d
@@ -497,6 +542,9 @@ theorem get_sure {s1 : Cpu} {d1 : Uart} (V : Sees p s0.X s0.h s0.cr3) (o : u.all
   obtain ⟨B, pc, m, H⟩ := key
   exact (sure_step (see B) o B m H).2 _ _ g
 end
+
+/-- `rest` never says anything: nothing goes over the wire, and nobody loses a character -/
+theorem Done.silent {u : ULay} {s0 s : Cpu} {w : List Io} {d : Uart} (D : Done s0 w .rest s d) : d.wire = w ∧ d.got.isSome = true := ⟨D.wire.trans (List.append_nil w), D.woke rfl⟩
 
 /-! ## Part 6. Examples -/
 /-- **Why `putc` has to look first**: if it went right to the instruction `out`, a character could be lost -/

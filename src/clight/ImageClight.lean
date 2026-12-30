@@ -98,10 +98,11 @@ theorem outerI_ext {ef ge vs m t v m'} (h : external_call (outerI img id U) ef g
 /-- ... and the other way round, if it isn't a call of `user` -/
 theorem ext_outerI {ef ge vs m t v m'} (h : external_call (outer U) ef ge vs m t v m') (n : ∀ w c r, t ≠ [handover userName 131463 w c r]) : external_call (outerI img id U) ef ge vs m t v m' := by
   have key : ∀ {nm sg}, (outer U).external.sem nm sg ge vs m t v m' → (outerI img id U).external.sem nm sg ge vs m t v m' := fun {nm sg} h => ⟨h, fun e => by
-    rcases h with ⟨_, H⟩ | ⟨⟨a, _⟩, _⟩ | ⟨⟨a, _⟩, _⟩
+    rcases h with ⟨_, H⟩ | ⟨⟨a, _⟩, _⟩ | ⟨⟨a, _⟩, _⟩ | ⟨⟨a, _⟩, _⟩
     · cases H; exact absurd rfl (n _ _ _)
     · exact absurd (e.symm.trans a) names
-    · exact absurd (e.symm.trans a) names_get⟩
+    · exact absurd (e.symm.trans a) names_get
+    · exact absurd (e.symm.trans a) names_rest⟩
   cases ef with
   | EF_external nm sg => exact key h
   | EF_builtin nm sg =>
@@ -162,11 +163,12 @@ theorem Rdy.loud {E} (R : Rdy img b E) : ∀ S', ¬ step2 (outer U) (kge fs img 
   cases g with
   | step_external_function _ _ _ _ _ _ _ _ _ _ h =>
     subst et
-    rcases h with ⟨_, H⟩ | ⟨⟨a, _⟩, _⟩ | ⟨⟨a, _⟩, _⟩
+    rcases h with ⟨_, H⟩ | ⟨⟨a, _⟩, _⟩ | ⟨⟨a, _⟩, _⟩ | ⟨⟨a, _⟩, _⟩
     · generalize et : E0 = t at H; cases H; cases et
     · exact absurd a names
     · exact absurd a names_get
-/-- **Where the program can be**: on its way to the end, to a call of `user`, or to one of `putc` or `getc` -/
+    · exact absurd a names_rest
+/-- **Where the program can be**: on its way to the end, to a call of `user`, or to one of `putc`, `getc` or `rest` -/
 def Way (fs : List function) (img : Nat → Nat) (pc : Nat) (X : X86.PMem) (U : World) (b : block) (S : state) : Prop :=
   (∃ k m, Steps (outer U) (kge fs img pc) k S (.Returnstate (.Vint (I 0)) .Kstop m)) ∨ (∃ s k E, Steps (outer U) (kge fs img pc) k S E ∧ Hands fs img pc X U b s E ∧ Rdy img b E) ∨
     ∃ why s1 k E, Steps (outer U) (kge fs img pc) k S E ∧ Puts fs img pc X U b why s1 E

@@ -40,7 +40,7 @@ theorem Opt.joins : Joins Opt.spots Opt.book Opt.rom Opt.text := ⟨by decide +k
 /-! ## The kernel in the file -/
 section
 variable {img : Nat → Nat} {x : Full}
-/-- **The kernel in the finished file, from `start64` on, for ever**: if the file is in memory and the start-up code comes next, in long mode and with the kernel's own page tables, then the machine gets to a state from which all holds that `WorksF` says: nothing ever fails; whenever a program runs, memory and registers show a state of the running system; a program always runs again, or the end comes, or `putc` waits for the port; and at the end no process is left.
+/-- **The kernel in the finished file, from `start64` on, for ever**: if the file is in memory and the start-up code comes next, in long mode and with the kernel's own page tables, then the machine gets to a state from which all holds that `WorksF` says: nothing ever fails; whenever a program runs, memory and registers show a state of the running system; a program always runs again, or the end comes, or the kernel waits for the port (`Waits`); and at the end no process is left.
     The page tables are those in the file, without the entry for low addresses (`after`) -/
 theorem kernel_starts (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (H : InFile spots book bootBytes text img x) :
     StartUp.Leads (fun x0 => @WorksF spots.stop (OneCpu.tabs (StartUp.after book x.p.st.mem)) img (spots.u spots_fine) (spots.y spots_fine) x0 ∧ x0.p.port.wire = x.p.port.wire) x :=

@@ -67,7 +67,7 @@ def judge(ps, timeout=60):
     # the console: the two upper bits of a character say which program has written it.  Each has written exactly its text, in order, and nobody else anything
     texts, out = [t for _, _, t in ps if isinstance(t, bytes)], open("serial.out", "rb").read()
     global written; written += len(out)
-    into = open("serial.in", "rb").read()
+    into = open("serial.in", "rb").read() if any(isinstance(t, tuple) for _, _, t in ps) else b""
     global read; read += len(into)
     if into:
         # readers write what they have read: each character has gone to exactly one of them, and each has got its characters in the order in which they came in
@@ -83,7 +83,7 @@ def judge(ps, timeout=60):
     if any(k[131447:131463]): bad.append("frames are counted for a process that isn't there")
     if any(k[:4]): bad.append(f"frames are lost: {sum(bin(x).count('1') for x in k[:4])}")
     return "; ".join(bad), count + (len(log),)
-SCEN = ["spin", "memory", "message", "family", "generations", "greedy", "stop", "console", "input", "parent", "sleep", "typed"] + [f"evil{i}" for i in range((len(programs.EVIL) + 5) // 6)]
+SCEN = ["spin", "memory", "message", "family", "generations", "greedy", "stop", "console", "input", "parent", "sleep", "typed", "rest"] + [f"evil{i}" for i in range((len(programs.EVIL) + 5) // 6)]
 if __name__ == "__main__":
     n, tot, fails = 0, [0] * 5, 0
     os.environ.pop("KEEP", None)

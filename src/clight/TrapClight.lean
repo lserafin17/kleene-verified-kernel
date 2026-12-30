@@ -4,7 +4,7 @@
   megabyte), and what one call of `trap`, `boot`, `console` or `hear` does there.
 
   Main theorems: `trap_clight`, `boot_clight`, `console_clight` and `hear_clight`: called from anywhere in a Clight program, in any memory that holds the
-  kernel's structure, the translated functions do exactly what `Step.trap`, `Boots`, `asked` and `hear_ends` in `Trap.lean` say, and end.
+  kernel's structure, the translated functions do exactly what `Step.trap`, `Boots`, `bidden` and `hear_ends` in `Trap.lean` say, and end.
   Whole programs are in `KernelMain.lean`.
 -/
 import ClightBoot
@@ -70,7 +70,7 @@ def progT : TModule := [
   ("fill", ⟨⟨4, Process.Trap.fill⟩, [.unit, .ptr (Phys.ty), .int usize, .ptr (.arr (.int u64) 8192), .int usize, .int usize, .bool, .int usize, .int u64, .int usize, .int usize, .ovf usize, .int usize, .ovf usize, .bool, .int usize, .int usize, .ovf usize, .int usize, .ovf usize, .bool, .ovf usize, .ptr (.int u64), .ptr (.arr (.int u64) 131072), .ptr (.int u64)]⟩),
   ("unpack", ⟨⟨4, Process.Trap.unpack⟩, [.int usize, .ptr (Kernel.ty), .int usize, .int usize, .int usize, .int usize, .ptr (Sys.ty), .bool, .int usize, .ptr (Phys.ty), .int usize, .int usize, .bool, .ovf usize, .unit, .ptr (Phys.ty), .int usize, .bool, .ptr (.arr (.int u64) 8192), .ptr (Sys.ty), .ptr (Sys.ty), .ptr (Phys.ty), .ptr (Sys.ty), .ptr (.arr (.int usize) 16), .ptr (.int usize), .ptr (Sys.ty), .ptr (Phys.ty), .ptr (.arr (.int u64) 8192)]⟩),
   ("boot", ⟨⟨2, Process.Trap.boot⟩, [.int usize, .ptr (Kernel.ty), .int usize, .bool, .int usize, .int u32, .bool, .int usize, .ptr (Sys.ty), .bool, .int usize, .bool, .int usize, .bool, .int usize, .int usize, .int usize, .int usize, .ovf usize, .ovf usize, .int usize, .ovf usize, .int usize, .ptr (.arr (.int u64) 4), .bool, .unit, .ptr (Sys.ty), .ptr (Sys.ty), .ptr (Phys.ty), .ptr (.arr (.int u64) 4), .ptr (.arr (.int usize) 16), .ptr (.int usize)]⟩),
-  ("console", ⟨⟨2, Process.Trap.console⟩, [.int usize, .ptr (Kernel.ty), .int usize, .bool, .bool, .int usize, .int usize, .bool, .int usize, .int u32, .bool, .bool, .int usize, .int usize, .bool, .int usize, .int usize, .bool, .bool, .int usize, .int usize, .bool, .ptr (.arr (.int usize) 18), .ptr (.int usize), .ptr (.arr (.int usize) 18), .ptr (.int usize), .ptr (.arr (.int usize) 18), .ptr (.int usize), .ptr (.arr (.int usize) 18), .ptr (.int usize)]⟩),
+  ("console", ⟨⟨2, Process.Trap.console⟩, [.int usize, .ptr (Kernel.ty), .int usize, .bool, .bool, .int usize, .int usize, .bool, .int usize, .int u32, .bool, .bool, .int usize, .int usize, .bool, .int usize, .int usize, .bool, .bool, .int usize, .int usize, .bool, .int usize, .bool, .int usize, .int usize, .bool, .bool, .bool, .int usize, .int usize, .bool, .bool, .int usize, .ptr (.arr (.int usize) 18), .ptr (.int usize), .ptr (.arr (.int usize) 18), .ptr (.int usize), .ptr (.arr (.int usize) 18), .ptr (.int usize), .ptr (.arr (.int usize) 18), .ptr (.int usize), .ptr (.int usize), .ptr (.arr (.int usize) 18), .ptr (.int usize), .ptr (.arr (.int usize) 16), .ptr (.int usize)]⟩),
   ("hear", ⟨⟨2, Process.Trap.hear⟩, [.unit, .ptr (Kernel.ty), .int usize, .int usize, .bool, .ptr (.arr (.int usize) 18), .ptr (.int usize)]⟩),
   ("leave", ⟨⟨2, Process.Trap.leave⟩, [.unit, .ptr (Kernel.ty), .int usize, .int usize, .bool, .int usize, .int usize, .int usize, .bool, .bool, .int usize, .int usize, .int usize, .ovf usize, .bool, .int usize, .int usize, .int usize, .int usize, .ovf usize, .bool, .int usize, .int usize, .ovf usize, .bool, .int usize, .bool, .ovf usize, .ptr (.arr (.int usize) 16), .ptr (.int usize), .int usize, .ptr (.arr (.int usize) 16), .ptr (.int usize)]⟩),
   ("adopt", ⟨⟨3, Process.Trap.adopt⟩, [.unit, .ptr (Kernel.ty), .int usize, .int usize, .int usize, .int usize, .bool, .int usize, .int usize, .ovf usize, .bool, .int usize, .int usize, .int usize, .ovf usize, .bool, .bool, .ptr (.arr (.int usize) 16), .ptr (.int usize), .int usize, .ptr (.arr (.int usize) 16), .ptr (.int usize)]⟩),
@@ -175,11 +175,11 @@ theorem boot_clight (X : X86.PMem) {H0 : Heap Val} {img : Nat → Nat} {h0 : Hea
   · obtain ⟨n, cv, m', st, Me', V⟩ := call_runs (xi := xi) (M := progT) (F := bootF) hK Lk I (two_args rfl hp) Me (kmap_sep b) (.inr rfl) r
     obtain ⟨lt, rfl⟩ := answer (V nofun) e
     exact ⟨⟨X, h', Trap.loadRegs 0 h', a⟩, ⟨h0, w, h', l, a, ⟨img, Im⟩, j, r, e, rfl⟩, lt, rfl, n, m', Me', st⟩
-/-- **`console` in Clight**: it ends, answers what the interrupted program asks to be written, and the memory is as before. -/
+/-- **`console` in Clight**: it ends, answers what the interrupted program asks of the outside world (`Trap.bidden`), and the memory is as before. -/
 theorem console_clight {X : X86.PMem} {H0 : Heap Val} {s : Trap.Mach} (hK : call_cont K0 = K0) (Lk : Linked halt ge progT) {cf} (I : IsFn halt progT "console" consoleF cf)
     (R : Trap.Reached 0 X H0 s) {why : Nat} (hy : why < 2 ^ 64) (Me : MR (sMap b Kernel.ty) (Trap.storeRegs 0 s.r s.h) m) :
     ∃ n m', MR (sMap b Kernel.ty) (Trap.storeRegs 0 s.r s.h) m' ∧
-      Steps xi ge n (.Callstate (.Internal cf) [.Vptr b Integers.Ptrofs.zero, .Vlong (L why)] K0 m) (.Returnstate (.Vlong (L (Trap.asked why s.r))) K0 m') := by
+      Steps xi ge n (.Callstate (.Internal cf) [.Vptr b Integers.Ptrofs.zero, .Vlong (L why)] K0 m) (.Returnstate (.Vlong (L (Trap.bidden 0 s.h why s.r))) K0 m') := by
   obtain ⟨w, l, run, e⟩ := Trap.console_ends R hy
   obtain ⟨n, cv, m', st, Me', V⟩ := call_runs (xi := xi) (M := progT) (F := consoleF) hK Lk I (two_args rfl hy) Me (kmap_sep b) (.inr rfl) run
   obtain ⟨_, rfl⟩ := answer (V nofun) e

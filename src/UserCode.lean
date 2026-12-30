@@ -87,7 +87,7 @@ inductive Phase | code (s0 s : Cpu) | back (s0 s : Cpu) | done (h : Heap Val)
 /-- what the compiled kernel does when it goes on: it calls `trap` with the answer of `user`, in Core MIR, when the registers of the program that are stored are `r` -/
 abbrev again (p : Nat) (s : Cpu) (r : Nat → Nat) : Cfg := enter prog "trap" (some 0) (storeRegs p r s.h) (argL [.ptr p, .int (s.g 0)]) []
 /-- the kernel writes or reads for the program whose registers are stored, if it asks for that (`Talks`); `r` are its registers then -/
-abbrev Hears (p : Nat) (s : Cpu) (o : List Io) (r : Nat → Nat) : Prop := Talks (s.g 0) (loadRegs p s.h) o r
+abbrev Hears (p : Nat) (s : Cpu) (o : List Io) (r : Nat → Nat) : Prop := Talks p s.h (s.g 0) (loadRegs p s.h) o r
 /-- **A step**, with what is written or read in it.  `none` is a fault or something else that must never happen.  What the compiled kernel does between two calls of `user` is one step: a character is written or read, if the program asks for
     that, and then `trap`, as `kernel_asm` in asm/KernelAsm.lean says, and then the next call, from anywhere on its stack and with anything in the other registers, or the end if the answer is 0.  But this is so only if it finds what it
     relies on (`Kept`). -/
@@ -140,7 +140,7 @@ def Round.ok (p : Nat) (X : PMem) (r : Round) (s1 : Mach) : Prop := r.c ≠ 0 �
 /-- **a history of the running system**, from `s` to `s'`: in each round a program does something, a character is written or read, if it asks for that, and then `trap` runs -/
 inductive Rounds (p : Nat) (X : PMem) : Mach → List Round → List Io → Mach → Prop
   | nil {s} : Rounds p X s [] [] s
-  | snoc {s l o r s1 o1 r1 s'} : Rounds p X s l o (handed p X r.h r.c) → r.ok p X s1 → Talks r.why s1.r o1 r1 → Trap.Step p { s1 with r := r1 } (.trap r.why) s' → Rounds p X s (l ++ [r]) (o ++ o1) s'
+  | snoc {s l o r s1 o1 r1 s'} : Rounds p X s l o (handed p X r.h r.c) → r.ok p X s1 → Talks p s1.h r.why s1.r o1 r1 → Trap.Step p { s1 with r := r1 } (.trap r.why) s' → Rounds p X s (l ++ [r]) (o ++ o1) s'
 
 /-- From `ph` the code of `user` gets to a phase with `Q`: on every path, after finitely many steps, and nothing bad happens on the way. -/
 inductive Lead (u : ULay) (p : Nat) (Q : Phase → Prop) : Phase → Prop
@@ -523,14 +523,16 @@ theorem trap_ready0 {s m h' l w} {why a : Nat} (F : Fine p X H0 s m) (u' : s.mod
   have gg := G q lv 17 (by decide)
   rw [I'.regq lv (by decide), if_pos (resumed_cur _ _)] at gg
   rw [gg]; exact Fl1 q hq (P.able hq)
-theorem Talks.congr {why : Nat} {r r1 r' : Nat → Nat} {o} (e : ∀ i, i < 18 → r i = r1 i) (T : Talks why r o r') : ∃ r1', Talks why r1 o r1' ∧ ∀ i, i < 18 → r' i = r1' i := by
+theorem Talks.congr {p why : Nat} {h h1 : Heap Val} {r r1 r' : Nat → Nat} {o} (A : Alone p h ↔ Alone p h1) (e : ∀ i, i < 18 → r i = r1 i) (T : Talks p h why r o r') : ∃ r1', Talks p h1 why r1 o r1' ∧ ∀ i, i < 18 → r' i = r1' i := by
   have ⟨a, b⟩ := asked_congr (why := why) e
+  have d : Dozes why r ↔ Dozes why r1 := by unfold Dozes; rw [e 0 (by decide), e 16 (by decide)]
   cases T with
-  | quiet h => exact ⟨r1, .quiet (b ▸ h), e⟩
+  | quiet h n => exact ⟨r1, .quiet (b ▸ h) (fun g => n ⟨d.2 g.1, A.2 g.2⟩), e⟩
   | out h => exact ⟨r1, b ▸ .out (b ▸ h), e⟩
   | inp h hx => exact ⟨_, .inp (a.1 h) hx, fun i l => by unfold upd; split; rfl; exact e i l⟩
+  | rest h n => exact ⟨r1, .rest (d.1 h) (A.1 n), e⟩
 /-- **What a program reads is, for the machine, something that it computes**: the state in which its registers are `r'` is as good as before -/
-theorem _root_.MIR.Calls.Paging.Process.Trap.Entry.Fine.heard {s m} {why : Nat} {o1 r'} (F : Fine p X H0 s m) (u' : s.mode = .user) (T : Talks why m.r o1 r') : Fine p X H0 { s with g := r' } { m with r := r' } := by
+theorem _root_.MIR.Calls.Paging.Process.Trap.Entry.Fine.heard {s m} {why : Nat} {o1 r'} (F : Fine p X H0 s m) (u' : s.mode = .user) (T : Talks p m.h why m.r o1 r') : Fine p X H0 { s with g := r' } { m with r := r' } := by
   have st := T.step (p := p) (F.user.1 u') F.reached.regs
   obtain ⟨S, K, I, Fl⟩ := F.inv
   obtain ⟨S', I', _⟩ := I.user st nofun
@@ -547,8 +549,8 @@ theorem load_stored (p r h) : ∀ i, i < 18 → loadRegs p (storeRegs p r h) i =
 /-- **What the compiled kernel does with the answer of `user`** leads to a state from which `user` can be called: a character is written or read, if the program asks for that, and then `trap` runs -/
 theorem trap_ready {s m h' l w} {sb : Cpu} {a : Nat} {o1 r} (F : Fine p X H0 s m) (u' : s.mode = .user) (eh : sb.h = storeRegs p m.r m.h) (hw : sb.g 0 < 2 ^ 64) (T : Hears p sb o1 r)
     (R : Runs prog (again p sb r) w (.done h' l)) (e : l 0 = .int a) :
-    ∃ r', Talks (sb.g 0) m.r o1 r' ∧ ∃ m', Trap.Step p { m with r := r' } (.trap (sb.g 0)) m' ∧ Ready' p X H0 m' ∧ m'.h = h' ∧ m'.c = a := by
-  obtain ⟨r', T', er⟩ := Talks.congr (r1 := m.r) (fun i hi => by rw [eh]; exact load_stored p m.r m.h i hi) T
+    ∃ r', Talks p m.h (sb.g 0) m.r o1 r' ∧ ∃ m', Trap.Step p { m with r := r' } (.trap (sb.g 0)) m' ∧ Ready' p X H0 m' ∧ m'.h = h' ∧ m'.c = a := by
+  obtain ⟨r', T', er⟩ := Talks.congr (r1 := m.r) (h1 := m.h) (by rw [eh]; exact alone_store) (fun i hi => by rw [eh]; exact load_stored p m.r m.h i hi) T
   unfold again at R
   rw [eh, store_twice, store_congr er] at R
   exact ⟨r', T', trap_ready0 (F.heard u' T') u' hw R e⟩
@@ -660,7 +662,7 @@ theorem user_never_fails {ph o1} (H : Hist u p X H0 pc m0 l o ph) : ¬ CStep u p
       have hw : s.g 0 < 2 ^ 64 := by have : s.g 0 < 4 := ok.2.2.2; omega
       -- with the registers that the program has when `trap` runs
       have key : ∀ {o1 r}, Hears p s o1 r → ∃ m', Reached p X H0 m' ∧ m'.c ≠ 0 ∧ again p s r = enter prog "trap" (some 0) (storeRegs p m'.r m'.h) (argL [.ptr p, .int (s.g 0)]) [] := fun T => by
-        obtain ⟨r', T', er⟩ := Talks.congr (r1 := m.r) (fun i hi => by rw [eh]; exact load_stored p m.r m.h i hi) T
+        obtain ⟨r', T', er⟩ := Talks.congr (r1 := m.r) (h1 := m.h) (by rw [eh]; exact alone_store) (fun i hi => by rw [eh]; exact load_stored p m.r m.h i hi) T
         have F' := F.heard u1 T'
         exact ⟨_, F'.reached, F'.user.1 u1, by unfold again; rw [eh, store_twice, store_congr er]⟩
       cases g with

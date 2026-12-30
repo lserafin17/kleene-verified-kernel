@@ -41,7 +41,7 @@ theorem since_tab {n : Nat} (T : KTab (now s.x.p)) : ∀ M, since s n M → KTab
   rw [e]; show KTab (OneCpu.tabs _); rw [Early.run_mem r]; exact T
 /-- **The kernel in the finished file, from its first instruction on, for ever, on a processor that remembers translations.**  The first fifteen instructions can be executed, and lead to a state with paging as the model of the page tables assumes (`long`), and with a CR4 that makes the processor forget at each write to CR3;
     from there, whatever the processor remembers from the time since the loader started the kernel, it gets, on every path, to a state from which all holds that `WorksT` says: nothing ever fails, whatever old entries of the page tables it uses; whenever a program runs, memory and registers show a state of the running system;
-    a program always runs again, or the end comes, or `putc` waits for the port; at the end no process is left; and at every moment whatever the processor remembers is current -/
+    a program always runs again, or the end comes, or the kernel waits for the port (`Waits`); at the end no process is left; and at every moment whatever the processor remembers is current -/
 theorem kernel_remembers (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (H : AtEntry spots front book frontBytes bootBytes text img s) : ∃ s', Early.run 15 s = some s' ∧ s'.long ∧
     TLeads (fun t0 => @WorksT spots.stop (OneCpu.tabs (StartUp.after book s.x.p.st.mem)) img (spots.u spots_fine) (spots.y spots_fine) t0 ∧ t0.x.p.port.wire = s.x.p.port.wire) ⟨s'.x, since s 15⟩ := by
   obtain ⟨s', r, l, _, I, p, m⟩ := H.front_ front_fine book_fine front_is

@@ -37,11 +37,11 @@ theorem Low.rom {S : Spots} {N : Nat} {r : Nat × Nat} (L : Low S N r) (ok : S.F
   · show x.toNat < S.int - 96 ∨ _; omega
   · show x.toNat < S.ksp ∨ _; omega
   · show x.toNat < S.lo ∨ _; omega
-/-- the bytes in the order of their addresses: the start-up code, with instructions 96 and 97 of the list, comes first -/
-def inOrder (l : List (Nat × List Nat)) : List (Nat × List Nat) := (l.drop 96).take 2 ++ (l.take 96 ++ l.drop 98)
+/-- the bytes in the order of their addresses: the start-up code, with instructions 101 and 102 of the list, comes first -/
+def inOrder (l : List (Nat × List Nat)) : List (Nat × List Nat) := (l.drop 101).take 2 ++ (l.take 101 ++ l.drop 103)
 theorem in_order {l : List (Nat × List Nat)} {x} (h : x ∈ l) : x ∈ inOrder l := by
-  have e : l = l.take 96 ++ ((l.drop 96).take 2 ++ l.drop 98) := by
-    rw [show l.drop 98 = (l.drop 96).drop 2 by rw [List.drop_drop], List.take_append_drop, List.take_append_drop]
+  have e : l = l.take 101 ++ ((l.drop 101).take 2 ++ l.drop 103) := by
+    rw [show l.drop 103 = (l.drop 101).drop 2 by rw [List.drop_drop], List.take_append_drop, List.take_append_drop]
   rw [e] at h
   unfold inOrder
   simp only [List.mem_append] at h ⊢
@@ -111,7 +111,7 @@ theorem Opt.text_tidy : tidy Opt.rom Opt.text = true := by kernel_true
 section
 variable {img : Nat → Nat} {b : Proc}
 /-- **The kernel in the finished file, as bytes, for ever**: if the start-up code has got to its last two instructions in a state as `Start` says, and memory contains the bytes `text`, then the machine that executes the bytes in its memory gets to a state from which all holds that `WorksB` says:
-    nothing ever fails; whenever a program runs, memory and registers show a state of the running system; a program always runs again, or the end comes, or `putc` waits for the port; and at the end, behind this `call`, no process is left -/
+    nothing ever fails; whenever a program runs, memory and registers show a state of the running system; a program always runs again, or the end comes, or the kernel waits for the port (`Waits`); and at the end, behind this `call`, no process is left -/
 theorem kernel_bytes (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (H : Start spots img b) (T : Holds text b.st.mem) :
     LeadsB (spots.u spots_fine) (fun b0 => @WorksB spots.stop (OneCpu.tabs b.st.mem) img (spots.u spots_fine) (spots.y spots_fine) b0 ∧ b0.port.wire = b.port.wire) b :=
   linked_bytes (cs := consts) spots_fine (@kernel_fair spots.stop img) (kernel_checks img) (okR_ok (loadableR img) (asm_is img)) (okR_ok (fitsR img) (asm_is img)) (by rw [heart_is]; exact okR_ok (gatesR img) (asm_is img)) (kernel_vars img) hi rom_low (text_is img) text_tidy H T

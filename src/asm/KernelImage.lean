@@ -51,7 +51,7 @@ theorem Opt.kernel_vars (img : Nat → Nat) : ∀ id v, (id, AST.globdef.Gvar v)
 section
 variable {img : Nat → Nat} {b : Proc}
 /-- **The kernel in the finished file, from the end of the start-up code on, for ever**: if the start-up code has got to its last two instructions, `lea` and `call`, in a state as `Start` says, and the instructions are those that `Spots.whole` lists, then the machine gets to a state from which all holds that `Works` says:
-    nothing ever fails; whenever a program runs, memory and registers show a state of the running system; a program always runs again, or the end comes, or `putc` waits for the port; and at the end, behind this `call`, no process is left -/
+    nothing ever fails; whenever a program runs, memory and registers show a state of the running system; a program always runs again, or the end comes, or the kernel waits for the port (`Waits`); and at the end, behind this `call`, no process is left -/
 theorem kernel_image (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (H : Start spots img b) :
     OneCpu.Leads (spots.u spots_fine) (spots.code spots_fine (kernelAsm img)) (fun b0 => @Works spots.stop (OneCpu.tabs b.st.mem) img (spots.u spots_fine) (spots.y spots_fine) (spots.code spots_fine (kernelAsm img)) b0 ∧ b0.port.wire = b.port.wire) b :=
   @kernel_called spots.stop _ _ _ _ _ img hi (linked_waits spots_fine (@kernel_fair spots.stop img) (kernel_checks img) (okR_ok (loadableR img) (asm_is img)) (okR_ok (fitsR img) (asm_is img)) (by rw [heart_is]; exact okR_ok (gatesR img) (asm_is img)) (kernel_vars img) hi H)
