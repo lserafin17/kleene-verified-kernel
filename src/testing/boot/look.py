@@ -72,7 +72,7 @@ def look(opt, ps, e, y):
         g.cmd("s")
         r1 = regs(q); g.cmd("s"); r2 = regs(q)
         if r1[:2] != (y["call"], e.sym["own_top"]): bad.append("after lea")
-        if r2[:2] != (e.sym["f62"], e.sym["own_top"] - 8) or struct.unpack("<Q", q.mem(e.sym["own_top"] - 8 - KV, 8))[0] != y["stop"]: bad.append("after call")
+        if r2[:2] != (e.sym["f64"], e.sym["own_top"] - 8) or struct.unpack("<Q", q.mem(e.sym["own_top"] - 8 - KV, 8))[0] != y["stop"]: bad.append("after call")
         g.cmd("c", False); t0 = time.time()
         while "HLT=1" not in q.hmp("info registers"):
             if time.time() - t0 > 60: bad.append("didn't halt"); break
@@ -88,7 +88,7 @@ def look(opt, ps, e, y):
 n = fails = chars = 0
 for opt in ("false", "true"):
     e = places.Elf(f"plain_{opt}.elf"); env = {**os.environ, "PLAIN": "1", "OPT": opt, "KEEP": ""}
-    call = [a for a in e.addr if e.ins[a].startswith("call") and e.ins[a].endswith("<f62>")][0]
+    call = [a for a in e.addr if e.ins[a].startswith("call") and e.ins[a].endswith("<f64>")][0]
     y = {"call": call, "at": max(a for a in e.addr if a < call), "stop": e.next[call], "boot": [int(l.split()[0]) for l in places.listing("boot", opt)]}
     y["boot"].append(y["at"])
     y["idt"] = [e.sym[t] if t in e.sym else int(t) for l in open("user.s").read().split("idt_table:")[1].splitlines() if l.startswith(".quad") for t in l[6:].split(", ")]
@@ -96,7 +96,7 @@ for opt in ("false", "true"):
         for name in run.SCEN:
             ps = programs.write(name, [40, 7 if opt == "true" else 10, 100, 15, 23][seed % 5], seed)
             subprocess.run(["sh", "build_cc.sh"], check=True, env=env); env["KEEP"] = "1"
-            f = places.Elf("kernel.elf"); f.sym["code_end"] = max(f.sym[s] for s in f.sym if s[0] == "f" and s[1:].isdigit() and s != "f63")
+            f = places.Elf("kernel.elf"); f.sym["code_end"] = max(f.sym[s] for s in f.sym if s[0] == "f" and s[1:].isdigit() and s != "f65")
             if any(f.sym[s] != a for s, a in e.sym.items()): print("the image has moved something"); fails += 1
             bad, c = look(opt, ps, f, y); n += 1; fails += bool(bad); chars += c
             print(opt, name, seed, "; ".join(bad) or "ok", flush=True)

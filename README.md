@@ -6,7 +6,7 @@ Everything is written in Lean 4 (the version in `src/lean-toolchain`).
 
 It is work in progress and not for use in production. What is proved, what was only compared or tested, and what is
 trusted, is said file by file in [`src/README.md`](src/README.md). In short, for the kernel in `src/Trap.lean`, which has
-processes, page tables, messages, a scheduler, a console and input:
+processes, page tables, messages, a scheduler, programs that sleep, a console and input:
 
 - its functions, as rustc's MIR has them after an unverified translation, are proved correct in the logic
   (`src/Trap.lean`), then as Clight (`src/clight/KernelMain.lean`), as assembly made by CompCert4Lean's verified compiler

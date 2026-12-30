@@ -114,11 +114,11 @@ variable {img : Nat → Nat} {b : Proc}
     nothing ever fails; whenever a program runs, memory and registers show a state of the running system; a program always runs again, or the end comes, or `putc` waits for the port; and at the end, behind this `call`, no process is left -/
 theorem kernel_bytes (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (H : Start spots img b) (T : Holds text b.st.mem) :
     LeadsB (spots.u spots_fine) (fun b0 => @WorksB spots.stop (OneCpu.tabs b.st.mem) img (spots.u spots_fine) (spots.y spots_fine) b0 ∧ b0.port.wire = b.port.wire) b :=
-  linked_bytes (cs := consts) spots_fine (@kernel_fair spots.stop img) (kernel_checks img) (okR_ok (loadableR img) (asm_is img)) (okR_ok (fitsR img) (asm_is img)) (by rw [heart63]; exact okR_ok (gatesR img) (asm_is img)) (kernel_vars img) hi rom_low (text_is img) text_tidy H T
+  linked_bytes (cs := consts) spots_fine (@kernel_fair spots.stop img) (kernel_checks img) (okR_ok (loadableR img) (asm_is img)) (okR_ok (fitsR img) (asm_is img)) (by rw [heart_is]; exact okR_ok (gatesR img) (asm_is img)) (kernel_vars img) hi rom_low (text_is img) text_tidy H T
 /-- ... and compiled with CompCert's optimizations -/
 theorem Opt.kernel_bytes (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (H : Start Opt.spots img b) (T : Holds Opt.text b.st.mem) :
     LeadsB (Opt.spots.u Opt.spots_fine) (fun b0 => @WorksB Opt.spots.stop (OneCpu.tabs b.st.mem) img (Opt.spots.u Opt.spots_fine) (Opt.spots.y Opt.spots_fine) b0 ∧ b0.port.wire = b.port.wire) b :=
-  linked_bytes (cs := Opt.consts) Opt.spots_fine (@Opt.kernel_fair Opt.spots.stop img) (Opt.kernel_checks img) (okR_ok (Opt.loadableR img) (Opt.asm_is img)) (okR_ok (Opt.fitsR img) (Opt.asm_is img)) (by rw [heart63]; exact okR_ok (Opt.gatesR img) (Opt.asm_is img)) (Opt.kernel_vars img) hi Opt.rom_low (Opt.text_is img) Opt.text_tidy H T
+  linked_bytes (cs := Opt.consts) Opt.spots_fine (@Opt.kernel_fair Opt.spots.stop img) (Opt.kernel_checks img) (okR_ok (Opt.loadableR img) (Opt.asm_is img)) (okR_ok (Opt.fitsR img) (Opt.asm_is img)) (by rw [heart_is]; exact okR_ok (Opt.gatesR img) (Opt.asm_is img)) (Opt.kernel_vars img) hi Opt.rom_low (Opt.text_is img) Opt.text_tidy H T
 end
 /-- **There are states with these bytes in memory as `Start` asks for them**, for any image -/
 theorem bytes_start {S : Spots} {N : Nat} {r : Nat × Nat} {l : List (Nat × List Nat)} (ok : S.Fine N) (L : Low S N r) (t : tidy r l = true) {img : Nat → Nat} (hi : ∀ i, i < 8192 → img i < 2 ^ 64) : ∃ b, Start S img b ∧ Holds l b.st.mem ∧ b.port = ⟨true, none, []⟩ := by

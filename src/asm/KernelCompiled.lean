@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
-  The running kernel (processes, system calls, interrupts, scheduler, console; 46 functions) as one
+  The running kernel (processes, system calls, interrupts, scheduler, console; 48 functions) as one
   given assembly program, without the assumption that compilation succeeds.
   This file depends on code under INRIA's non-commercial license (see ../README.md).
 

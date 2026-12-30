@@ -44,11 +44,11 @@ variable {img : Nat → Nat} {x : Full}
     The page tables are those in the file, without the entry for low addresses (`after`) -/
 theorem kernel_starts (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (H : InFile spots book bootBytes text img x) :
     StartUp.Leads (fun x0 => @WorksF spots.stop (OneCpu.tabs (StartUp.after book x.p.st.mem)) img (spots.u spots_fine) (spots.y spots_fine) x0 ∧ x0.p.port.wire = x.p.port.wire) x :=
-  linked_starts (cs := consts) spots_fine (@kernel_fair spots.stop img) (kernel_checks img) (okR_ok (loadableR img) (asm_is img)) (okR_ok (fitsR img) (asm_is img)) (by rw [heart63]; exact okR_ok (gatesR img) (asm_is img)) (kernel_vars img) hi rom_low (text_is img) text_tidy book_fine boot_is joins H
+  linked_starts (cs := consts) spots_fine (@kernel_fair spots.stop img) (kernel_checks img) (okR_ok (loadableR img) (asm_is img)) (okR_ok (fitsR img) (asm_is img)) (by rw [heart_is]; exact okR_ok (gatesR img) (asm_is img)) (kernel_vars img) hi rom_low (text_is img) text_tidy book_fine boot_is joins H
 /-- ... and compiled with CompCert's optimizations -/
 theorem Opt.kernel_starts (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (H : InFile Opt.spots Opt.book Opt.bootBytes Opt.text img x) :
     StartUp.Leads (fun x0 => @WorksF Opt.spots.stop (OneCpu.tabs (StartUp.after Opt.book x.p.st.mem)) img (Opt.spots.u Opt.spots_fine) (Opt.spots.y Opt.spots_fine) x0 ∧ x0.p.port.wire = x.p.port.wire) x :=
-  linked_starts (cs := Opt.consts) Opt.spots_fine (@Opt.kernel_fair Opt.spots.stop img) (Opt.kernel_checks img) (okR_ok (Opt.loadableR img) (Opt.asm_is img)) (okR_ok (Opt.fitsR img) (Opt.asm_is img)) (by rw [heart63]; exact okR_ok (Opt.gatesR img) (Opt.asm_is img)) (Opt.kernel_vars img) hi Opt.rom_low (Opt.text_is img) Opt.text_tidy Opt.book_fine Opt.boot_is Opt.joins H
+  linked_starts (cs := Opt.consts) Opt.spots_fine (@Opt.kernel_fair Opt.spots.stop img) (Opt.kernel_checks img) (okR_ok (Opt.loadableR img) (Opt.asm_is img)) (okR_ok (Opt.fitsR img) (Opt.asm_is img)) (by rw [heart_is]; exact okR_ok (Opt.gatesR img) (Opt.asm_is img)) (Opt.kernel_vars img) hi Opt.rom_low (Opt.text_is img) Opt.text_tidy Opt.book_fine Opt.boot_is Opt.joins H
 end
 
 /-! ## From the loader on -/

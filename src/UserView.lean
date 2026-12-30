@@ -9,7 +9,7 @@
     Part 3  the theorems about programs: from two states in which a program runs, and what happened in Trap.lean in between
     Part 4  a program that a device interrupts can always run again, so these theorems speak about something
 
-  Main theorems: user_unnoticed, user_gives_back, user_writes, user_reads, user_asks, user_same_program, user_comes_back.  asm/WholeTlb.lean carries them to the assembly of the compiled kernel.
+  Main theorems: user_unnoticed, user_gives_back, user_writes, user_reads, user_asks, user_sleeps, user_same_program, user_comes_back.  asm/WholeTlb.lean carries them to the assembly of the compiled kernel.
 -/
 import UserCode
 open FailKAT
@@ -250,6 +250,31 @@ theorem fine_asks {s m m1 s' m' q} (F : Fine p X H0 s m) (md : s.mode = .user) (
   · have := rk i h1 (by omega); unfold Cpu.reg at this; rwa [if_pos h2, if_pos h2] at this
   · rw [← F.shows.h, ← w1, ← w2] at o
     rw [Fine.view F' u' r', Fine.view F md r, dm va a o, V va a]
+/-- ... after system call 10 -/
+theorem fine_naps {s m m1 s' m' q} (F : Fine p X H0 s m) (md : s.mode = .user) (low : s.ip < 2 ^ 47) (nr : s.g 0 = 10) (r : Running p m q) (H : Trap.Step p m (.trap 0) m1) (A : Away p q m1 m')
+    (F' : Fine p X H0 s' m') (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) : s'.g 0 = Trap.reg p m1 q 0 ∧ s'.g 0 ≤ 1 ∧ (∀ i, 1 ≤ i → i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧
+    live p s.h q ∧ ∀ va a, Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
+      uread (machine s'.X p s'.h) (s'.cr3 / 4096) va a = uread (machine s.X p s.h) (s.cr3 / 4096) va a := by
+  have rm : ∀ i, i < 18 → m.r i = s.reg i := F.shows.r md
+  have l16 : m.r 16 < 2 ^ 47 := by rw [rm 16 (by decide)]; exact low
+  have r0 : m.r 0 = 10 := by rw [rm 0 (by decide)]; exact nr
+  have R1 := Reached.snoc F.reached H
+  have ⟨l1, c1⟩ := trap_keeps F.reached r.1 (.inr (goes_on l16 (by omega))) H
+  have hc := (F.runs md).1
+  have hc' := (F'.runs u').1
+  have ec : m'.c = m.c := by omega
+  obtain ⟨l', _, dr, dm⟩ := undisturbed R1 l1 A
+  have r' : Running p m' q := ⟨l', by rw [ec, away_cr3 R1 l1 A, c1]; exact r.2⟩
+  have rg : ∀ i, i < 18 → s'.reg i = Trap.reg p m1 q i := fun i hi => by
+    rw [← dr i hi]; unfold Trap.reg; rw [if_pos r'.2]; exact (F'.shows.r u' i hi).symm
+  have ⟨_, _, _, kept⟩ := call_returns F.reached r l16 (by omega) H
+  obtain ⟨z, _, _, _, V⟩ := call_naps F.reached r l16 H r0
+  obtain ⟨_, w1, w2, V⟩ := (V q).2 r.1
+  have rk : ∀ i, 1 ≤ i → i < 18 → s'.reg i = s.reg i := fun i h1 h2 => (rg i h2).trans ((kept i h1 h2).trans (rm i h2))
+  refine ⟨rg 0 (by decide), Nat.le_trans (Nat.le_of_eq (rg 0 (by decide))) z, fun i h1 h2 => ?_, rk 16 (by decide) (by decide), rk 17 (by decide) (by decide), F.shows.h ▸ r.1, fun va a o => ?_⟩
+  · have := rk i h1 (by omega); unfold Cpu.reg at this; rwa [if_pos h2, if_pos h2] at this
+  · rw [← F.shows.h, ← w1, ← w2] at o
+    rw [Fine.view F' u' r', Fine.view F md r, dm va a o, V va a]
 /-- **A process that hasn't ended finds the same instructions**: the end of the proof of `same_program` -/
 theorem fine_same {s m s' m' q} (F : Fine p X H0 s m) (md : s.mode = .user) (r : Running p m q) (A : Stays p q m m') (F' : Fine p X H0 s' m') (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) {va v}
     (h : uread (machine s.X p s.h) (s.cr3 / 4096) va .exec = some v) : uread (machine s'.X p s'.h) (s'.cr3 / 4096) va .exec = some v := by
@@ -390,6 +415,37 @@ theorem user_asks {s0 s s1 o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code s0 s))
     have k := keeps_away (B := fun _ => True) (Reached.snoc F.reached st1) l1 (by rw [c1, hc, ← r.2]) (fun _ _ h => h) s2 m2 d s3 w F2 us n ⟨trivial, A⟩
     exact ⟨fun m' b st h => ⟨m1, st1, (k.1 m' b st h).2⟩, fun e ed o1 r' m' T st => ⟨m1, st1, (k.2 e ed o1 r' m' T st).2⟩⟩) u'
   exact ⟨m, m1, q, F.shows, F.reached, r, H1, fine_asks F md low nr r H1 A F' u' c'⟩
+/-- **What a program finds after it has asked to sleep** (10 in rax and `int 128`), when it runs again for the first time: 0 or 1 in rax, and all the rest as it was, except in its window.  If it finds 0, something has happened that it may be waiting for (`Rings`: a message has used its window,
+    or a process is over): before this call, but after its last one of this kind (`Busy`), or since then, while others ran.  If it finds 1, no other process was awake (`call_naps`). -/
+theorem user_sleeps {s0 s s1 o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (low : s.ip < 2 ^ 47) (nr : s.g 0 = 10) (i : UStep u.int p s (.event (.int 128)) s1) (P : Along u p (Not s.cr3) (.code s0 s1) o' (.code s0' s'))
+    (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) : ∃ m m1 m' q, Shows s m ∧ Reached p X H0 m ∧ Running p m q ∧ Trap.Step p m (.trap 0) m1 ∧ Shows s' m' ∧ Away p q m1 m' ∧ s'.g 0 = Trap.reg p m1 q 0 ∧ s'.g 0 ≤ 1 ∧
+    (s'.g 0 = 0 → ∃ sa a sb, Reached p X H0 sa ∧ Trap.Step p sa a sb ∧ Rings p q sa a sb ∧ (Busy p q sb m ∨ Away p q m1 sa ∧ Away p q sb m')) ∧
+    (∀ i, 1 ≤ i → i < 16 → s'.g i = s.g i) ∧ s'.ip = s.ip ∧ s'.fl = s.fl ∧ live p s.h q ∧ ∀ va a, Outside (num s.h (p + 131092 + q)) (num s.h (p + 131108 + q)) va →
+      uread (machine s'.X p s'.h) (s'.cr3 / 4096) va a = uread (machine s.X p s.h) (s.cr3 / 4096) va a := by
+  have md := i.isUser
+  obtain ⟨m, F⟩ : ∃ m, Fine p X H0 s m := by
+    cases H.leads with
+    | step m' => rw [md] at m'; cases m'
+    | here Q => obtain ⟨_, _, _, _, m, _, F, _⟩ := Q; exact ⟨m, F⟩
+  obtain ⟨hc, q, r⟩ := F.runs md
+  have l16 : m.r 16 < 2 ^ 47 := by rw [F.shows.r md 16 (by decide)]; exact low
+  have r0 : m.r 0 = 10 := (F.shows.r md 0 (by decide)).trans nr
+  -- the call itself is the only step that the program takes part in
+  have L : Lead u p (Carries p X H0 (fun _ m' => ∃ m1, Trap.Step p m (.trap 0) m1 ∧ Away p q m1 m') []) (.code s0 s1) := event_carries H F i fun _ r' m1 T st => by
+    obtain rfl := T.same fun a => by have := a.2.1; omega
+    exact ⟨m1, st, .nil⟩
+  obtain ⟨m', F', m1, H1, A⟩ := P.arrives (H.go (.user i)) L (fun s2 m2 d s3 w F2 us n ⟨m1, st1, A⟩ => by
+    have ⟨l1, c1⟩ := trap_keeps F.reached r.1 (.inr (goes_on l16 (by omega))) st1
+    have k := keeps_away (B := fun _ => True) (Reached.snoc F.reached st1) l1 (by rw [c1, hc, ← r.2]) (fun _ _ h => h) s2 m2 d s3 w F2 us n ⟨trivial, A⟩
+    exact ⟨fun m' b st h => ⟨m1, st1, (k.1 m' b st h).2⟩, fun e ed o1 r' m' T st => ⟨m1, st1, (k.2 e ed o1 r' m' T st).2⟩⟩) u'
+  obtain ⟨a, b, c⟩ := fine_naps F md low nr r H1 A F' u' c'
+  have ⟨l1, c1⟩ := trap_keeps F.reached r.1 (.inr (goes_on l16 (by omega))) H1
+  have R1 := Reached.snoc F.reached H1
+  have r' : Running p m' q := ⟨(undisturbed R1 l1 A).1, by
+    have hc' := (F'.runs u').1
+    have ec : m'.c = m.c := by omega
+    rw [ec, away_cr3 R1 l1 A, c1]; exact r.2⟩
+  exact ⟨m, m1, m', q, F.shows, F.reached, r, H1, F'.shows, A, a, b, fun z => wait_true F.reached ⟨rfl, r, r0, l16⟩ H1 (a.symm.trans z) A r', c⟩
 /-- **Programs don't change while they last**: whatever happens in between, unless the program itself ends, every instruction that the processor could fetch for it is still there -/
 theorem user_same_program {s0 s o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (md : s.mode = .user) (P : Along u p (Lives u s.cr3) (.code s0 s) o' (.code s0' s'))
     (u' : s'.mode = .user) (c' : s'.cr3 = s.cr3) {va v} (h : uread (machine s.X p s.h) (s.cr3 / 4096) va .exec = some v) : uread (machine s'.X p s'.h) (s'.cr3 / 4096) va .exec = some v := by
@@ -443,37 +499,37 @@ theorem event_path {s0 s m e s1 o1 r1} (H : Hist u p X H0 pc m0 l o (.code s0 s)
 /-- after an interrupt by a device nothing is written or read -/
 theorem quiet_irq (r : Nat → Nat) : Talks 1 r [] r := .quiet rfl
 /-- the number of the process that runs is a step closer to `q` after an interrupt -/
-theorem closer {m m' q why} (R : Reached p X H0 m) (l : live p m.h q) (a : able p m q) (nr : ¬ Running p m q) (st : Trap.Step p m (.trap why) m') :
+theorem closer {m m' q why} (R : Reached p X H0 m) (l : live p m.h q) (a : awake p m' q) (nr : ¬ Running p m q) (st : Trap.Step p m (.trap why) m') :
     dist (num m'.h (p + 131124)) q < dist (num m.h (p + 131124)) q := by
   obtain ⟨S, K, I, _⟩ := R.inv
   have lS := I.live.1 l
   have hc : K.cur < 16 := by
     have := I.ok.cur
-    have : K.cur ≠ 16 := fun e => halts_idle R (I.halted.2 e) l a
+    have : K.cur ≠ 16 := fun e => halts_idle R (I.halted.2 e) l (live_able R l)
     omega
   have ne : K.cur ≠ q := fun e => nr (I.running_iff.2 ⟨lS, e⟩)
   obtain ⟨S', K1, n, I', _, _, D, Q, _⟩ := I.trap st
-  have z' : K1.ready q ≠ 0 := (D.ready ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.regs, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word⟩ hc lS (.inl ne)).2 ((I.able l.1).1 a)
+  have z' : Fit (K1.ready q) := by have := (I'.awake l.1).1 a; rwa [resumed_ready] at this
   have h := (Q.closer hc l.1 z' ne).2
   rw [show num m.h (p + 131124) = K.cur from I.sys.num ext_cur, show num m'.h (p + 131124) = _ from I'.sys.num ext_cur, resumed_cur]
   exact h
-/-- **Every process that can run gets there**, if the timer interrupts the others: there is a path to a state in which it runs, and it doesn't run before -/
-theorem turn_path {q c} : ∀ (n : Nat) {l o s0 s m}, Hist u p X H0 pc m0 l o (.code s0 s) → Fine p X H0 s m → s.mode = .user → live p m.h q → able p m q → cr3 p m.h q * 4096 = c → dist (num m.h (p + 131124)) q < n →
+/-- **Every process that can run gets there**, if it is awake and the timer interrupts the others: there is a path to a state in which it runs, and it doesn't run before -/
+theorem turn_path {q c} : ∀ (n : Nat) {l o s0 s m}, Hist u p X H0 pc m0 l o (.code s0 s) → Fine p X H0 s m → s.mode = .user → live p m.h q → awake p m q → cr3 p m.h q * 4096 = c → dist (num m.h (p + 131124)) q < n →
     ∃ s0' s', Along u p (Not c) (.code s0 s) [] (.code s0' s') ∧ s'.mode = .user ∧ s'.cr3 = c
   | 0, _, _, _, _, _, _, _, _, _, _, _, d => absurd d (Nat.not_lt_zero _)
   | n + 1, l, o, s0, s, m, H, F, md, lv, ab, hc, d => by
     by_cases r : Running p m q
     · exact ⟨s0, s, .nil, md, by rw [(F.runs md).1, r.2]; exact hc⟩
     have i : UStep u.int p s (.event (.irq 32)) (deliver u.int s (.irq 32) 0 0 0) := .event md ⟨by decide, by decide, by decide⟩
-    have after : ∀ {m'}, Trap.Step p m (.trap 1) m' → live p m'.h q ∧ able p m' q ∧ cr3 p m'.h q = cr3 p m.h q := fun st =>
-      have ⟨a, b, _⟩ := undisturbed F.reached lv (.cons st (.inl r) .nil)
-      ⟨a, b.2 ab, (trap_keeps F.reached lv (.inl r) st).2⟩
+    have after : ∀ {m'}, Trap.Step p m (.trap 1) m' → live p m'.h q ∧ awake p m' q ∧ cr3 p m'.h q = cr3 p m.h q := fun st =>
+      have a := (undisturbed F.reached lv (.cons st (.inl r) .nil)).1
+      ⟨a, sleeps_itself F.reached lv ab st (fun h => r h.1) (fun h => r h.2.1), (trap_keeps F.reached lv (.inl r) st).2⟩
     obtain ⟨s2, s3, m3, P, u3, F3, st⟩ := event_path (A := Not c) H F i (quiet_irq _) fun m' st z =>
       have ⟨a, b, _⟩ := after st
-      halts_idle (Reached.snoc F.reached st) z a b
+      halts_idle (Reached.snoc F.reached st) z a (live_able (Reached.snoc F.reached st) a)
     obtain ⟨a3, b3, c3⟩ := after st
     obtain ⟨l3, H3⟩ := P.hist (H.go (.user i))
-    obtain ⟨s0', s', P', e⟩ := turn_path n H3 F3 u3 a3 b3 (c := c) ((congrArg (· * 4096) c3).trans hc) (by have := closer F.reached lv ab r st; omega)
+    obtain ⟨s0', s', P', e⟩ := turn_path n H3 F3 u3 a3 b3 (c := c) ((congrArg (· * 4096) c3).trans hc) (by have := closer F.reached lv b3 r st; omega)
     refine ⟨s0', s', (Along.cons (o1 := []) (.user i) (fun _ _ _ e _ _ => ?_) P).trans P', e⟩
     cases e
     exact fun e => r ⟨lv, by have := (F.runs md).1; omega⟩
@@ -488,13 +544,13 @@ theorem user_comes_back {s0 s v s1} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (
     | here Q => obtain ⟨_, _, _, _, m, _, F, _⟩ := Q; exact ⟨m, F⟩
   obtain ⟨hc, q, r⟩ := F.runs md
   have l16 : m.r 16 < 2 ^ 47 := by rw [F.shows.r md 16 (by decide)]; exact low
-  have after : ∀ {m'}, Trap.Step p m (.trap 1) m' → live p m'.h q ∧ able p m' q ∧ cr3 p m'.h q = cr3 p m.h q := fun st =>
+  have after : ∀ {m'}, Trap.Step p m (.trap 1) m' → live p m'.h q ∧ awake p m' q ∧ cr3 p m'.h q = cr3 p m.h q := fun st =>
     have A : Away p q m _ := .cons st (.inr ⟨rfl, l16⟩) .nil
-    have ⟨a, b, _⟩ := undisturbed F.reached r.1 A
-    ⟨a, b.2 (live_able F.reached r.1), away_cr3 F.reached r.1 A⟩
+    have a := (undisturbed F.reached r.1 A).1
+    ⟨a, sleeps_itself F.reached r.1 (runs_awake F.reached r) st (fun ⟨_, w, e, E⟩ => tick ⟨rfl, l16⟩ ((show w = 1 by injection e with e; exact e.symm) ▸ E)) (fun h => absurd h.1 (by intro h; injection h with h; cases h)), away_cr3 F.reached r.1 A⟩
   obtain ⟨s2, s3, m3, P, u3, F3, st⟩ := event_path (A := Not s.cr3) H F i (quiet_irq _) fun m' st z =>
     have ⟨a, b, _⟩ := after st
-    halts_idle (Reached.snoc F.reached st) z a b
+    halts_idle (Reached.snoc F.reached st) z a (live_able (Reached.snoc F.reached st) a)
   obtain ⟨a3, b3, c3⟩ := after st
   obtain ⟨l3, H3⟩ := P.hist (H.go (.user i))
   obtain ⟨s0', s', P', e⟩ := turn_path (c := s.cr3) _ H3 F3 u3 a3 b3 (by rw [c3, hc, ← r.2]) (Nat.lt_succ_self _)
@@ -505,6 +561,7 @@ end
 #print axioms user_writes
 #print axioms user_reads
 #print axioms user_asks
+#print axioms user_sleeps
 #print axioms user_same_program
 #print axioms user_comes_back
 end MIR.Calls.Paging.Process.Trap.Entry.UserCode

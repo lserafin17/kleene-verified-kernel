@@ -295,8 +295,9 @@ pub fn syscall(s: &mut Sys, me: usize, nr: usize, x: usize, y: usize, z: usize) 
     99
 }
 
-/// `cur`: the process that is running, 16 if none is; `ready`: not 0 for the processes that can run.  Bit 0 is set then; bit c + 1 is set
-/// if process `c` is there and this one has started it, and bit c + 17 if that one is over and this one hasn't been told (`ended`)
+/// `cur`: the process that is running, 16 if none is; `ready`: a word for each process, 0 if there is none.  Bit 0 is set then; bit c + 1 is set
+/// if process `c` is there and this one has started it, and bit c + 17 if that one is over and this one hasn't been told (`ended`).
+/// Bit 34 is set if the process sleeps (`nap`), and bit 33 if something has happened that it might have slept for (`wake`)
 /// `frame`: the registers of the processor, stored by the code that enters the kernel and loaded by the code that leaves it:
 /// rax, rbx, rcx, rdx, rsi, rdi, rbp, rsp, r8 to r15, rip, rflags
 /// `regs`: the same 18 registers for each process that is not running
@@ -337,7 +338,8 @@ pub fn pick(k: &Kernel, q: usize) -> usize {
     let mut i: usize = 1;
     while i <= 16 {
         let n = (q + i) % 16;
-        if k.ready[n] != 0 { return n; }
+        // bit 0 and not bit 34: there is such a process, and it doesn't sleep
+        if k.ready[n] & 17179869185 == 1 { return n; }
         i += 1;
     }
     16
@@ -410,6 +412,7 @@ pub fn serve(k: &mut Kernel, me: usize, nr: usize, x: usize, y: usize, z: usize)
 /// else for something that the program did wrong; then the process is over.  So it is if it asks for that, with 6 in rax, and if
 /// it would go on in the upper half of the addresses, because the processor faults in the kernel if that returns to an address
 /// that isn't canonical.  A process that ends is noted for the one that has started it, which can ask with service 9 (`ended`).
+/// With service 10 a program sleeps (`nap`), until its window has been closed by a message, or until some process is over.
 /// The answer is that of `resume`
 pub fn trap(k: &mut Kernel, why: usize) -> usize {
     let me = k.cur;
@@ -419,9 +422,13 @@ pub fn trap(k: &mut Kernel, why: usize) -> usize {
         k.ready[me] = 0;
         k.held[me] = 0;
         leave(k, me);
+        wake(k, 0, 16);
         quit(&mut k.sys, me);
     } else if why == 0 && k.frame[0] == 9 {
         let r = ended(k, me);
+        k.regs[me * 18] = r;
+    } else if why == 0 && k.frame[0] == 10 {
+        let r = nap(k, me);
         k.regs[me * 18] = r;
     } else if why == 0 {
         let nr = k.frame[0];
@@ -429,6 +436,8 @@ pub fn trap(k: &mut Kernel, why: usize) -> usize {
         let r = serve(k, me, nr, x, k.frame[4], k.frame[3]);
         k.regs[me * 18] = r;
         if nr == 0 { if r < 16 { start(k, r, x); adopt(k, me, r); } }
+        // the window of `x` is closed now
+        if nr == 3 { if r == 0 || r > 5 { wake(k, x, x + 1); } }
     }
     let q = pick(k, me);
     resume(k, q)
@@ -501,6 +510,32 @@ pub fn ended(k: &mut Kernel, me: usize) -> usize {
         c += 1;
     }
     16
+}
+/// something has happened that the processes from `a` to `b` - 1 may be waiting for.  Those that sleep can run again; the others find a note, so
+/// that their next `nap` ends at once
+pub fn wake(k: &mut Kernel, a: usize, b: usize) {
+    let mut q = a;
+    while q < b {
+        let w = k.ready[q];
+        if w & 17179869184 != 0 {
+            k.ready[q] = w & !17179869184;
+        } else if w != 0 {
+            k.ready[q] = w | 8589934592;
+        }
+        q += 1;
+    }
+}
+/// service 10: process `me` sleeps until `wake`, unless there is a note already, which is taken away then: 0; but not if nobody else
+/// could run, because then nobody would wake it: 1
+pub fn nap(k: &mut Kernel, me: usize) -> usize {
+    let w = k.ready[me];
+    if w & 8589934592 != 0 {
+        k.ready[me] = w & !8589934592;
+        return 0;
+    }
+    if pick(k, me) == me { return 1; }
+    k.ready[me] = w | 17179869184;
+    0
 }
 
 fn main() {

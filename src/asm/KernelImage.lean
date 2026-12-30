@@ -23,12 +23,12 @@ namespace KernelRuns
 /-! ## The checks -/
 theorem spots_fine : spots.Fine 496 := by decide +kernel
 theorem Opt.spots_fine : Opt.spots.Fine 464 := by decide +kernel
-/-- the kernel's structure is number 63 of the program's names -/
-theorem heart63 : posToNat (kid (L0 ()) 1) = 63 := by decide +kernel
+/-- the kernel's structure is number 65 of the program's names -/
+theorem heart_is : posToNat (kid (L0 ()) 1) = 65 := by decide +kernel
 theorem fitsR (img : Nat → Nat) : okR (Linked.fits spots.T kvA (kvA + kvS)) (X86.Asmgen.transf_program (L9 img)) = true := by kernel_true
 theorem Opt.fitsR (img : Nat → Nat) : okR (Linked.fits Opt.spots.T kvA (kvA + kvS)) (X86.Asmgen.transf_program (L9 img)) = true := by kernel_true
-theorem gatesR (img : Nat → Nat) : okR (spots.gatesOK 63) (X86.Asmgen.transf_program (L9 img)) = true := by kernel_true
-theorem Opt.gatesR (img : Nat → Nat) : okR (Opt.spots.gatesOK 63) (X86.Asmgen.transf_program (L9 img)) = true := by kernel_true
+theorem gatesR (img : Nat → Nat) : okR (spots.gatesOK 65) (X86.Asmgen.transf_program (L9 img)) = true := by kernel_true
+theorem Opt.gatesR (img : Nat → Nat) : okR (Opt.spots.gatesOK 65) (X86.Asmgen.transf_program (L9 img)) = true := by kernel_true
 /-- only the program's variables -/
 def varsOf : Errors.res X86.Asm.program → Errors.res (RTL.program)
   | .OK p => .OK { prog_defs := p.prog_defs.filterMap fun d => match d.2 with | .Gvar v => some (d.1, .Gvar v) | _ => none, prog_public := [], prog_main := .xH }
@@ -54,11 +54,11 @@ variable {img : Nat → Nat} {b : Proc}
     nothing ever fails; whenever a program runs, memory and registers show a state of the running system; a program always runs again, or the end comes, or `putc` waits for the port; and at the end, behind this `call`, no process is left -/
 theorem kernel_image (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (H : Start spots img b) :
     OneCpu.Leads (spots.u spots_fine) (spots.code spots_fine (kernelAsm img)) (fun b0 => @Works spots.stop (OneCpu.tabs b.st.mem) img (spots.u spots_fine) (spots.y spots_fine) (spots.code spots_fine (kernelAsm img)) b0 ∧ b0.port.wire = b.port.wire) b :=
-  @kernel_called spots.stop _ _ _ _ _ img hi (linked_waits spots_fine (@kernel_fair spots.stop img) (kernel_checks img) (okR_ok (loadableR img) (asm_is img)) (okR_ok (fitsR img) (asm_is img)) (by rw [heart63]; exact okR_ok (gatesR img) (asm_is img)) (kernel_vars img) hi H)
+  @kernel_called spots.stop _ _ _ _ _ img hi (linked_waits spots_fine (@kernel_fair spots.stop img) (kernel_checks img) (okR_ok (loadableR img) (asm_is img)) (okR_ok (fitsR img) (asm_is img)) (by rw [heart_is]; exact okR_ok (gatesR img) (asm_is img)) (kernel_vars img) hi H)
 /-- ... and compiled with CompCert's optimizations -/
 theorem Opt.kernel_image (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (H : Start Opt.spots img b) :
     OneCpu.Leads (Opt.spots.u Opt.spots_fine) (Opt.spots.code Opt.spots_fine (Opt.kernelAsm img)) (fun b0 => @Works Opt.spots.stop (OneCpu.tabs b.st.mem) img (Opt.spots.u Opt.spots_fine) (Opt.spots.y Opt.spots_fine) (Opt.spots.code Opt.spots_fine (Opt.kernelAsm img)) b0 ∧ b0.port.wire = b.port.wire) b :=
-  @Opt.kernel_called Opt.spots.stop _ _ _ _ _ img hi (linked_waits Opt.spots_fine (@Opt.kernel_fair Opt.spots.stop img) (Opt.kernel_checks img) (okR_ok (Opt.loadableR img) (Opt.asm_is img)) (okR_ok (Opt.fitsR img) (Opt.asm_is img)) (by rw [heart63]; exact okR_ok (Opt.gatesR img) (Opt.asm_is img)) (Opt.kernel_vars img) hi H)
+  @Opt.kernel_called Opt.spots.stop _ _ _ _ _ img hi (linked_waits Opt.spots_fine (@Opt.kernel_fair Opt.spots.stop img) (Opt.kernel_checks img) (okR_ok (Opt.loadableR img) (Opt.asm_is img)) (okR_ok (Opt.fitsR img) (Opt.asm_is img)) (by rw [heart_is]; exact okR_ok (Opt.gatesR img) (Opt.asm_is img)) (Opt.kernel_vars img) hi H)
 end
 /-- **There are states as `Start` asks for them**, for any table and any image -/
 theorem start_there (S : Spots) {img : Nat → Nat} (hi : ∀ i, i < 8192 → img i < 2 ^ 64) : ∃ b, Start S img b ∧ b.port = ⟨true, none, []⟩ := by

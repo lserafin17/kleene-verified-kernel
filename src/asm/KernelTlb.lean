@@ -27,11 +27,11 @@ variable {img : Nat → Nat} {x : Full} {O : Trap.Entry.Tlb.Past}
 /-- **The kernel in the finished file, from `start64` on, for ever, on a processor that remembers translations.**  `O`: what memory was at the moments since CR3 was last written, as far as page walks see it.  All that is asked of them: this moment is one of them, and the kernel's own page tables were always there -/
 theorem tlb_starts (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (H : InFile spots book bootBytes text img x) (nO : O (now x.p)) (tO : ∀ M, O M → KTab M) :
     TLeads (fun t0 => @WorksT spots.stop (OneCpu.tabs (StartUp.after book x.p.st.mem)) img (spots.u spots_fine) (spots.y spots_fine) t0 ∧ t0.x.p.port.wire = x.p.port.wire) ⟨x, O⟩ :=
-  linked_tlb (cs := consts) spots_fine (@kernel_fair spots.stop img) (kernel_checks img) (okR_ok (loadableR img) (asm_is img)) (okR_ok (fitsR img) (asm_is img)) (by rw [heart63]; exact okR_ok (gatesR img) (asm_is img)) (kernel_vars img) hi rom_low (text_is img) text_tidy book_fine boot_is joins H nO tO
+  linked_tlb (cs := consts) spots_fine (@kernel_fair spots.stop img) (kernel_checks img) (okR_ok (loadableR img) (asm_is img)) (okR_ok (fitsR img) (asm_is img)) (by rw [heart_is]; exact okR_ok (gatesR img) (asm_is img)) (kernel_vars img) hi rom_low (text_is img) text_tidy book_fine boot_is joins H nO tO
 /-- ... and compiled with CompCert's optimizations -/
 theorem Opt.tlb_starts (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (H : InFile Opt.spots Opt.book Opt.bootBytes Opt.text img x) (nO : O (now x.p)) (tO : ∀ M, O M → KTab M) :
     TLeads (fun t0 => @WorksT Opt.spots.stop (OneCpu.tabs (StartUp.after Opt.book x.p.st.mem)) img (Opt.spots.u Opt.spots_fine) (Opt.spots.y Opt.spots_fine) t0 ∧ t0.x.p.port.wire = x.p.port.wire) ⟨x, O⟩ :=
-  linked_tlb (cs := Opt.consts) Opt.spots_fine (@Opt.kernel_fair Opt.spots.stop img) (Opt.kernel_checks img) (okR_ok (Opt.loadableR img) (Opt.asm_is img)) (okR_ok (Opt.fitsR img) (Opt.asm_is img)) (by rw [heart63]; exact okR_ok (Opt.gatesR img) (Opt.asm_is img)) (Opt.kernel_vars img) hi Opt.rom_low (Opt.text_is img) Opt.text_tidy Opt.book_fine Opt.boot_is Opt.joins H nO tO
+  linked_tlb (cs := Opt.consts) Opt.spots_fine (@Opt.kernel_fair Opt.spots.stop img) (Opt.kernel_checks img) (okR_ok (Opt.loadableR img) (Opt.asm_is img)) (okR_ok (Opt.fitsR img) (Opt.asm_is img)) (by rw [heart_is]; exact okR_ok (Opt.gatesR img) (Opt.asm_is img)) (Opt.kernel_vars img) hi Opt.rom_low (Opt.text_is img) Opt.text_tidy Opt.book_fine Opt.boot_is Opt.joins H nO tO
 end
 /-- the memory at all moments of the first `n` steps after `s`, as far as page walks see it -/
 def since (s : Early.State) (n : Nat) : Trap.Entry.Tlb.Past := fun M => ∃ k z, k ≤ n ∧ Early.run k s = some z ∧ M = now z.x.p

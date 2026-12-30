@@ -5,7 +5,7 @@
 # PLAIN=1: the kernel calls `user` itself, not the lines of the tests around it (`count.s`), so all its code is the one that the theorems are about; places.py reads the addresses of this one
 set -e
 # the start function, the kernel's structure, `user`, `putc` and `getc` have the last five numbers
-START=f62; K=f63; USER=f64; PUTC=f65; GETC=f66
+START=f64; K=f65; USER=f66; PUTC=f67; GETC=f68
 [ -n "$KEEP" ] && [ -f user.s ] || (cd ../.. && lake env lean --run testing/UserStub.lean $K) > user.s
 [ -n "$KEEP" ] && [ -f port.s ] || (cd ../.. && lake env lean --run testing/PortStub.lean $PUTC $GETC) > port.s
 cat > Kernel.lean <<'L'

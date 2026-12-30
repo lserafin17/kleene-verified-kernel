@@ -153,5 +153,24 @@ for _ in range(150):
     W = lambda: C([0, 1, 1, 1 | N(2**33), 1 | N(2**33), 1 | 1 << 17 + N(16), 1 | 1 << 32 | 1 << 1 + N(16), 1 | 1 << 1 + N(16), N(2**33), U()])
     o = [f'k 0 {N(16)}'] + [f'k {1 + i} {W()}' for i in range(16)] + [f't {i} {C([0, 1 + N(256)])}' for i in range(16)] + ['C 4096'] + [f'R {i} {N(2**47)}' for i in range(18)]
     out.append(' '.join(o + sum((C([call(9), call(9), call(6), call(0, N(2**47), N(2**47)), ['T 14'], ['T 1']]) for _ in range(C([1, 2, 8]))), [])))
+# programs that sleep, open windows, send to each other, and end; all have a page to write at the same address, so messages can arrive, and some have gaps
+for _ in range(160):
+    pc = N(2**35) << 12; o = [f'B {pc}'] + call(1, 1 << 30, 1); n = 1
+    for _ in range(C([8, 30, 120])):
+        r = R()
+        if r < .2 and n < 16: o += call(0, N(2**35) << 12, C([pc, pc, pc, 0])); n += 1
+        elif r < .27: o += C([call(6), ['T 14'], [f'R 16 {2**47 + N(2**62)}', f'T {N(3)}']]); n = max(n - 1, 1)
+        elif r < .4: o += call(1, 1 << 30, 1)
+        elif r < .55: o += call(2, (1 << 30) + 8 * N(512), C([1, 1, 4, 512, 0])) + (call(10) if R() < .7 else [])
+        elif r < .7: o += [f'W {(1 << 30) + 8 * N(512)} {U()}'] + call(3, N(n + 1), (1 << 30) + 8 * N(512), C([1, 1, 2, 9]))
+        elif r < .75: o += call(9)
+        elif r < .92: o += call(10, U(), U(), U()) * C([1, 1, 2, 3])
+        else: o += ['T 1'] * N(6)
+    out.append(' '.join(o + call(10) * 3))
+# any words in `ready`, some of processes that sleep, for all services that look at them, and with open windows
+for _ in range(200):
+    W = lambda: C([0, 1, 1, 1 | 1 << 33, 1 | 1 << 34, 1 | 1 << 34, 1 | N(2**35), 1 | 3 << 33, N(2**35), 1 << 34, 1 << 33, U()])
+    o = [f'k 0 {N(16)}'] + [f'k {1 + i} {W()}' for i in range(16)] + [f't {i} {C([0, 1 + N(256), 1 + N(256)])}' for i in range(16)] + [f't {32 + i} {C([0, 1, 2, 512])}' for i in range(16)] + ['C 4096'] + [f'R {i} {N(2**47)}' for i in range(18)]
+    out.append(' '.join(o + sum((C([call(10), call(10), call(9), call(6), call(3, N(17), 8 * N(2**44), C([0, 1, 2])), call(3, N(16), 8 * N(2**44), 1), call(0, N(2**47), N(2**47)), ['T 14'], ['T 1']]) for _ in range(C([1, 2, 8]))), [])))
 wrap = lambda l: ' '.join(str(int(x) % 2**64) if x.isdigit() else x for x in l.split())     # an address plus something may be too large for a usize
 open('inputs10.txt', 'w').write('\n'.join(map(wrap, out)) + '\n')

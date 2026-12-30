@@ -507,7 +507,7 @@ theorem trap_ready0 {s m h' l w} {why a : Nat} (F : Fine p X H0 s m) (u' : s.mod
   obtain ⟨S, K, I, Fl⟩ := F.inv
   have st : Trap.Step p m (.trap _) ⟨m.X, h', loadRegs p h', a⟩ := .trap nz hw R e
   obtain ⟨S', K1, q, I', _, hc, D, P, G⟩ := I.trap st
-  have O : KOk S { K with frame := m.r } := ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.regs, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word⟩
+  have O : KOk S { K with frame := m.r } := ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.regs, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word, I.ok.up⟩
   have f17 : legal (m.r 17) = true := by rw [F.shows.r u' 17 (by decide)]; exact F.leg u'
   have Fl1 := Handled.flags D O hc f17 Fl
   refine ⟨_, st, ⟨(machine_confined F.reached).1, rfl, Entry.Reached.snoc F.reached st, ⟨S', _, I', fun q' l z => by rw [resumed_regs]; rw [resumed_ready] at z; exact Fl1 q' l z⟩, returns_low F.reached st, fun z => ?_⟩, rfl, rfl⟩
@@ -753,7 +753,7 @@ end
 section
 variable {p : Nat} {X : PMem} {H0 : Heap Val} {m : Mach}
 /-- the words about the processes are small -/
-theorem reached_marks (R : Reached p X H0 m) : ∃ S K, Inv p H0 m S K ∧ ∀ q, q < 16 → K.ready q < 2 ^ 33 :=
+theorem reached_marks (R : Reached p X H0 m) : ∃ S K, Inv p H0 m S K ∧ ∀ q, q < 16 → K.ready q < 2 ^ 35 :=
   let ⟨S, K, I, _⟩ := R.inv; ⟨S, K, I, fun q l => (I.ok.word q l).1⟩
 theorem arr_fit {a n : Nat} {f : Nat → Nat} {h : Heap Val} {i : Nat} (hf : ∀ j, j < n → f j < 2 ^ 64) (l : a ≤ i) (r : a + n ≤ i → ∃ k : Nat, h (.ptr i) = some (.int k) ∧ k < 2 ^ 64) :
     ∃ k : Nat, arr a n (fun j => (f j : Int)) h (.ptr i) = some (.int k) ∧ k < 2 ^ 64 := by
