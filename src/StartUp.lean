@@ -12,7 +12,7 @@
     Part 4  the start-up code (`boot`) and its data
     Part 5  it does what it should (`boots`)
 
-  Trusted: Parts 1 and 2, on top of `Decode.lean` and `OneCpu.lean`.  Not covered: non-maskable interrupts, machine checks, the local and the I/O APIC (which stay as they are after a reset, so that they only hand on what the 8259 sends), and what comes before the first instruction in long mode.
+  Trusted: Parts 1 and 2, on top of `Decode.lean` and `OneCpu.lean`.  Not covered: non-maskable interrupts, machine checks, the local and the I/O APIC (which stay as they are after a reset, so that they only hand on what the 8259 sends), that the processor may remember translations (`TlbBytes.lean` adds that), and what comes before the first instruction in long mode (`Early.lean`).
 -/
 import Decode
 set_option linter.unusedVariables false
@@ -208,6 +208,15 @@ theorem Leads.bind {Q Q' : Full → Prop} {x : Full} (h : Leads Q x) (i : ∀ x,
   | here q => exact i _ q
   | step n e _ ih => exact .step n e ih
 theorem Leads.imp {Q Q' : Full → Prop} {x : Full} (h : Leads Q x) (i : ∀ x, Q x → Q' x) : Leads Q' x := h.bind fun x q => .here (i x q)
+
+/-- `Leads`, and on the way the kernel's own page tables are in use, and memory has them (`OneCpu.Calm`) -/
+inductive Along (Q : Full → Prop) : Full → Prop
+  | here {x} : Q x → Along Q x
+  | step {x} : OneCpu.Calm x.p → ¬ Step x none → (∃ y, Step x (some y)) → (∀ y, Step x (some y) → Along Q y) → Along Q x
+theorem Along.leads {Q : Full → Prop} {x : Full} (h : Along Q x) : Leads Q x := by
+  induction h with
+  | here q => exact .here q
+  | step _ n e _ ih => exact .step n e ih
 
 /-! ## Part 3. Tables in memory -/
 theorem act_any {u u' : ULay} {code} {s : Proc} {o} (p : s.prog = none) (h : Act u code s o) : Act u' code s o := by
@@ -526,7 +535,7 @@ theorem no_ex {f : Free x.p} {a : Nat} (h : x.p.ip = W a) (h1 : KV ≤ a) (h2 : 
   rw [h, OneCpu.W_add]; exact f _ (by omega) (by omega) _
 /-- **An instruction of `OneCpu.lean`** -/
 theorem go_old (F : A.Fine) (C : agree1 A t = true) (G : Mem A t m) (H : Here A k m r g i s c1 c2 w x) {o : XOp} (e : (boot A)[k]? = some (.old o)) (io : o.io = false)
-    (h : ∀ any d, Own x.p.port d → ∃ p, ({ x.p with port := d } : Proc).exec any (W (A.loc (k + 1))) o = some p ∧ p.prog = none ∧ Leads Q (x.with p)) : Leads Q x := by
+    (h : ∀ any d, Own x.p.port d → ∃ p, ({ x.p with port := d } : Proc).exec any (W (A.loc (k + 1))) o = some p ∧ p.prog = none ∧ Along Q (x.with p)) : Along Q x := by
   have V := H.free G.tab
   obtain ⟨l1, l2⟩ := code_in F e
   have pt : ptab = KV + 16760832 := rfl
@@ -536,7 +545,7 @@ theorem go_old (F : A.Fine) (C : agree1 A t = true) (G : Mem A t m) (H : Here A 
     rw [H.ip]
     exact Decode.fetch_right (cs := []) R (by rw [H.mem]; exact hl) (fun _ h => by cases h)
   have nx := next_none f
-  have key : ∀ {d z}, Own x.p.port d → Move (x.uart d) z → ∃ p, z = some (x.with p) ∧ Leads Q (x.with p) := fun {d z} ow a => by
+  have key : ∀ {d z}, Own x.p.port d → Move (x.uart d) z → ∃ p, z = some (x.with p) ∧ Along Q (x.with p) := fun {d z} ow a => by
     have act : ∀ {u z'}, Act u (fetch (x.uart d).p) (x.uart d).p z' → ∃ any, z' = ({ x.p with port := d } : Proc).exec any (W (A.loc (k + 1))) o := fun {u z'} a => by
       have f' : fetch (x.uart d).p (x.uart d).p.ip = some (o, W (A.loc (k + 1))) := f
       have no : ∀ {o' n}, fetch (x.uart d).p (x.uart d).p.ip = some (o', n) → o' = o := fun h => by rw [f'] at h; cases h; rfl
@@ -564,7 +573,7 @@ theorem go_old (F : A.Fine) (C : agree1 A t = true) (G : Mem A t m) (H : Here A 
     | write q => exact absurd (H.prog.symm.trans q) nofun
     | event q e => exact absurd (H.prog.symm.trans q) nofun
     | ports q n => exact absurd (H.prog.symm.trans q) nofun
-  refine .step (fun ⟨ow, a⟩ => ?_) ?_ fun y ⟨ow, a⟩ => ?_
+  refine .step ⟨H.prog, H.cr3, by rw [H.mem]; exact G.tab⟩ (fun ⟨ow, a⟩ => ?_) ?_ fun y ⟨ow, a⟩ => ?_
   · obtain ⟨_, q, _⟩ := key ow a; cases q
   · have ow := Trap.Entry.Port.Own.refl x.p.port
     obtain ⟨p, q, pn, _⟩ := h ⟨false, false, false, false⟩ _ ow
@@ -590,7 +599,7 @@ theorem act_has {u : ULay} {code} {b b' : Proc} (p : b.prog = none) (a : Act u c
   | dark q n => rw [p] at q; cases q
 /-- **An instruction of Part 1** -/
 theorem go_sys (F : A.Fine) (C : agree1 A t = true) (G : Mem A t m) (H : Here A k m r g i s c1 c2 w x) {o : Sys} (e : (boot A)[k]? = some (.sys o))
-    (h : ∀ d, Own x.p.port d → ∃ y, (x.uart d).sys (W (A.loc (k + 1))) o = some y ∧ Leads Q y) : Leads Q x := by
+    (h : ∀ d, Own x.p.port d → ∃ y, (x.uart d).sys (W (A.loc (k + 1))) o = some y ∧ Along Q y) : Along Q x := by
   have V := H.free G.tab
   obtain ⟨l1, l2⟩ := code_in F e
   have pt : ptab = KV + 16760832 := rfl
@@ -629,7 +638,7 @@ theorem go_sys (F : A.Fine) (C : agree1 A t = true) (G : Mem A t m) (H : Here A 
     | write q => exact absurd (H.prog.symm.trans q) nofun
     | event q e => exact absurd (H.prog.symm.trans q) nofun
     | ports q n => exact absurd (H.prog.symm.trans q) nofun
-  refine .step (fun ⟨ow, a⟩ => ?_) ?_ fun y ⟨ow, a⟩ => ?_
+  refine .step ⟨H.prog, H.cr3, by rw [H.mem]; exact G.tab⟩ (fun ⟨ow, a⟩ => ?_) ?_ fun y ⟨ow, a⟩ => ?_
   · obtain ⟨_, q, _⟩ := h _ ow; have := key ow a; rw [q] at this; cases this
   · have ow := Trap.Entry.Port.Own.refl x.p.port
     obtain ⟨y, q, _⟩ := h _ ow
@@ -641,18 +650,18 @@ theorem go_sys (F : A.Fine) (C : agree1 A t = true) (G : Mem A t m) (H : Here A 
 section
 variable (F : A.Fine) (C : agree1 A t = true) (G : Mem A t m) (H : Here A k m r g i s c1 c2 w x)
 include F C G H
-theorem go_cld (e : (boot A)[k]? = some (.old .cld)) (h : ∀ y, Here A (k + 1) m r g i s c1 c2 w y → Leads Q y) : Leads Q x :=
+theorem go_cld (e : (boot A)[k]? = some (.old .cld)) (h : ∀ y, Here A (k + 1) m r g i s c1 c2 w y → Along Q y) : Along Q x :=
   go_old F C G H e rfl fun _ d o => ⟨_, rfl, H.prog, h _ ⟨H.prog, rfl, H.cr3, fun _ => rfl, H.mem, H.rax, H.gdt, H.idt, H.tss, H.pic1, H.pic2, o.wire.trans H.wire⟩⟩
-theorem go_mv (k0 : 1 ≤ k) {n : Nat} (e : (boot A)[k]? = some (mv n)) (l : n < 2 ^ 32) (h : ∀ y, Here A (k + 1) m (W n) g i s c1 c2 w y → Leads Q y) : Leads Q x :=
+theorem go_mv (k0 : 1 ≤ k) {n : Nat} (e : (boot A)[k]? = some (mv n)) (l : n < 2 ^ 32) (h : ∀ y, Here A (k + 1) m (W n) g i s c1 c2 w y → Along Q y) : Along Q x :=
   go_old F C G H e rfl fun _ d o => ⟨_, rfl, H.prog, h _ ⟨H.prog, rfl, H.cr3, fun _ => H.df k0, H.mem, by
     show ((W n).setWidth 32).setWidth 64 = W n
     refine BitVec.eq_of_toNat_eq ?_
     rw [BitVec.toNat_setWidth, BitVec.toNat_setWidth, OneCpu.W_nat (by omega)]; omega, H.gdt, H.idt, H.tss, H.pic1, H.pic2, o.wire.trans H.wire⟩⟩
-theorem go_seg (k0 : 1 ≤ k) {j : Nat} (e : (boot A)[k]? = some (.sys (.seg j 0))) (z : r = W 0) (h : ∀ y, Here A (k + 1) m r g i s c1 c2 w y → Leads Q y) : Leads Q x :=
+theorem go_seg (k0 : 1 ≤ k) {j : Nat} (e : (boot A)[k]? = some (.sys (.seg j 0))) (z : r = W 0) (h : ∀ y, Here A (k + 1) m r g i s c1 c2 w y → Along Q y) : Along Q x :=
   go_sys F C G H e fun d o => ⟨_, if_pos (by show (x.p.st.g 0).toNat % _ = 0; rw [H.rax, z]; decide), h _ ⟨H.prog, rfl, H.cr3, fun _ => H.df k0, H.mem, H.rax, H.gdt, H.idt, H.tss, H.pic1, H.pic2, o.wire.trans H.wire⟩⟩
-theorem go_cr3 (k0 : 1 ≤ k) (e : (boot A)[k]? = some (.old (.cr3 0))) (z : r = W kcr3) (h : ∀ y, Here A (k + 1) m r g i s c1 c2 w y → Leads Q y) : Leads Q x :=
+theorem go_cr3 (k0 : 1 ≤ k) (e : (boot A)[k]? = some (.old (.cr3 0))) (z : r = W kcr3) (h : ∀ y, Here A (k + 1) m r g i s c1 c2 w y → Along Q y) : Along Q x :=
   go_old F C G H e rfl fun _ d o => ⟨_, if_pos (by show (x.p.st.g 0).toNat % _ = 0 ∧ (x.p.st.g 0).toNat < _; rw [H.rax, z]; decide), H.prog, h _ ⟨H.prog, rfl, by show (x.p.st.g 0).toNat = _; rw [H.rax, z]; decide, fun _ => H.df k0, H.mem, H.rax, H.gdt, H.idt, H.tss, H.pic1, H.pic2, o.wire.trans H.wire⟩⟩
-theorem go_store (k0 : 1 ≤ k) {a : Nat} (e : (boot A)[k]? = some (.old (.op (.store .q (abs a) 0)))) (ha : KV ≤ a ∧ a + 8 ≤ KV + 2 ^ 30) (h : ∀ y, Here A (k + 1) (wrN m 8 (W a) r.toNat) r g i s c1 c2 w y → Leads Q y) : Leads Q x :=
+theorem go_store (k0 : 1 ≤ k) {a : Nat} (e : (boot A)[k]? = some (.old (.op (.store .q (abs a) 0)))) (ha : KV ≤ a ∧ a + 8 ≤ KV + 2 ^ 30) (h : ∀ y, Here A (k + 1) (wrN m 8 (W a) r.toNat) r g i s c1 c2 w y → Along Q y) : Along Q x :=
   have V := H.free G.tab
   have a0 : (abs a).at x.p.st = W a := by simp [Addr.at]
   go_old F C G H e rfl fun any d o => ⟨{ x.p with port := d, st := { x.p.st with mem := wrN x.p.st.mem 8 (W a) (x.p.st.g 0).toNat }, ip := W (A.loc (k + 1)) }, by
@@ -661,7 +670,7 @@ theorem go_store (k0 : 1 ≤ k) {a : Nat} (e : (boot A)[k]? = some (.old (.op (.
       dsimp only
       rw [a0, if_pos (show may (x.p.env any).wr 8 (W a) = true from V.may ha.1 ha.2 .write)]; rfl,
     H.prog, h _ ⟨H.prog, rfl, H.cr3, fun _ => H.df k0, by show wrN x.p.st.mem 8 (W a) (x.p.st.g 0).toNat = _; rw [H.mem, H.rax], H.rax, H.gdt, H.idt, H.tss, H.pic1, H.pic2, o.wire.trans H.wire⟩⟩
-theorem go_load (k0 : 1 ≤ k) {a : Nat} (e : (boot A)[k]? = some (.old (.op (.load .l false 0 (abs a))))) (ha : KV ≤ a ∧ a + 4 ≤ KV + 2 ^ 30) (h : ∀ r y, Here A (k + 1) m r g i s c1 c2 w y → Leads Q y) : Leads Q x :=
+theorem go_load (k0 : 1 ≤ k) {a : Nat} (e : (boot A)[k]? = some (.old (.op (.load .l false 0 (abs a))))) (ha : KV ≤ a ∧ a + 4 ≤ KV + 2 ^ 30) (h : ∀ r y, Here A (k + 1) m r g i s c1 c2 w y → Along Q y) : Along Q x :=
   have V := H.free G.tab
   have a0 : (abs a).at x.p.st = W a := by simp [Addr.at]
   go_old F C G H e rfl fun any d o => ⟨{ x.p with port := d, st := x.p.st.put 0 (Machine.extend false (BitVec.ofNat (8 * 4) (rdN x.p.st.mem 4 (W a)))), ip := W (A.loc (k + 1)) }, by
@@ -670,10 +679,10 @@ theorem go_load (k0 : 1 ≤ k) {a : Nat} (e : (boot A)[k]? = some (.old (.op (.l
       dsimp only
       rw [a0, if_pos (show may (x.p.env any).rd 4 (W a) = true from V.may ha.1 ha.2 .read)]; rfl,
     H.prog, h _ _ ⟨H.prog, rfl, H.cr3, fun _ => H.df k0, H.mem, rfl, H.gdt, H.idt, H.tss, H.pic1, H.pic2, o.wire.trans H.wire⟩⟩
-theorem go_shr (k0 : 1 ≤ k) (e : (boot A)[k]? = some (.old (.op (.sh .shr .l 0 8)))) (h : ∀ r y, Here A (k + 1) m r g i s c1 c2 w y → Leads Q y) : Leads Q x :=
+theorem go_shr (k0 : 1 ≤ k) (e : (boot A)[k]? = some (.old (.op (.sh .shr .l 0 8)))) (h : ∀ r y, Here A (k + 1) m r g i s c1 c2 w y → Along Q y) : Along Q x :=
   go_old F C G H e rfl fun any d o => ⟨_, rfl, H.prog, h _ _ ⟨H.prog, rfl, H.cr3, fun _ => H.df k0, H.mem, rfl, H.gdt, H.idt, H.tss, H.pic1, H.pic2, o.wire.trans H.wire⟩⟩
 theorem go_out (k0 : 1 ≤ k) {p : Nat} {d1 d2 : Pic} (e : (boot A)[k]? = some (.sys (.out p))) (z : ∀ y : Full, y.pic1 = c1 → y.pic2 = c2 → y.port p (r.toNat % 256) = some { y with pic1 := d1, pic2 := d2 })
-    (h : ∀ y, Here A (k + 1) m r g i s d1 d2 w y → Leads Q y) : Leads Q x :=
+    (h : ∀ y, Here A (k + 1) m r g i s d1 d2 w y → Along Q y) : Along Q x :=
   go_sys F C G H e fun d o => ⟨{ (x.uart d).goto (W (A.loc (k + 1))) with pic1 := d1, pic2 := d2 }, by show ((x.uart d).port p ((x.p.st.g 0).toNat % 256)).map _ = _; rw [H.rax, z (x.uart d) H.pic1 H.pic2]; rfl,
     h _ ⟨H.prog, rfl, H.cr3, fun _ => H.df k0, H.mem, H.rax, H.gdt, H.idt, H.tss, rfl, rfl, o.wire.trans H.wire⟩⟩
 omit F C in
@@ -689,10 +698,10 @@ theorem table_at {a b n : Nat} (h : Has m a (le 2 n ++ le 8 b)) (ln : n < 2 ^ 16
     rw [this]
     exact has_num (k := 2) h (fun j lj => by rw [List.getElem?_append_right (by rw [le_len]; omega), le_len, Nat.add_sub_cancel_left]; exact le_at 8 b j lj) lb
   rw [e1, e2]
-theorem go_lgdt (k0 : 1 ≤ k) {a b n : Nat} (e : (boot A)[k]? = some (.sys (.lgdt (abs a)))) (l : Has m a (le 2 n ++ le 8 b)) (ln : n < 2 ^ 16) (lb : b < 2 ^ 64) (ha : KV ≤ a ∧ a + 10 ≤ KV + 2 ^ 30) (h : ∀ y, Here A (k + 1) m r ⟨W b, n⟩ i s c1 c2 w y → Leads Q y) : Leads Q x :=
+theorem go_lgdt (k0 : 1 ≤ k) {a b n : Nat} (e : (boot A)[k]? = some (.sys (.lgdt (abs a)))) (l : Has m a (le 2 n ++ le 8 b)) (ln : n < 2 ^ 16) (lb : b < 2 ^ 64) (ha : KV ≤ a ∧ a + 10 ≤ KV + 2 ^ 30) (h : ∀ y, Here A (k + 1) m r ⟨W b, n⟩ i s c1 c2 w y → Along Q y) : Along Q x :=
   go_sys F C G H e fun d o => ⟨{ (x.uart d).goto (W (A.loc (k + 1))) with gdt := ⟨W b, n⟩ }, by show (tableAt x.p ((abs a).at x.p.st)).map _ = _; rw [table_at G H l ln lb ha]; rfl,
     h _ ⟨H.prog, rfl, H.cr3, fun _ => H.df k0, H.mem, H.rax, rfl, H.idt, H.tss, H.pic1, H.pic2, o.wire.trans H.wire⟩⟩
-theorem go_lidt (k0 : 1 ≤ k) {a b n : Nat} (e : (boot A)[k]? = some (.sys (.lidt (abs a)))) (l : Has m a (le 2 n ++ le 8 b)) (ln : n < 2 ^ 16) (lb : b < 2 ^ 64) (ha : KV ≤ a ∧ a + 10 ≤ KV + 2 ^ 30) (h : ∀ y, Here A (k + 1) m r g ⟨W b, n⟩ s c1 c2 w y → Leads Q y) : Leads Q x :=
+theorem go_lidt (k0 : 1 ≤ k) {a b n : Nat} (e : (boot A)[k]? = some (.sys (.lidt (abs a)))) (l : Has m a (le 2 n ++ le 8 b)) (ln : n < 2 ^ 16) (lb : b < 2 ^ 64) (ha : KV ≤ a ∧ a + 10 ≤ KV + 2 ^ 30) (h : ∀ y, Here A (k + 1) m r g ⟨W b, n⟩ s c1 c2 w y → Along Q y) : Along Q x :=
   go_sys F C G H e fun d o => ⟨{ (x.uart d).goto (W (A.loc (k + 1))) with idt := ⟨W b, n⟩ }, by show (tableAt x.p ((abs a).at x.p.st)).map _ = _; rw [table_at G H l ln lb ha]; rfl,
     h _ ⟨H.prog, rfl, H.cr3, fun _ => H.df k0, H.mem, H.rax, H.gdt, rfl, H.tss, H.pic1, H.pic2, o.wire.trans H.wire⟩⟩
 omit F C G H in
@@ -716,7 +725,7 @@ theorem tss_bits (q : Nat) (h : q < 2 ^ 64) : ∀ v, v = 103 + q % 2 ^ 24 * 2 ^ 
   refine ⟨by omega, by omega, by omega, ?_⟩
   rw [b1, b2]; clear b1 b2 e; omega
 theorem go_ltr (k0 : 1 ≤ k) {b q : Nat} (e : (boot A)[k]? = some (.sys (.ltr 0))) (z : r = W 40) (z' : g = ⟨W b, 55⟩) (hb : KV ≤ b ∧ b + 56 ≤ KV + 2 ^ 30) (lq : q < 2 ^ 64)
-    (w1 : wd m (b + 40) = 103 + q % 2 ^ 24 * 2 ^ 16 + 0x89 * 2 ^ 40 + q / 2 ^ 24 % 256 * 2 ^ 56) (w2 : wd m (b + 48) = q / 2 ^ 32) (h : ∀ y, Here A (k + 1) (wrN m 1 (W (b + 45)) 0x8b) r g i ⟨W q, 103⟩ c1 c2 w y → Leads Q y) : Leads Q x :=
+    (w1 : wd m (b + 40) = 103 + q % 2 ^ 24 * 2 ^ 16 + 0x89 * 2 ^ 40 + q / 2 ^ 24 % 256 * 2 ^ 56) (w2 : wd m (b + 48) = q / 2 ^ 32) (h : ∀ y, Here A (k + 1) (wrN m 1 (W (b + 45)) 0x8b) r g i ⟨W q, 103⟩ c1 c2 w y → Along Q y) : Along Q x :=
   go_sys F C G H e fun d o => have ⟨h1, h2, h3, h4⟩ := tss_bits q lq _ rfl
     ⟨_, ltr_at (y := x.uart d) (H.free G.tab) (by show (x.p.st.g 0).toNat % 2 ^ 16 = 40; rw [H.rax, z]; decide) (H.gdt.trans z') hb ((congrArg (wd · (b + 40)) H.mem).trans w1) ((congrArg (wd · (b + 48)) H.mem).trans w2) h1 h2 h3 (by omega) h4,
     h _ ⟨H.prog, rfl, H.cr3, fun _ => H.df k0, by show wrN x.p.st.mem 1 _ _ = _; rw [H.mem], H.rax, H.gdt, H.idt, rfl, H.pic1, H.pic2, o.wire.trans H.wire⟩⟩
@@ -792,8 +801,8 @@ theorem idt_len (loc : Nat → Nat) : (idtW loc).length = 512 := by
     | nil => rfl
     | cons a l ih => rw [List.flatMap_cons, List.length_append, ih, List.length_cons]; show 2 + _ = _; omega
   exact (this _).trans (by rw [List.length_range])
-/-- **The start-up code does its work**, on every path, and nothing fails on the way -/
-theorem boots (F : A.Fine) (C : agree1 A t = true) (hl : ∀ i, loc i < 2 ^ 64) (B : Begins A loc t x) : Leads (Done A loc x) x := by
+/-- **The start-up code does its work**, on every path, and nothing fails on the way; and all the time the kernel's own page tables are in use, and in memory -/
+theorem boots_along (F : A.Fine) (C : agree1 A t = true) (hl : ∀ i, loc i < 2 ^ 64) (B : Begins A loc t x) : Along (Done A loc x) x := by
   obtain ⟨x0, e0⟩ : ∃ x0, x0 = x := ⟨x, rfl⟩
   have kv := OneCpu.kv_num
   have pt : ptab = KV + 16760832 := rfl
@@ -874,6 +883,8 @@ theorem boots (F : A.Fine) (C : agree1 A t = true) (hl : ∀ i, loc i < 2 ^ 64) 
   refine go_shr F C G2 H (by decide) rfl fun r x H => ?_
   refine go_out F C G2 H (by decide) rfl (by rintro ⟨_, _, _, _, _, _⟩ rfl rfl; rfl) fun x H => ?_
   exact .here ⟨H.prog, H.ip, H.cr3, H.df (by decide), H.mem.trans e2, by rw [H.mem]; exact G2.tab, ⟨H.gdt, H.idt, H.tss, H.pic1, H.pic2⟩, by rw [H.mem]; exact T, H.wire⟩
+/-- **The start-up code does its work**, on every path, and nothing fails on the way -/
+theorem boots (F : A.Fine) (C : agree1 A t = true) (hl : ∀ i, loc i < 2 ^ 64) (B : Begins A loc t x) : Leads (Done A loc x) x := (boots_along F C hl B).leads
 end
 end StartUp
 #print axioms StartUp.step_same

@@ -37,6 +37,7 @@ Build: `lake build` (Lean 4.38.0-rc2, no dependencies).
 - `Decode.lean`: which instruction the bytes at an address are (`decode`), that machine when it reads its instructions from its own memory (`fetch`, `Step`), and an assembler for the same instructions, whose results are decoded again (`enc`, `right`); see `claude/machine.md`
 - `StartUp.lean`: the start-up code in long mode, as instructions and as bytes, and a machine that finds the way into the kernel at each interrupt in tables in its memory (interrupt table, descriptors, task state segment) and knows the two interrupt controllers; with the right tables it does what `Decode.Step` does (`step_same`, `step_there`), and the start-up code makes them right (`boots`)
 - `Early.lean`: the first fifteen instructions, from 32 bits without paging, as the loader leaves the processor, to 64 bits (`front_runs`); see `claude/start.md` for both
+- `TlbBytes.lean`: that machine with a processor that remembers translations: at each access, at each level of the walk through the page tables, it may use whatever the entry has contained at any moment since CR3 was last written (`TStep`); when nothing harmful is remembered (`Held`), every step is one of `StartUp.lean` (`tstep_is`), and steps of `user`, of programs, and of the start-up code keep it so (`inside_held`, `along_leads`); see `claude/tlb.md`
 - `kat/`: a verified decision procedure for KAT and FailKAT, and the tactic `kat` (a separate package, see below)
 - `opt/`: optimizations of Core MIR proved with the algebra (a separate package, see below)
 - `clight/`: translation of Core MIR to CompCert's Clight, proved correct (a separate package, see below)
@@ -83,9 +84,9 @@ To run the kernel that CompCert4Lean's verified compiler makes instead of rustc'
     (cd ../.. && lake env lean --run testing/UserTrace.lean < testing/boot/trace_cc.txt)      # against the model of UserCode.lean, two minutes
     cd ../..; python3 testing/mutate12.py 70           # altered code of `user`, about a quarter of an hour
 
-To compare the finished file with the code that the theorems of `asm/KernelImage.lean`, `asm/KernelBytes.lean` and `asm/KernelStarts.lean` are about (from `testing/boot`, after `lake build KernelBoots` in `asm/` and `python3 programs.py memory 40 0`):
+To compare the finished file with the code that the theorems of `asm/KernelImage.lean`, `asm/KernelBytes.lean`, `asm/KernelStarts.lean` and `asm/KernelTlb.lean` are about (from `testing/boot`, after `lake build KernelBoots` in `asm/` and `python3 programs.py memory 40 0`):
 
-    python3 places.py make                             # builds the kernel without the lines of the tests around `user` and writes asm/KernelSpots.lean, a quarter of a minute; then `LEAN_NUM_THREADS=1 lake build KernelStarts` in asm/
+    python3 places.py make                             # builds the kernel without the lines of the tests around `user` and writes asm/KernelSpots.lean, a quarter of a minute; then `LEAN_NUM_THREADS=1 lake build KernelTlb` in asm/
     python3 places.py compare                          # all bytes that the theorems ask for (21,647 and 15,948, and the page tables), and 4,673 and 3,133 instructions with objdump, seconds; testing/Listing.lean prints both
     python3 places.py bytes 50000 7                    # the decoders of Decode.lean and StartUp.lean and objdump on random bytes, seconds; after each change of them
     python3 look.py                                    # stops 32 runs in QEMU at the first instruction, looks at the state, goes through the start-up code in single steps and looks again, half a minute
@@ -188,6 +189,8 @@ Build: `cd asm; lake build`. This builds CompCert4Lean's compiler and its proof;
 - `KernelBytes.lean`: that for the running kernel in the finished file (`kernel_bytes`, `Opt.kernel_bytes`): its code is the list of bytes `text`; there are states as the theorem asks for (`bytes_there`); a minute, 4.6 GB: build with `LEAN_NUM_THREADS=1`; see `claude/machine.md`
 - `StartRuns.lean`: the theorems of `ByteRuns.lean` on the machine of `StartUp.lean`: nobody changes the tables, so both machines do the same (`full_works`, `full_called`), and the start-up code leads there (`linked_starts`)
 - `KernelStarts.lean`: **the running kernel in the finished file, from the first instruction that the loader starts, for ever** (`kernel_loaded`, `Opt.kernel_loaded`; from the first instruction in long mode `kernel_starts`); there are states as the theorems ask for (`loaded_there`); a quarter of a minute; see `claude/start.md`
+- `TlbRuns.lean`: the theorems of `StartRuns.lean` on the machine of `TlbBytes.lean`, which remembers translations: no step of the kernel or of a program leaves anything harmful to be remembered (`Mid.held`), so both machines do the same (`tlb_works`, `linked_tlb`)
+- `KernelTlb.lean`: **`kernel_loaded` on a processor that remembers translations** (`kernel_remembers`, `Opt.kernel_remembers`; from the first instruction at a high address on `tlb_starts`); a program finds what `Trap.lean` says, wherever its translations come from (`WorksT.finds`); see `claude/tlb.md`
 - `testing/insn/run.sh`: compares `Machine.lean`, `Lower.lean` and the printer with this computer's processor on random instructions and states, after `lake build Lower` (`bash run.sh 6000 50 11`: 300,000 cases in three minutes); run it after each change of one of the three.
   `testing/insn/calls.sh` runs the example of `LowerFrames.lean` as machine code, after `lake build LowerFrames`
 - `AsmPrint.lean`: runs the compiler and prints assembly (the printer is unverified; it writes calls, returns and frames as `frame` in `PlainCalls.lean` has them, also in the first function of a whole program, if its frame is no multiple of 16)

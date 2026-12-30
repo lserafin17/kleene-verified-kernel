@@ -1,0 +1,69 @@
+-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
+/-
+  The running kernel in the finished file, from its first instruction on, on a processor that remembers translations.
+
+  `kernel_remembers`: what `kernel_loaded` in KernelStarts.lean says, for a processor that at each access may use, at each level of the walk through the page tables, whatever the entry has contained at any moment since CR3 was last written.
+  `tlb_starts`: the same from `start64` on, whatever the processor remembers then, if the kernel's own page tables were there at all these moments.  `Opt...`: the same with CompCert's optimizations.
+  `WorksT.finds`: a program finds in its memory what `Trap.lean` says, wherever the processor has the translation from.
+
+  What stays outside: see KernelStarts.lean; and that writing CR3 makes the processor forget all translations, if CR4 has neither PGE nor PCIDE (`long` says so).
+  This file depends on code under INRIA's non-commercial license (see ../README.md).
+-/
+import KernelStarts
+import TlbRuns
+open Evaluate MIR.Cl MIR.Cl.KernelMain MIR.Calls.Paging MIR.Calls.Paging.Process
+open CompCert4Lean CompCert4Lean.Common
+open Machine PlainCalls
+open OneCpu (Proc)
+open StartUp (Full Book)
+open TlbBytes (TFull TLeads now)
+set_option maxRecDepth 1000000
+set_option maxHeartbeats 0
+set_option autoImplicit false
+set_option linter.deprecated false
+namespace KernelRuns
+section
+variable {img : Nat → Nat} {x : Full} {O : Trap.Entry.Tlb.Past}
+/-- **The kernel in the finished file, from `start64` on, for ever, on a processor that remembers translations.**  `O`: what memory was at the moments since CR3 was last written, as far as page walks see it.  All that is asked of them: this moment is one of them, and the kernel's own page tables were always there -/
+theorem tlb_starts (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (H : InFile spots book bootBytes text img x) (nO : O (now x.p)) (tO : ∀ M, O M → KTab M) :
+    TLeads (fun t0 => @WorksT spots.stop (OneCpu.tabs (StartUp.after book x.p.st.mem)) img (spots.u spots_fine) (spots.y spots_fine) t0 ∧ t0.x.p.port.wire = x.p.port.wire) ⟨x, O⟩ :=
+  linked_tlb (cs := consts) spots_fine (@kernel_fair spots.stop img) (kernel_checks img) (okR_ok (loadableR img) (asm_is img)) (okR_ok (fitsR img) (asm_is img)) (by rw [heart63]; exact okR_ok (gatesR img) (asm_is img)) (kernel_vars img) hi rom_low (text_is img) text_tidy book_fine boot_is joins H nO tO
+/-- ... and compiled with CompCert's optimizations -/
+theorem Opt.tlb_starts (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (H : InFile Opt.spots Opt.book Opt.bootBytes Opt.text img x) (nO : O (now x.p)) (tO : ∀ M, O M → KTab M) :
+    TLeads (fun t0 => @WorksT Opt.spots.stop (OneCpu.tabs (StartUp.after Opt.book x.p.st.mem)) img (Opt.spots.u Opt.spots_fine) (Opt.spots.y Opt.spots_fine) t0 ∧ t0.x.p.port.wire = x.p.port.wire) ⟨x, O⟩ :=
+  linked_tlb (cs := Opt.consts) Opt.spots_fine (@Opt.kernel_fair Opt.spots.stop img) (Opt.kernel_checks img) (okR_ok (Opt.loadableR img) (Opt.asm_is img)) (okR_ok (Opt.fitsR img) (Opt.asm_is img)) (by rw [heart63]; exact okR_ok (Opt.gatesR img) (Opt.asm_is img)) (Opt.kernel_vars img) hi Opt.rom_low (Opt.text_is img) Opt.text_tidy Opt.book_fine Opt.boot_is Opt.joins H nO tO
+end
+/-- the memory at all moments of the first `n` steps after `s`, as far as page walks see it -/
+def since (s : Early.State) (n : Nat) : Trap.Entry.Tlb.Past := fun M => ∃ k z, k ≤ n ∧ Early.run k s = some z ∧ M = now z.x.p
+section
+variable {img : Nat → Nat} {s : Early.State}
+theorem since_tab {n : Nat} (T : KTab (now s.x.p)) : ∀ M, since s n M → KTab M := fun _ ⟨_, _, _, r, e⟩ => by
+  rw [e]; show KTab (OneCpu.tabs _); rw [Early.run_mem r]; exact T
+/-- **The kernel in the finished file, from its first instruction on, for ever, on a processor that remembers translations.**  The first fifteen instructions can be executed, and lead to a state with paging as the model of the page tables assumes (`long`), and with a CR4 that makes the processor forget at each write to CR3;
+    from there, whatever the processor remembers from the time since the loader started the kernel, it gets, on every path, to a state from which all holds that `WorksT` says: nothing ever fails, whatever old entries of the page tables it uses; whenever a program runs, memory and registers show a state of the running system;
+    a program always runs again, or the end comes, or `putc` waits for the port; at the end no process is left; and at every moment whatever the processor remembers is current -/
+theorem kernel_remembers (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (H : AtEntry spots front book frontBytes bootBytes text img s) : ∃ s', Early.run 15 s = some s' ∧ s'.long ∧
+    TLeads (fun t0 => @WorksT spots.stop (OneCpu.tabs (StartUp.after book s.x.p.st.mem)) img (spots.u spots_fine) (spots.y spots_fine) t0 ∧ t0.x.p.port.wire = s.x.p.port.wire) ⟨s'.x, since s 15⟩ := by
+  obtain ⟨s', r, l, _, I, p, m⟩ := H.front_ front_fine book_fine front_is
+  refine ⟨s', r, l, ?_⟩
+  rw [← p, ← m]; exact tlb_starts hi I ⟨15, s', Nat.le_refl _, r, rfl⟩ (since_tab H.tab)
+/-- ... and compiled with CompCert's optimizations -/
+theorem Opt.kernel_remembers (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (H : AtEntry Opt.spots Opt.front Opt.book Opt.frontBytes Opt.bootBytes Opt.text img s) : ∃ s', Early.run 15 s = some s' ∧ s'.long ∧
+    TLeads (fun t0 => @WorksT Opt.spots.stop (OneCpu.tabs (StartUp.after Opt.book s.x.p.st.mem)) img (Opt.spots.u Opt.spots_fine) (Opt.spots.y Opt.spots_fine) t0 ∧ t0.x.p.port.wire = s.x.p.port.wire) ⟨s'.x, since s 15⟩ := by
+  obtain ⟨s', r, l, _, I, p, m⟩ := H.front_ Opt.front_fine Opt.book_fine Opt.front_is
+  refine ⟨s', r, l, ?_⟩
+  rw [← p, ← m]; exact Opt.tlb_starts hi I ⟨15, s', Nat.le_refl _, r, rfl⟩ (since_tab H.tab)
+end
+/-- **What a program finds in its memory** is what `Trap.lean` says (`Trap.sees`), whatever entries from the past the processor uses.  So the theorems there about isolation, given pages, pages given back, and the image hold for such a processor -/
+theorem WorksT.finds [End] {X : X86.PMem} {img : Nat → Nat} {u : Trap.Entry.UserCode.ULay} {y : Trap.Entry.Port.PLay} {t0 t : TFull} {n : Nat} (Wo : WorksT X img u y t0) (R : RunsT u t0 n t) (big : n < 2 ^ 64) {f : Machine.Word} (h : t.x.p.prog = some f) :
+    ∃ m, Trap.Reached 0 X (Trap.image 0 img) m ∧ Visible X u t.x.p m ∧ ∀ q, Trap.Running 0 m q → ∀ M, Trap.Entry.Tlb.Uses t.old M → ∀ va acc, Trap.Entry.Tlb.finds M (now t.x.p) (TlbBytes.root t.x.p) va acc = Trap.sees 0 m q va acc := by
+  obtain ⟨_, _, w, _, c⟩ := Wo n t R big
+  obtain ⟨_, m, _, _, _, r, V, _⟩ := w f h
+  refine ⟨m, r, V, fun q ru M U va acc => ?_⟩
+  rw [← V.sees ru va acc]
+  unfold Trap.Entry.Tlb.finds
+  rw [c.user (by rw [h]; rfl) M U va acc]; rfl
+end KernelRuns
+#print axioms KernelRuns.kernel_remembers
+#print axioms KernelRuns.Opt.kernel_remembers
+#print axioms KernelRuns.WorksT.finds

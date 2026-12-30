@@ -5,7 +5,7 @@
   The loader follows the PVH boot protocol (Xen's "x86/HVM direct boot ABI"): protected mode, flat segments of 32 bits, paging off, CR4 is 0, interrupts off, and all other registers are unspecified.  So nothing is asked of them here.
   `State` has the control registers and the mode; memory is that of `OneCpu.lean`, in which the byte `a` of the physical memory is at `KV + a`.  An address is translated by the page tables as soon as paging is on.
 
-  `front_runs`: the fifteen instructions `front` lead to `start64`, nothing fails on the way, and then the control registers have the values that `kern` in Paging.lean assumes (WP, NXE, and neither SMEP nor SMAP).
+  `front_runs`: the fifteen instructions `front` lead to `start64`, nothing fails on the way, and then the control registers have the values that `kern` in Paging.lean assumes (WP, NXE, and neither SMEP nor SMAP).  `run_mem`: memory stays as the loader has left it.
   Trusted: Part 1.  Each instruction is modelled only for the values that occur; for others there is no answer.
 -/
 import StartUp
@@ -381,5 +381,35 @@ theorem front_runs (Fi : F.Fine A) (Af : A.Fine) (C : agree32 F A t = true) (L :
   refine go P13 (by decide) rfl (congrArg some h14.symm) ?_
   exact go (n := 0) P14 (by decide) rfl rfl rfl
 end
+
+/-! ## Part 4. Memory on the way -/
+/-- none of these instructions writes to memory -/
+theorem exec_mem {s s' : State} {n : Word} {i : Ins} (h : s.exec n i = some s') : s'.x.p.st.mem = s.x.p.st.mem := by
+  unfold State.exec at h
+  split at h
+  · cases h; rfl
+  · cases h; rfl
+  · cases h; rfl
+  · split at h <;> cases h; rfl
+  · split at h <;> cases h; rfl
+  · split at h <;> cases h; rfl
+  · cases h
+  · split at h <;> cases h; rfl
+  · obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.1 h
+    cases h; rfl
+  · split at h
+    · obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.1 h
+      split at h <;> cases h; rfl
+    · cases h
+  · cases h; rfl
+/-- **Until the end of this part memory is as the loader has left it**, so the page tables were the same all the time -/
+theorem run_mem : ∀ {k : Nat} {s s' : State}, run k s = some s' → s'.x.p.st.mem = s.x.p.st.mem
+  | 0, _, _, h => by cases h; rfl
+  | k + 1, s, s', h => by
+    obtain ⟨z, e, h⟩ := Option.bind_eq_some_iff.1 (show s.next.bind (run k) = some s' from h)
+    obtain ⟨_, _, e⟩ := Option.bind_eq_some_iff.1 (show ((if s.wide then decode64 else decode32) s.code).bind _ = some z from e)
+    exact (run_mem h).trans (exec_mem e)
 end Early
 #print axioms Early.front_runs
+#print axioms Early.run_mem

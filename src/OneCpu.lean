@@ -16,7 +16,7 @@
   Main theorems.  `user_run`, `Inside.safe`: whatever happens in a call of `user`, no step fails, there is a next one, and what the bytes show is a state of `UserCode.lean` with the same history, so that all theorems there and in `Trap.lean` hold for it.  `user_ends`, `user_interrupted`: it gets to a program, and back after an interrupt.
   `Back.caller`, `Back.rest`: when it returns, compiled code finds rsp, its registers, the page tables, and every byte that isn't in the kernel's structure, `user`'s own, or in its part of the stack; that was an assumption before (`Rest` in asm/KernelUser.lean).
   `io_run`, `Doing.safe`, `io_returns`: the same for `putc` and `getc`.  `compiled_go`: where compiled code has a next step in the model of `Machine.lean`, this machine makes it, through the kernel's page tables, and nothing else can happen.  `possible`: all hypotheses can be met.
-  Trusted: Part 2, on top of `Machine.lean`; `idt`, `legal` in Entry.lean, `walk` in Paging.lean, and the port in Port.lean.  Not covered: that the processor may remember translations (`Tlb.lean` has that for the other model).
+  Trusted: Part 2, on top of `Machine.lean`; `idt`, `legal` in Entry.lean, `walk` in Paging.lean, and the port in Port.lean.  Not covered: that the processor may remember translations (`TlbBytes.lean` adds that, on top of `StartUp.lean`).
 -/
 import Port
 import Machine
@@ -95,8 +95,10 @@ structure Proc where
   ip : Word
   prog : Option Word
   port : Uart
-/-- the page tables that CR3 names let the kernel get at the byte `a`, and it is where the kernel has it -/
-def Proc.at (s : Proc) (a : Word) (acc : Acc) : Bool := kern (tabs s.st.mem) (s.cr3.toNat / 4096) a.toNat acc == some (a.toNat - KV)
+/-- the page tables that CR3 names let the kernel get at the byte `a`, and it is where the kernel has it: in the gigabyte that there is, which the kernel has at `KV` -/
+def Proc.at (s : Proc) (a : Word) (acc : Acc) : Bool := decide (KV ≤ a.toNat ∧ a.toNat < KV + 2 ^ 30) && kern (tabs s.st.mem) (s.cr3.toNat / 4096) a.toNat acc == some (a.toNat - KV)
+theorem Proc.at_iff {s : Proc} {a : Word} {acc : Acc} : s.at a acc = true ↔ (KV ≤ a.toNat ∧ a.toNat < KV + 2 ^ 30) ∧ kern (tabs s.st.mem) (s.cr3.toNat / 4096) a.toNat acc = some (a.toNat - KV) := by
+  unfold Proc.at; rw [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
 def Proc.env (s : Proc) (any : Flags) : Env := ⟨fun a => s.at a .read, fun a => s.at a .write, any⟩
 /-- the return to user mode: five words from the stack.  The processor faults if the address isn't canonical or the selectors are wrong -/
 def Proc.iret (s : Proc) : Option Proc :=
@@ -260,11 +262,10 @@ theorem Same.sees (S : Same u p b c) (T : KTab c.X) {r} (Ro : Root r p c) (e : c
   · rw [e, Nat.mul_div_cancel _ (by decide), S.tabs_in (by have := Ro.1; have := Ro.2.1; omega)]; exact Ro.2.2
 theorem at_of (V : ∀ a, a < 2 ^ 30 → ∀ acc, kern (tabs b.st.mem) (b.cr3.toNat / 4096) (KV + a) acc = some a) {a} (h : KV ≤ a) (h' : a < KV + 2 ^ 30) (acc) : b.at (W a) acc = true := by
   have k := kv_num
-  unfold Proc.at
-  rw [W_nat (by omega)]
+  rw [Proc.at_iff, W_nat (by omega)]
   have := V (a - KV) (by omega) acc
   rw [show KV + (a - KV) = a by omega] at this
-  rw [this]; exact beq_self_eq_true _
+  exact ⟨⟨h, h'⟩, this⟩
 end
 
 /-! ## Part 4. Every instruction

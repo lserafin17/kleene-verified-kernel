@@ -152,11 +152,12 @@ section
 variable {cf : Config.CompilerConfig} {N : Nat} {img : Nat → Nat} {p : X86.Asm.program} {S : Spots} {x : Full} {A : Book} {bt : List (List Nat)}
 theorem covers_of {A : Book} {r : Nat × Nat} (h1 : r.1 ≤ A.gdt ∧ A.gdt + 56 ≤ r.2) (h2 : r.1 ≤ A.idt ∧ A.idt + 4096 ≤ r.2) (h3 : r.1 ≤ A.tss ∧ A.tss + 104 ≤ r.2) (h : r.2 < 2 ^ 64) : Covers A (Between r.1 r.2) := fun a q => by
   unfold Between; rw [OneCpu.W_nat (by omega)]; omega
-/-- **A compiled kernel with its start-up code, at the linker's addresses** -/
-theorem linked_starts (ok : S.Fine N) (fa : @Fair S.stop p) (Ck : Checks cf N img p) (ld : Loads.loadable p = true) (F : Linked.fits S.T kvA (kvA + kvS) p = true) (G : S.gatesOK (posToNat (kid (L0 ()) 1)) p = true)
+/-- **What the start-up code leaves**, at the linker's addresses: compiled code is ready to be called, nobody writes to the bytes of the code, and the tables for interrupts are among these bytes -/
+theorem linked_ready (ok : S.Fine N) (fa : @Fair S.stop p) (Ck : Checks cf N img p) (ld : Loads.loadable p = true) (F : Linked.fits S.T kvA (kvA + kvS) p = true) (G : S.gatesOK (posToNat (kid (L0 ()) 1)) p = true)
     (V : ∀ id v, (id, AST.globdef.Gvar v) ∈ p.prog_defs → v.gvar_init = (kernelV img).gvar_init) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) {cs : List (Nat × Nat)} {r : Nat × Nat} (L : Low S N r) {t : List (Nat × List Nat)} (B : agree cs (S.items ok p) t = true)
-    (R : tidy r t = true) (Af : A.Fine) (Ab : StartUp.agree1 A bt = true) (J : Joins S A r t) (H : InFile S A bt t img x) :
-    StartUp.Leads (fun x0 => @WorksF S.stop (OneCpu.tabs (StartUp.after A x.p.st.mem)) img (S.u ok) (S.y ok) x0 ∧ x0.p.port.wire = x.p.port.wire) x := by
+    (R : tidy r t = true) (Af : A.Fine) (J : Joins S A r t) (H : InFile S A bt t img x) {y : Full} (D : StartUp.Done A S.us.at x y) :
+    ∃ sb sym ent C cc gate m0 a a1, @WaitsAt S.stop (OneCpu.tabs y.p.st.mem) (S.u ok) (S.y ok) (S.code ok p) p N S.hi (Linked.okA S.hi N kvA (kvA + kvS)) (Linked.okA S.hi N kvA (kvA + kvS)) sb sym ent C cc gate m0 (Linked.adr S.T) a a1 y.p ∧
+      Rom (S.u ok) (Linked.okA S.hi N kvA (kvA + kvS)) (Between r.1 r.2) ∧ Reads (S.code ok p) (Between r.1 r.2) y.p.st.mem ∧ Fits A (S.u ok) (Between r.1 r.2) y.p.st.mem := by
   letI := S.stop
   have kv := OneCpu.kv_num
   have pt : StartUp.ptab = KV + 16760832 := rfl
@@ -166,8 +167,6 @@ theorem linked_starts (ok : S.Fine N) (fa : @Fair S.stop p) (Ck : Checks cf N im
   have f1 := Af.gdt
   have r1 : r.2 ≤ StartUp.ptab := by have := L.2.1; omega
   have r3 : r.2 < 2 ^ 64 := by omega
-  have hl : ∀ i, S.us.at i < 2 ^ 64 := fun i => by have := ok.us.at i; omega
-  refine (StartUp.boots Af Ab hl H.begins).bind fun y D => ?_
   have out : ∀ z : Word, z.toNat < StartUp.ptab ∨ StartUp.ptab + 8 ≤ z.toNat → z.toNat ≠ A.gdt + 45 → y.p.st.mem z = x.p.st.mem z := fun z h1 h2 => by rw [D.mem]; exact StartUp.after_out Af h1 h2
   have far : ∀ a, kvA ≤ a → a + 8 < 2 ^ 64 → OneCpu.wd y.p.st.mem a = OneCpu.wd x.p.st.mem a := fun a h h' => OneCpu.rdN_congr 8 a fun j lj => out _ (by rw [OneCpu.W_nat (by omega)]; omega) (by rw [OneCpu.W_nat (by omega)]; omega)
   have T : Holds t y.p.st.mem := fun e m => by
@@ -178,8 +177,18 @@ theorem linked_starts (ok : S.Fine N) (fa : @Fair S.stop p) (Ck : Checks cf N im
   have St : Start S img y.p := ⟨D.ip.trans (congrArg W j2), D.prog, D.df, D.cr3, D.tab, fun c h => (far _ (by omega) (by omega)).trans (H.zeros c h), fun i h => (far _ (by omega) (by omega)).trans (H.image i h)⟩
   obtain ⟨sb, sym, ent, C, cc, gate, m0, a, a1, Q⟩ := linked_waits_at ok fa Ck ld F G V hi St
   have Fi : Fits A (S.u ok) (Between r.1 r.2) y.p.st.mem := ⟨Af, covers_of j3 j4 j5 r3, D.tabs, j1.symm⟩
+  exact ⟨sb, sym, ent, C, cc, gate, m0, a, a1, Q, L.rom ok, reads_of B (tidy_in R) T L.1 (StartUp.up r1), Fi⟩
+/-- **A compiled kernel with its start-up code, at the linker's addresses** -/
+theorem linked_starts (ok : S.Fine N) (fa : @Fair S.stop p) (Ck : Checks cf N img p) (ld : Loads.loadable p = true) (F : Linked.fits S.T kvA (kvA + kvS) p = true) (G : S.gatesOK (posToNat (kid (L0 ()) 1)) p = true)
+    (V : ∀ id v, (id, AST.globdef.Gvar v) ∈ p.prog_defs → v.gvar_init = (kernelV img).gvar_init) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) {cs : List (Nat × Nat)} {r : Nat × Nat} (L : Low S N r) {t : List (Nat × List Nat)} (B : agree cs (S.items ok p) t = true)
+    (R : tidy r t = true) (Af : A.Fine) (Ab : StartUp.agree1 A bt = true) (J : Joins S A r t) (H : InFile S A bt t img x) :
+    StartUp.Leads (fun x0 => @WorksF S.stop (OneCpu.tabs (StartUp.after A x.p.st.mem)) img (S.u ok) (S.y ok) x0 ∧ x0.p.port.wire = x.p.port.wire) x := by
+  letI := S.stop
+  have hl : ∀ i, S.us.at i < 2 ^ 64 := fun i => by have := ok.us.at i; have := OneCpu.kv_num; omega
+  refine (StartUp.boots Af Ab hl H.begins).bind fun y D => ?_
+  obtain ⟨sb, sym, ent, C, cc, gate, m0, a, a1, Q, Rm, Rd, Fi⟩ := linked_ready ok fa Ck ld F G V hi L B R Af J H D
   rw [← D.mem]
-  exact (full_called Ck hi Q (L.rom ok) (reads_of B (tidy_in R) T L.1 (StartUp.up r1)) Fi D.regs).imp fun _ q => ⟨q.1, q.2.trans D.wire⟩
+  exact (full_called Ck hi Q Rm Rd Fi D.regs).imp fun _ q => ⟨q.1, q.2.trans D.wire⟩
 end
 end KernelRuns
 #print axioms KernelRuns.linked_starts
