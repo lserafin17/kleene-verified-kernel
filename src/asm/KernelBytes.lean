@@ -8,7 +8,7 @@
   `text` is a list of addresses with bytes, the same for every image of the first program (`text_is`), so it can be printed and compared with the file, byte by byte (`testing/boot/places.py compare`).  An assembler in `Decode.lean` makes it from the compiled program; it isn't trusted, since Lean's kernel decodes what it makes (`textR`).
   `bytes_there`: there are such states.
 
-  What stays outside: that the loader puts the file into memory, that the start-up code before this point leaves a state as `Start` says, and that `decode` and `Machine.exec` say what the processor does.
+  What stays outside: that the loader puts the file into memory, that the start-up code before this point leaves a state as `Start` says (a theorem in KernelStarts.lean), and that `decode` and `Machine.exec` say what the processor does.
   This file depends on code under INRIA's non-commercial license (see ../README.md).
 -/
 import KernelImage

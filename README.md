@@ -10,13 +10,12 @@ processes, page tables, messages, a scheduler, a console and input:
 
 - its functions, as rustc's MIR has them after an unverified translation, are proved correct in the logic
   (`src/Trap.lean`), then as Clight (`src/clight/KernelMain.lean`), as assembly made by CompCert4Lean's verified compiler
-  (`src/asm/KernelAsm.lean`), and as the bytes in the linked file, on a model of the processor
-  (`src/asm/KernelBytes.lean`);
+  (`src/asm/KernelAsm.lean`), and as the bytes in the linked file, from the first instruction that a loader starts, on a
+  model of the processor (`src/asm/KernelStarts.lean`);
 - trusted are, among other things: the translation from rustc's MIR (`src/mir2lean.py`), the models of the processor, of
   address translation and of the serial port, which were compared with QEMU, `objdump` or a real processor, that the
-  linked file contains the bytes of the theorem, which is a comparison, the loader, and the start-up code before the
-  kernel is called. The model of the processor under the last of these theorems does
-  not remember address translations (it has no TLB).
+  linked file contains the bytes of the theorem, which is a comparison, and the loader. The model of the processor under
+  the last of these theorems does not remember address translations (it has no TLB).
 
 ## Layout
 

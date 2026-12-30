@@ -114,8 +114,10 @@ s = open('kernel.rs').read()
 def cut(a, b):
     global s
     i = s.index(a); j = s.index(b, i); s = s[:i] + s[j:]
-cut('include!("verified.rs");', 'use core::arch'); cut('const fn image()', '#[no_mangle]\nstatic mut IDT'); cut('#[unsafe(naked)]', '#[no_mangle]\nstatic mut PANICKED')
+cut('include!("verified.rs");', 'use core::arch'); cut('const fn image()', '/// how often `trap`'); cut('#[unsafe(naked)]', '#[no_mangle]\nstatic mut PANICKED')
 s = s.replace('include_str!("start.s")', 'include_str!("start_cc.s")').replace('include_str!("stub.s")', 'concat!(include_str!("user.s"), "\\n", include_str!("port.s"), "\\n", include_str!("count.s"), "\\n", include_str!("code2.s"))')
+assert 'static mut PANICKED: u64 = 0;' in s
+s = s.replace('static mut PANICKED: u64 = 0;', 'static mut PANICKED: u64 = 2;')      # see below
 open('kernel_cc.rs', 'w').write(s)
 s = open('start.s').read()
 a = '''    lea stack_top(%rip), %rsp
@@ -125,8 +127,7 @@ a = '''    lea stack_top(%rip), %rsp
 assert a in s
 # the processor uses \`stack_top\` when it enters the kernel; the program has a stack of its own
 # only for the tests: the byte PANICKED is 2 until the kernel has returned to the instruction behind the \`call\`, with 0 in eax and rsp as before
-b = '''    orb \$2, PANICKED(%rip)
-    lea own_top(%rip), %rsp
+b = '''    lea own_top(%rip), %rsp
     call $START
     test %eax, %eax
     jne 1f
@@ -140,6 +141,7 @@ b = '''    orb \$2, PANICKED(%rip)
 '''
 open('start_cc.s', 'w').write(s.replace(a, b) + '.balign 16\n    .globl own_low\nown_low: .skip 65536\n.globl own_top\nown_top:\n')
 P
+sh idt.sh user.s
 rustc --edition 2021 --crate-type=staticlib -C panic=abort -C opt-level=2 -C overflow-checks=on -C debug-assertions=off -C relocation-model=static -C code-model=kernel \
   -C no-redzone=yes -C target-feature=-sse,-sse2 -A warnings -o kernel_cc.a kernel_cc.rs
-ld -n -z max-page-size=4096 --no-warn-rwx-segments --gc-sections -u start32 -u PANICKED -T link.ld -o kernel.elf kernel_cc.a
+ld -n -z max-page-size=4096 --no-warn-rwx-segments --gc-sections -u start32 -u divisor -u PANICKED -T link.ld -o kernel.elf kernel_cc.a

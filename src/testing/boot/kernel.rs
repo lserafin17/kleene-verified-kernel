@@ -3,7 +3,7 @@
 // The machine code around it is that of Entry.lean, printed by Stub.lean.  What is below is only for tests, and not verified.
 #![no_std]
 #![no_main]
-#![allow(static_mut_refs, dead_code)]
+#![allow(static_mut_refs, dead_code, non_upper_case_globals)]
 include!("verified.rs");
 use core::arch::{asm, global_asm};
 global_asm!(include_str!("start.s"), options(att_syntax));
@@ -13,17 +13,12 @@ const fn image() -> [u64; 8192] { unsafe { core::mem::transmute(*include_bytes!(
 #[no_mangle]
 #[link_section = ".kernel"]
 static mut KERNEL: Kernel = Kernel { sys: Sys { phys: Phys { map: [0; 4], mem: [0; 131072] }, root: [0; 16], buf: [0; 16], len: [0; 16] }, cur: 0, ready: [0; 16], frame: [0; 18], regs: [0; 288], held: [0; 16], image: image() };
-#[no_mangle]
-static mut IDT: [u64; 512] = [0; 512];
-#[repr(C, align(16))]
-struct Tss([u32; 26]);
-static mut TSS: Tss = Tss([0; 26]);
 /// how often `trap` was called, by reason
 #[no_mangle]
 static mut COUNT: [u64; 4] = [0; 4];
-extern "C" { static idt_table: [u64; 512]; static mut gdt: [u64; 7]; static stack_top: u8; }
-/// the timer's divisor
-static DIVISOR: u16 = u16::from_le_bytes(*include_bytes!("divisor.bin"));
+/// the timer's divisor, which start.s reads
+#[no_mangle]
+static divisor: u32 = u16::from_le_bytes(*include_bytes!("divisor.bin")) as u32;
 
 unsafe fn outb(p: u16, v: u8) { asm!("out dx, al", in("dx") p, in("al") v) }
 /// the console: writes a character to the first serial port, as soon as that is ready.  Not verified
@@ -40,28 +35,6 @@ unsafe extern "C" fn getc() -> u64 {
     if s & 1 == 0 { return 256 }
     asm!("in al, dx", in("dx") 0x3f8u16, out("al") c);
     c as u64
-}
-#[no_mangle]
-unsafe extern "C" fn setup() {
-    for v in 0..256 {
-        let a = idt_table[2 * v];
-        // present, interrupt gate, privilege level from the table, segment 8
-        IDT[2 * v] = (a & 0xffff) | 8 << 16 | (0x8e00 | idt_table[2 * v + 1] << 13) << 32 | (a >> 16 & 0xffff) << 48;
-        IDT[2 * v + 1] = a >> 32;
-    }
-    let top = &stack_top as *const u8 as u64;
-    TSS.0[1] = top as u32;
-    TSS.0[2] = (top >> 32) as u32;
-    TSS.0[25] = 104 << 16;
-    let t = &TSS as *const Tss as u64;
-    gdt[5] = 103 | (t & 0xffffff) << 16 | 0x89 << 40 | (t >> 24 & 255) << 56;
-    gdt[6] = t >> 32;
-    // interrupt controllers: vectors 32 to 47, no acknowledgement needed (AEOI), only the timer
-    for (p, v) in [(0x20, 0x11), (0xa0, 0x11), (0x21, 32), (0xa1, 40), (0x21, 4), (0xa1, 2), (0x21, 3), (0xa1, 3), (0x21, 0xfe), (0xa1, 0xff)] { outb(p, v); }
-    let d = DIVISOR;
-    outb(0x43, 0x34);
-    outb(0x40, d as u8);
-    outb(0x40, (d >> 8) as u8);
 }
 /// what a program leaves: when one ends (system call 6, or an error), its number and the first two words of its data page at 0x600000 go into a list, because the kernel frees its memory then.
 /// The first word is how many have ended.  `k` is the kernel's structure as words, before `trap` is called

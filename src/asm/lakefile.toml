@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 # This package uses CompCert4Lean files under INRIA's non-commercial license; see ../README.md.
 name = "katasm"
-defaultTargets = ["AsmLink", "AsmPrint", "OptAsm", "CheckAsm", "KernelAsm", "WholeAsm", "WholeTlb", "IOAsm", "Evaluate", "EvalCompiler", "Succeeds", "Stages", "KernelCompiled", "KernelCompiledOpt", "KernelRuns", "StackBound", "StackTable", "KernelStack", "LowerFrames", "PlainCalls", "PlainWorld", "OutsideNums", "Loads", "KernelAny", "KernelCpu", "KernelUser", "CallFacts", "KernelOneCpu", "KernelBoots", "KernelCalled", "Linked", "KernelLinked", "KernelSpots", "KernelImage", "ByteRuns", "KernelBytes"]
+defaultTargets = ["AsmLink", "AsmPrint", "OptAsm", "CheckAsm", "KernelAsm", "WholeAsm", "WholeTlb", "IOAsm", "Evaluate", "EvalCompiler", "Succeeds", "Stages", "KernelCompiled", "KernelCompiledOpt", "KernelRuns", "StackBound", "StackTable", "KernelStack", "LowerFrames", "PlainCalls", "PlainWorld", "OutsideNums", "Loads", "KernelAny", "KernelCpu", "KernelUser", "CallFacts", "KernelOneCpu", "KernelBoots", "KernelCalled", "Linked", "KernelLinked", "KernelSpots", "KernelImage", "ByteRuns", "KernelBytes", "StartRuns", "KernelStarts"]
 
 [[require]]
 name = "katclight"
@@ -91,3 +91,7 @@ name = "ByteRuns"
 name = "KernelBytes"
 [[lean_lib]]
 name = "KernelCalled"
+[[lean_lib]]
+name = "StartRuns"
+[[lean_lib]]
+name = "KernelStarts"
