@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """How the processor waits in `rest` (Port.lean, 27 to 31), compared with the rules of OneCpu.lean (`Proc.nest`, `lidt`): the plain kernel in the scenarios `rest` and `announce` (with only the first five characters, so that it waits for ever then) stops in front of `sti; hlt` and at the first instruction of the interrupt's way, again and again.
 There every register but rsp must be as before, rsp and the five words below it as the rule says, interrupts off, and the interrupt table the one for waiting; at 30 the usual one is loaded again, and at 31 rsp is what it was.
-python3 waits.py [TIMES]      (from testing/boot, after `places.py make` and `lake build` of what build_cc.sh needs)"""
+python3 waits.py [TIMES]      (from testing/boot, after `places.py make`, which is in asm/testing/, and `lake build` of what build_cc.sh needs)"""
 import os, re, struct, subprocess, sys
+sys.path.append("../../asm/testing")      # places.py
 import programs, run, places
 from look import Gdb
 KV = places.KV
@@ -16,7 +17,7 @@ def main():
     for opt in ("false", "true"):
         env = {**os.environ, "PLAIN": "1", "OPT": opt, "KEEP": ""}
         for name, seed in (("rest", 2), ("announce", 3)):
-            ps = programs.write(name, [40, 100][seed % 2], seed); open("serial.in", "wb").write(programs.typed(ps)[:5]); subprocess.run(["sh", "build_cc.sh"], check=True, env=env); env["KEEP"] = "1"
+            ps = programs.write(name, [40, 100][seed % 2], seed); open("serial.in", "wb").write(programs.typed(ps)[:5]); subprocess.run(["sh", "../../asm/testing/build_cc.sh"], check=True, env=env); env["KEEP"] = "1"
             y = places.Elf("kernel.elf").sym
             if os.path.exists("g.sock"): os.remove("g.sock")
             q = run.Q(("-gdb", "unix:g.sock,server=on,wait=off", "-S")); g = Gdb(); g.s.settimeout(3); g.cmd("?")      # it is over when it doesn't stop any more

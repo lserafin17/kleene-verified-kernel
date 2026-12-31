@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 """The addresses of the kernel in kernel.elf, for the theorems, and a comparison of the file with them.   Run from testing/boot, after `lake build KernelBoots` in asm/ and programs.py.
-python3 places.py make      builds the plain kernel twice (`PLAIN=1` in build_cc.sh, without and with CompCert's optimizations) and writes asm/KernelSpots.lean; the files stay as plain_false.elf and plain_true.elf
-python3 places.py compare   after `lake build KernelStarts` in asm/: the bytes of the theorems (`fileOf` in KernelStarts.lean) are those in the file, and so are the page tables; every instruction that Spots.whole, `boot` and `front` list is the one that `objdump` shows at this address, it ends where the next one is said to be, and the structure in the file is zeros and image.bin
-python3 places.py bytes 50000 7   compares the decoder (Decode.lean) with `objdump` on so many random strings of 15 bytes; where it has an answer, instruction and length have to be the same (7: another number gives other strings)
+python3 ../../asm/testing/places.py make      builds the plain kernel twice (`PLAIN=1` in build_cc.sh, without and with CompCert's optimizations) and writes asm/KernelSpots.lean; the files stay as plain_false.elf and plain_true.elf
+python3 ../../asm/testing/places.py compare   after `lake build KernelStarts` in asm/: the bytes of the theorems (`fileOf` in KernelStarts.lean) are those in the file, and so are the page tables; every instruction that Spots.whole, `boot` and `front` list is the one that `objdump` shows at this address, it ends where the next one is said to be, and the structure in the file is zeros and image.bin
+python3 ../../asm/testing/places.py bytes 50000 7   compares the decoder (Decode.lean) with `objdump` on so many random strings of 15 bytes; where it has an answer, instruction and length have to be the same (7: another number gives other strings)
 """
 import os, random, re, struct, subprocess, sys
 V = 0xffffffff80000000
@@ -87,7 +87,7 @@ def spots(e, opt):
 def make():
     out = """-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
-  Written by testing/boot/places.py: where the assembler and the linker script have put the kernel (`Spots` in KernelLinked.lean), read off kernel.elf.
+  Written by asm/testing/places.py: where the assembler and the linker script have put the kernel (`Spots` in KernelLinked.lean), read off kernel.elf.
   For each function its address and the lengths of its instructions, a hexadecimal digit each, the first one last; `consts`: the constants of 64 bits that instructions read from memory; `rom`: all code, constants and tables lie between these addresses; `book`, `bootBytes`: the start-up code from `start64` on, with its data and its bytes (StartUp.lean); `front`, `frontBytes`: what comes before it (Early.lean).  Don't edit: after a change of the kernel, of the start-up code or of rustc run the script again.
   That these numbers are right about the file isn't proved, but compared (`places.py compare`); that they meet all that is asked is proved in KernelImage.lean.
 -/
@@ -97,7 +97,7 @@ open Linked (digits)
 namespace KernelRuns
 """
     for opt in ("false", "true"):
-        subprocess.run(["sh", "build_cc.sh"], check=True, env={**os.environ, "PLAIN": "1", "OPT": opt, "KEEP": ""})
+        subprocess.run(["sh", "../../asm/testing/build_cc.sh"], check=True, env={**os.environ, "PLAIN": "1", "OPT": opt, "KEEP": ""})
         os.replace("kernel.elf", f"plain_{opt}.elf")
         out += f"def {'Opt.' if opt == 'true' else ''}spots : Spots := " + spots(Elf(f"plain_{opt}.elf"), opt) + "\n"
     open("../../asm/KernelSpots.lean", "w").write(out + "end KernelRuns\n")
@@ -142,7 +142,7 @@ def norm(e, text, seen):
     if mn[:-1] == "imul" and len(out) == 3 and out[1] == out[2]: out = out[:2]
     if mn == "testb" and out[1] == "%al": mn, out = "testl", [out[0], "%eax"]; seen[1] += 1           # as said in claude/port.md
     return " ".join([mn] + out)
-def listing(*a, **k): return sh("lake", "env", "lean", "--run", os.path.abspath("../Listing.lean"), *a, cwd="../../asm", **k).splitlines()
+def listing(*a, **k): return sh("lake", "env", "lean", "--run", "testing/Listing.lean", *a, cwd="../../asm", **k).splitlines()
 def compare():
     bad = 0
     for opt in ("false", "true"):

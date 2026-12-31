@@ -6,7 +6,7 @@
   every function, instruction, label and stack, with the real length of each instruction.  What is left (`Start`) is only about the state in which the start-up code gets to its last two instructions: that they come next, that a program doesn't run, the direction flag, CR3, the kernel's own page tables, and that the kernel's structure contains zeros and the image.
   Nothing is said about registers, rsp included, or about other memory.
 
-  The machine's code is a list that can be computed (`Spots.whole`): `testing/boot/places.py` compares it with the file, instruction by instruction.  That the bytes there are these instructions is not proved.
+  The machine's code is a list that can be computed (`Spots.whole`): `asm/testing/places.py` compares it with the file, instruction by instruction.  That the bytes there are these instructions is not proved.
 
   Main theorem: `linked_waits`; for the real numbers see `KernelImage.lean`.
   This file depends on code under INRIA's non-commercial license (see ../README.md).

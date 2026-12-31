@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
-/- Checks that `kernelAsm img` of KernelCompiled.lean and `Opt.kernelAsm img` of KernelCompiledOpt.lean, the very terms of the theorems, are printed as the programs that testing/boot/build_cc.sh runs in QEMU with OPT=false and OPT=true,
+/- Checks that `kernelAsm img` of KernelCompiled.lean and `Opt.kernelAsm img` of KernelCompiledOpt.lean, the very terms of the theorems, are printed as the programs that asm/testing/build_cc.sh runs in QEMU with OPT=false and OPT=true,
    for an image of zeros and one of arbitrary words (or, with an argument, a file like testing/boot/image.bin).  From asm/: lake env lean --run testing/KernelRunsMain.lean -/
 import AsmPrint
 import KernelCompiledOpt

@@ -30,7 +30,7 @@ for seed in range(int(sys.argv[1]) if len(sys.argv) > 1 else 3):
     div = [2000, 40, 11932, 100, 6000][seed % 5]; look0, halt0 = looks, halts
     ps = programs.write("rest", div, 1000 + 4 * seed + 1)      # few characters
     text = programs.typed(ps)[-40:]; typed += len(text)
-    subprocess.run(["sh", "build_cc.sh" if cc else "build.sh"], check=True); os.environ["KEEP"] = "1"
+    subprocess.run(["sh", "../../asm/testing/build_cc.sh" if cc else "build.sh"], check=True); os.environ["KEEP"] = "1"
     V = 0xffffffff80000000
     if cc: lo, hi = run.sym("port_17") + V, run.sym("port_end") + V
     else:

@@ -91,9 +91,9 @@ To run the kernel that CompCert4Lean's verified compiler makes instead of rustc'
 
 To compare the finished file with the code that the theorems of `asm/KernelImage.lean`, `asm/KernelBytes.lean`, `asm/KernelStarts.lean`, `asm/KernelTlb.lean`, `asm/KernelNotices.lean`, `asm/KernelServes.lean` and `asm/KernelComes.lean` are about (from `testing/boot`, after `lake build KernelBoots` in `asm/` and `python3 programs.py memory 40 0`):
 
-    python3 places.py make                             # builds the kernel without the lines of the tests around `user` and writes asm/KernelSpots.lean, a quarter of a minute; then `LEAN_NUM_THREADS=1 lake build KernelComes` in asm/
-    python3 places.py compare                          # all bytes that the theorems ask for (23,120 and 17,072, and the page tables), and 4,948 and 3,309 instructions with objdump, seconds; testing/Listing.lean prints both
-    python3 places.py bytes 50000 7                    # the decoders of Decode.lean and StartUp.lean and objdump on random bytes, seconds; after each change of them
+    python3 ../../asm/testing/places.py make                             # builds the kernel without the lines of the tests around `user` and writes asm/KernelSpots.lean, a quarter of a minute; then `LEAN_NUM_THREADS=1 lake build KernelComes` in asm/
+    python3 ../../asm/testing/places.py compare                          # all bytes that the theorems ask for (23,120 and 17,072, and the page tables), and 4,948 and 3,309 instructions with objdump, seconds; asm/testing/Listing.lean prints both
+    python3 ../../asm/testing/places.py bytes 50000 7                    # the decoders of Decode.lean and StartUp.lean and objdump on random bytes, seconds; after each change of them
     python3 look.py                                    # stops 40 runs in QEMU at the first instruction, looks at the state, goes through the start-up code in single steps and looks again, half a minute
     python3 waits.py 150                               # stops 600 times in front of `sti; hlt` and at the first instruction behind the interrupt, and compares with the rules of OneCpu.lean, a minute
 
@@ -189,7 +189,7 @@ Build: `cd asm; lake build`. This builds CompCert4Lean's compiler and its proof;
 - `KernelCalled.lean`: the last two instructions of the start-up code, which set rsp and call the kernel, lead to that start, and at its end the kernel is back behind this `call` (`called`, `kernel_called`, `Opt.kernel_called`; `kernel_waits` says that there is such a state; a quarter of a minute)
 - `Linked.lean`: a compiled program at the addresses that a linker has chosen, given as a table with the length of each instruction: if it passes computed checks, it is a possible choice (`plan_of`); what memory has to contain (`Shown`, `shown_same`); and the whole code as a list (`codeOf_at`)
 - `KernelLinked.lean`: that for the kernel: from a state as `Start` says, all hypotheses of `KernelCalled.lean` hold (`linked_waits`; half a minute)
-- `KernelSpots.lean`: the table, written by `testing/boot/places.py make`; after a change of the kernel, the start-up code or rustc it has to be made anew
+- `KernelSpots.lean`: the table, written by `asm/testing/places.py make`; after a change of the kernel, the start-up code or rustc it has to be made anew
 - `KernelImage.lean`: the running kernel in the finished file, for ever (`kernel_image`, `Opt.kernel_image`; a minute and a half); see `claude/machine.md`
 - `ByteRuns.lean`: the theorems of `KernelOneCpu.lean` for a machine that decodes the bytes in its own memory: nobody changes the code (`Mid.keeps`), so both machines do the same (`bytes_works`, `bytes_called`); the check that a list of bytes is a list of instructions (`agree`, `reads_of`)
 - `KernelBytes.lean`: that for the running kernel in the finished file (`kernel_bytes`, `Opt.kernel_bytes`): its code is the list of bytes `text`; there are states as the theorem asks for (`bytes_there`); a minute, 4.6 GB: build with `LEAN_NUM_THREADS=1`; see `claude/machine.md`

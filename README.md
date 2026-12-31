@@ -48,8 +48,8 @@ A build prints the axioms behind the main theorems: they should be `propext`, `C
 **Two licenses apply; see [`NOTICE`](NOTICE).** Everything but `src/asm/` is under the Apache License 2.0
 ([`LICENSE`](LICENSE)). `src/asm/` is based on parts of the CompCert verified compiler that are under the INRIA
 Non-Commercial License Agreement, and is under the same agreement ([`src/asm/LICENSE`](src/asm/LICENSE)): research,
-teaching and evaluation only. Up to and including Clight, nothing depends on `src/asm/`; some scripts and one Lean file
-in `src/testing/` run or import it for tests.
+teaching and evaluation only. Up to and including Clight, nothing depends on `src/asm/`; some scripts
+in `src/testing/` run it for tests.
 
 This project uses the [CompCert](https://compcert.org) verified compiler, a research project of INRIA, through
 [CompCert4Lean](https://github.com/fanlong/compcert4lean). Whoever publishes results obtained with `src/asm/` has to

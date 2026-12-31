@@ -5,7 +5,7 @@
   `kernel_image`: whenever the start-up code has got to its last two instructions, in a state as `Start` says (KernelLinked.lean), everything holds that `Works` says (KernelBoots.lean), for ever.  `Opt.kernel_image`: the same with CompCert's optimizations.
   The checks are run by Lean's kernel, for every image of the first program.  `start_there`: there are such states.
 
-  What stays outside: that the bytes at these addresses are these instructions (compared: `testing/boot/places.py compare`), that the loader puts the file into memory, and that the start-up code before this point leaves a state as `Start` says.  The first and the last are theorems in KernelBytes.lean and KernelStarts.lean.
+  What stays outside: that the bytes at these addresses are these instructions (compared: `asm/testing/places.py compare`), that the loader puts the file into memory, and that the start-up code before this point leaves a state as `Start` says.  The first and the last are theorems in KernelBytes.lean and KernelStarts.lean.
   This file depends on code under INRIA's non-commercial license (see ../README.md).
 -/
 import KernelSpots

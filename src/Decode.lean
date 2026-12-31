@@ -8,7 +8,7 @@
   A few instructions take a constant of 64 bits from memory (`Ins.bin`, `cmp`, `test`).  `Machine.lean` has no such instructions; what is executed is the instruction with the number that is there at this moment, if the page tables let the kernel read it.
   `testb` with a constant below 128 is the same as `testl` with this constant; other instructions on parts of registers aren't covered.
 
-  Trusted: this decoder.  `testing/boot/places.py bytes` compares it with `objdump`, on the kernel's instructions and on random bytes.
+  Trusted: this decoder.  `asm/testing/places.py bytes` compares it with `objdump`, on the kernel's instructions and on random bytes.
 
   `decode_more`: more bytes behind an instruction change nothing.  `go_same`: where the memory contains the instruction that a given code has, the two machines do the same.
 -/

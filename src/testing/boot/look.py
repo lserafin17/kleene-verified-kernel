@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """The plain kernel in QEMU, stopped at its first instruction: is the state as `AtEntry` in asm/KernelStarts.lean asks for it?  Then the start-up code in single steps: each instruction is where the theorems have it; at `start64` paging is as Early.lean says; and at the `lea` the state is as `Start` in KernelLinked.lean and `Regs` in StartUp.lean say.  Then `lea` and `call`; then the run goes on to its end.
-python3 look.py [SEEDS]      (from testing/boot, after `places.py make`)"""
+python3 look.py [SEEDS]      (from testing/boot, after `places.py make`, which is in asm/testing/)"""
 import os, re, shutil, socket, struct, subprocess, sys, time
+sys.path.append("../../asm/testing")      # places.py
 import programs, run, places
 KV = places.KV
 class Gdb:
@@ -101,7 +102,7 @@ if __name__ == "__main__":
         for seed in range(int(sys.argv[1]) if len(sys.argv) > 1 else 1):
             for name in run.SCEN:
                 ps = programs.write(name, [40, 7 if opt == "true" else 10, 100, 15, 23][seed % 5], seed)
-                subprocess.run(["sh", "build_cc.sh"], check=True, env=env); env["KEEP"] = "1"
+                subprocess.run(["sh", "../../asm/testing/build_cc.sh"], check=True, env=env); env["KEEP"] = "1"
                 f = places.Elf("kernel.elf"); f.sym["code_end"] = max(f.sym[s] for s in f.sym if s[0] == "f" and s[1:].isdigit() and s != "f65")
                 if any(f.sym[s] != a for s, a in e.sym.items()): print("the image has moved something"); fails += 1
                 bad, c = look(opt, ps, f, y); n += 1; fails += bool(bad); chars += c

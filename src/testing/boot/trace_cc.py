@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""As trace.py, for the machine code of `user` (UserCode.lean) in the kernel that the verified compiler has made (build_cc.sh): writes trace_cc.txt, for ../UserTrace.lean.   python3 trace_cc.py [SEEDS] [LIMIT]"""
+"""As trace.py, for the machine code of `user` (UserCode.lean) in the kernel that the verified compiler has made (asm/testing/build_cc.sh): writes trace_cc.txt, for ../UserTrace.lean.   python3 trace_cc.py [SEEDS] [LIMIT]"""
 import os, random, socket, subprocess, sys
 import programs, run
 from trace import Gdb, V
@@ -63,7 +63,7 @@ if __name__ == "__main__":
         for seed in range(int(sys.argv[1]) if len(sys.argv) > 1 else 1):
             for name in run.SCEN:
                 programs.write(name, [40, 30, 60, 50][seed % 4], 200 + seed)
-                subprocess.run(["sh", "build_cc.sh"], check=True); os.environ["KEEP"] = "1"
+                subprocess.run(["sh", "../../asm/testing/build_cc.sh"], check=True); os.environ["KEEP"] = "1"
                 n = trace(out, 40 if name == "spin" else lim, random.Random(seed)); t += n
                 print(name, seed, n, flush=True)
     print(t, "calls of user")

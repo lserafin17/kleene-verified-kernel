@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
-  Written by testing/boot/places.py: where the assembler and the linker script have put the kernel (`Spots` in KernelLinked.lean), read off kernel.elf.
+  Written by asm/testing/places.py: where the assembler and the linker script have put the kernel (`Spots` in KernelLinked.lean), read off kernel.elf.
   For each function its address and the lengths of its instructions, a hexadecimal digit each, the first one last; `consts`: the constants of 64 bits that instructions read from memory; `rom`: all code, constants and tables lie between these addresses; `book`, `bootBytes`: the start-up code from `start64` on, with its data and its bytes (StartUp.lean); `front`, `frontBytes`: what comes before it (Early.lean).  Don't edit: after a change of the kernel, of the start-up code or of rustc run the script again.
   That these numbers are right about the file isn't proved, but compared (`places.py compare`); that they meet all that is asked is proved in KernelImage.lean.
 -/

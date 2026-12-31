@@ -75,7 +75,7 @@ start64:
 .endm
     arm 1, 0x3f9
     arm 11, 0x3fc
-    # build_cc.sh puts something else in place of the next three lines
+    # asm/testing/build_cc.sh puts something else in place of the next three lines
     lea stack_top(%rip), %rsp
     mov $0x400000, %esi
     jmp stub_68
