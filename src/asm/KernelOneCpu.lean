@@ -261,7 +261,7 @@ theorem Kern.enter_io (K : Kern X img u N top rd wr sb C cc gate b0 n l o t b) (
 /-- **... and has returned** -/
 theorem Kern.answered {b1 md c} {k : Call} (K : Kern X img u N top rd wr sb C cc gate b0 n l o t b1) (big : n ≤ 2 ^ 64) (on_ : Trap.Entry.Port.Roomy u (b1.st.g 7).toNat)
     (D : OneCpu.Did u 0 (OneCpu.shown b1 X (heap img u b1) md) b1.port.wire k b1.st.mem b c) (h : gate b1.ip = some putF ∧ (∃ c, k = .put c) ∨ gate b1.ip = some getF ∧ k = .get ∨ gate b1.ip = some restF ∧ k = .rest) :
-    ∃ e x, (x = .rest → k = .rest) ∧ Kern X img u N top rd wr sb C cc gate b0 n l (o ++ [x]) (t ++ [e]) b := by
+    ∃ e x, (x = .rest ↔ k = .rest) ∧ Kern X img u N top rd wr sb C cc gate b0 n l (o ++ [x]) (t ++ [e]) b := by
   have S : OneCpu.Same u 0 b1 (OneCpu.shown b1 X (heap img u b1) md) := Kern.same K.tables md
   have R : ∀ own, Returns own 416 b1.st b1.st.mem b.st := fun own => by
     refine ⟨BitVec.eq_of_toNat_eq ?_, fun r m => BitVec.eq_of_toNat_eq ?_, fun a _ q => D.mem a (by show a.toNat + 48 < (b1.st.g 7).toNat ∨ (b1.st.g 7).toNat ≤ a.toNat; have q : a.toNat + 416 < (b1.st.g 7).toNat + 8 ∨ (b1.st.g 7).toNat + 8 ≤ a.toNat := q; omega)⟩
@@ -287,19 +287,19 @@ theorem Kern.answered {b1 md c} {k : Call} (K : Kern X img u N top rd wr sb C cc
     · exact .inl e
     · exact .inr ⟨m0, l', oa, ob ++ [x], s0, s, e, List.append_assoc _ _ _, H⟩
   rcases h with ⟨h, ch, rfl⟩ | ⟨h, rfl⟩ | ⟨h, rfl⟩
-  · refine ⟨putE (b1.st.g 5).toNat (.EVint Int.zero), .out (b1.st.g 5).toNat, nofun, calm, df, tb, ?_, ?_, fun U Do => ?_, J _, K.count, ?_, D.idt⟩
+  · refine ⟨putE (b1.st.g 5).toNat (.EVint Int.zero), .out (b1.st.g 5).toNat, ⟨nofun, nofun⟩, calm, df, tb, ?_, ?_, fun U Do => ?_, J _, K.count, ?_, D.idt⟩
     · rw [calls_app, show calls [putE _ _] = [] from List.filter_cons_of_neg (by rw [isCall_putE]; nofun), List.append_nil]; exact K.calls_
     · rw [ios_app, K.ios_, show ios [putE _ _] = [.out (u64n (L ((b1.st.g 5).toNat : Nat)))] from List.filterMap_cons_some ioOf_putE, u64n_L (b1.st.g 5).isLt]
     · have := (K.runs U Do).snoc (.world h ⟨.putc (k := Int.zero) (R _), K.handed Ck hi A big h⟩)
       unfold Way1; rw [ra]; exact this
     · rw [wi, K.wire, List.filterMap_append, List.append_assoc]; rfl
-  · refine ⟨getE (.EVlong (w64 (b.st.g 0))), .inp (b.st.g 0).toNat, nofun, calm, df, tb, ?_, ?_, fun U Do => ?_, J _, K.count, ?_, D.idt⟩
+  · refine ⟨getE (.EVlong (w64 (b.st.g 0))), .inp (b.st.g 0).toNat, ⟨nofun, nofun⟩, calm, df, tb, ?_, ?_, fun U Do => ?_, J _, K.count, ?_, D.idt⟩
     · rw [calls_app, show calls [getE _] = [] from List.filter_cons_of_neg (by rw [isCall_getE]; nofun), List.append_nil]; exact K.calls_
     · rw [ios_app, K.ios_, show ios [getE _] = [.inp (u64n (w64 (b.st.g 0)))] from List.filterMap_cons_some ioOf_getE, u64n_w64]
     · have := (K.runs U Do).snoc (.world h ⟨.getc (k := w64 (b.st.g 0)) (R _) (bl_L rfl), K.handed Ck hi A big h⟩)
       unfold Way1; rw [ra]; exact this
     · rw [wi, K.wire, List.filterMap_append, List.append_assoc, g0]; rfl
-  · refine ⟨restE (.EVint Int.zero), .rest, fun _ => rfl, calm, df, tb, ?_, ?_, fun U Do => ?_, J _, K.count, ?_, D.idt⟩
+  · refine ⟨restE (.EVint Int.zero), .rest, ⟨fun _ => rfl, fun _ => rfl⟩, calm, df, tb, ?_, ?_, fun U Do => ?_, J _, K.count, ?_, D.idt⟩
     · rw [calls_app, show calls [restE _] = [] from List.filter_cons_of_neg (by rw [isCall_restE]; nofun), List.append_nil]; exact K.calls_
     · rw [ios_app, K.ios_, show ios [restE _] = [.rest] from List.filterMap_cons_some ioOf_restE]
     · have := (K.runs U Do).snoc (.world h ⟨.rest (k := Int.zero) (R _), K.handed Ck hi A big h⟩)

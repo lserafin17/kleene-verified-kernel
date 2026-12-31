@@ -342,6 +342,15 @@ theorem State.settle (Bg : Begun cf N img p X u y t0) {s0 : Solo.View} {w0 : Lis
       refine ⟨_, _, a, St.snoc g, by rw [e2, c, List.append_assoc, List.append_assoc], ?_, fun o => by rw [e4 (so o).2, List.append_nil, List.filterMap_append, (so o).1]; exact ⟨rfl, (b3 (so o).2).1⟩⟩
       rw [List.filterMap_append, ← List.append_assoc]
       exact List.Sublist.trans (d.append (List.Sublist.refl _)) (List.sublist_append_left _ _)
+/-- **An instruction of the program doesn't change the words of the kernel's structure**, but for those of the frames -/
+theorem Begun.kwords (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (big : n < 2 ^ 64) (h : t.x.p.prog.isSome) {st ip} (D : Did (tables t.x.p) t.x.p st ip t'.x.p) : ∀ i, i < 131463 → (i < 4 ∨ 131076 ≤ i) → kword u t'.x.p i = kword u t.x.p i := fun i li o => by
+  obtain ⟨g1, _⟩ := OneCpu.geo u
+  have k := OneCpu.kv_num
+  refine OneCpu.rdN_congr 8 _ fun j lj => D.other _ fun va pa e x => ?_
+  have := (Bg.fit R big h).2.2 e
+  have := congrArg BitVec.toNat x
+  rw [OneCpu.W_nat (by omega), OneCpu.W_nat (by omega)] at this
+  omega
 /-- **An instruction has been executed** for the program: it still runs, its window is as before, its view is what the instruction leaves, and nothing has gone over the wire -/
 theorem Begun.executed (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (big : n < 2 ^ 64) (h : t.x.p.prog.isSome) (w : Who u t.x.p q) {any o nx st ip} (e : exec ⟨(look (tables t.x.p) t.x.p).rd, (look (tables t.x.p) t.x.p).wr, any⟩ nx o (look (tables t.x.p) t.x.p).st = some (st, ip))
     (W : Within t t') (D : Did (tables t.x.p) t.x.p st ip t'.x.p) : Who u t'.x.p q ∧ winLen u t'.x.p q = winLen u t.x.p q ∧ look (tables t'.x.p) t'.x.p = { look (tables t.x.p) t.x.p with st := st, ip := ip } ∧ t'.x.p.port.wire = t.x.p.port.wire ∧ (Only u t.x.p q → Only u t'.x.p q) := by
@@ -350,14 +359,7 @@ theorem Begun.executed (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (bi
   have lk := Solo.did_look D (fun va x => by obtain ⟨_, x⟩ := Option.isSome_iff_exists.1 x; rw [F.read x]; rfl) e
   obtain ⟨f, m, dd, ez, _, _, ow⟩ := D.rest
   -- the kernel's tables aren't in a program's memory
-  have kw : ∀ i, i < 131463 → (i < 4 ∨ 131076 ≤ i) → kword u t'.x.p i = kword u t.x.p i := fun i li o => by
-    obtain ⟨g1, _⟩ := OneCpu.geo u
-    have k := OneCpu.kv_num
-    refine OneCpu.rdN_congr 8 _ fun j lj => D.other _ fun va pa e x => ?_
-    have := range e
-    have := congrArg BitVec.toNat x
-    rw [OneCpu.W_nat (by omega), OneCpu.W_nat (by omega)] at this
-    omega
+  have kw := Bg.kwords R big h D
   have := w.1
   exact ⟨⟨w.1, by rw [kw _ (by omega) (by omega)]; exact w.2.1, by rw [W.cr3, kw _ (by omega) (by omega)]; exact w.2.2⟩, kw _ (by omega) (by omega), by rw [et]; exact lk, by rw [ez]; exact ow.wire, fun h x p => h x ⟨p.1, by have := p.1; rw [← kw _ (by omega) (by omega)]; exact p.2⟩⟩
 /-- where the program is, after any run on which it does what its instructions say -/

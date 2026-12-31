@@ -1559,33 +1559,37 @@ theorem Doing.act (P : PlacedIo u y code) (T : KTab s0.X) (cr : s0.cr3 = kcr3) (
   | event h => cases I.prog.symm.trans h
   | astray h => cases I.prog.symm.trans h
   | dark h => cases I.prog.symm.trans h
+/-- there is a next step, also if the port does nothing on its own -/
+theorem Doing.acts (P : PlacedIo u y code) (T : KTab s0.X) (cr : s0.cr3 = kcr3) (on_ : Roomy u (s0.g 7)) (I : Doing y u p s0 w k mem0 b c) : ∃ b', Act u code b (some b') := by
+  have key : ∃ ob, Act u code b ob := by
+    obtain ⟨q, md, Pq⟩ := I.busy.pos
+    have Va : Sees p c.X c.h c.cr3 := by rw [I.busy.X, I.busy.h, I.busy.cr3, cr]; exact Trap.Entry.own_sees T _
+    obtain ⟨R1, ⟨x, R2⟩, _⟩ := Trap.Entry.Port.io_step (y := y) Va on_ I.busy
+    have g3 : (b.st.g 3).toNat = c.g 3 := I.same.regs 3
+    have co := fun i (hi : pcode[q]? = some i) => (I.ip q md) ▸ P.1 q i hi
+    generalize ex : some x = ox at R2
+    cases R2 with
+    | @plain _ i _ md' hi e =>
+      cases md.symm.trans md'
+      refine ⟨_, .plain ⟨true, true, true, true⟩ I.prog (co i hi) ?_⟩
+      cases i <;> first | rfl | cases e
+    | status md' hi e s' => cases md.symm.trans md'; exact ⟨_, .status I.prog (co _ hi) (g3 ▸ e) s'⟩
+    | fetch md' hi e s' => cases md.symm.trans md'; exact ⟨_, .fetch I.prog (co _ hi) (g3 ▸ e) s'⟩
+    | arm md' hi e => cases md.symm.trans md'; exact ⟨_, .arm I.prog (co _ hi) (g3 ▸ (show (b.st.g 0).toNat = c.g 0 from I.same.regs 0) ▸ e)⟩
+    | wait _ _ _ _ md' hi => cases md.symm.trans md'; exact ⟨_, .wait 0 0 0 I.prog (co _ hi)⟩
+    | unwind md' hi => cases md.symm.trans md'; exact ⟨_, .plain ⟨true, true, true, true⟩ I.prog (co _ hi) rfl⟩
+    | send md' hi e s' => cases md.symm.trans md'; exact ⟨_, .send I.prog (co _ hi) (g3 ▸ e) s'⟩
+    | ret md' hi => cases md.symm.trans md'; exact ⟨_, .plain ⟨true, true, true, true⟩ I.prog (co _ hi) rfl⟩
+    | _ => cases ex
+  obtain ⟨ob, g⟩ := key
+  obtain ⟨b', rfl, _⟩ := I.act P T cr on_ g
+  exact ⟨b', g⟩
 theorem Doing.safe (P : PlacedIo u y code) (T : KTab s0.X) (cr : s0.cr3 = kcr3) (on_ : Roomy u (s0.g 7)) (I : Doing y u p s0 w k mem0 b c) : ¬ Go u code b none ∧ ∃ b', Go u code b (some b') := by
   constructor
   · intro ⟨o, g⟩
     obtain ⟨_, e, _⟩ := (I.port o).act P T cr on_ g
     cases e
-  · have key : ∃ ob, Act u code b ob := by
-      obtain ⟨q, md, Pq⟩ := I.busy.pos
-      have Va : Sees p c.X c.h c.cr3 := by rw [I.busy.X, I.busy.h, I.busy.cr3, cr]; exact Trap.Entry.own_sees T _
-      obtain ⟨R1, ⟨x, R2⟩, _⟩ := Trap.Entry.Port.io_step (y := y) Va on_ I.busy
-      have g3 : (b.st.g 3).toNat = c.g 3 := I.same.regs 3
-      have co := fun i (hi : pcode[q]? = some i) => (I.ip q md) ▸ P.1 q i hi
-      generalize ex : some x = ox at R2
-      cases R2 with
-      | @plain _ i _ md' hi e =>
-        cases md.symm.trans md'
-        refine ⟨_, .plain ⟨true, true, true, true⟩ I.prog (co i hi) ?_⟩
-        cases i <;> first | rfl | cases e
-      | status md' hi e s' => cases md.symm.trans md'; exact ⟨_, .status I.prog (co _ hi) (g3 ▸ e) s'⟩
-      | fetch md' hi e s' => cases md.symm.trans md'; exact ⟨_, .fetch I.prog (co _ hi) (g3 ▸ e) s'⟩
-      | arm md' hi e => cases md.symm.trans md'; exact ⟨_, .arm I.prog (co _ hi) (g3 ▸ (show (b.st.g 0).toNat = c.g 0 from I.same.regs 0) ▸ e)⟩
-      | wait _ _ _ _ md' hi => cases md.symm.trans md'; exact ⟨_, .wait 0 0 0 I.prog (co _ hi)⟩
-      | unwind md' hi => cases md.symm.trans md'; exact ⟨_, .plain ⟨true, true, true, true⟩ I.prog (co _ hi) rfl⟩
-      | send md' hi e s' => cases md.symm.trans md'; exact ⟨_, .send I.prog (co _ hi) (g3 ▸ e) s'⟩
-      | ret md' hi => cases md.symm.trans md'; exact ⟨_, .plain ⟨true, true, true, true⟩ I.prog (co _ hi) rfl⟩
-      | _ => cases ex
-    obtain ⟨ob, g⟩ := key
-    obtain ⟨b', rfl, _⟩ := I.act P T cr on_ g
+  · obtain ⟨b', g⟩ := I.acts P T cr on_
     exact ⟨b', .mk (Trap.Entry.Port.Own.refl _) g⟩
 theorem Doing.go (P : PlacedIo u y code) (T : KTab s0.X) (cr : s0.cr3 = kcr3) (on_ : Roomy u (s0.g 7)) (I : Doing y u p s0 w k mem0 b c) {b'} (g : Go u code b (some b')) :
     ∃ d, Own b.port d ∧ ((∃ c', PStep y u p c d (some (.code c', b'.port)) ∧ Doing y u p s0 w k mem0 b' c') ∨ ∃ c', PStep y u p c d (some (.back c', b'.port)) ∧ Did u p s0 w k mem0 b' c') := by

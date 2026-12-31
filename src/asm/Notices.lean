@@ -210,7 +210,7 @@ theorem follow_io {l ob w b1 md c s0 s} {j : Call} (K : Kern X img u N top rd wr
     rcases List.mem_append.1 m with m | m
     · exact im (z m)
     · -- the kernel has rested just now, and something has come in
-      exact hz K'.calm.prog (D'.done.woke (ix (List.mem_singleton.1 m).symm))
+      exact hz K'.calm.prog (D'.done.woke (ix.1 (List.mem_singleton.1 m).symm))
 include M in
 open Classical in
 /-- **One step of the machine** -/
@@ -287,9 +287,10 @@ theorem running_inside (R : Runs u code b0 n b) (big : n ≤ 2 ^ 64) (h : b.prog
 omit [End] in
 /-- an interrupt of the program that runs in `b`; the port may have done something before -/
 def Enters (u : ULay) (b : Proc) (e : Event) (b1 : Proc) : Prop := ∃ f d cs ss err, b.prog = some f ∧ Trap.Entry.Port.Own b.port d ∧ e.ok ∧ b1 = OneCpu.Proc.deliver u { b with port := d } f e cs ss err
-/-- **A program runs and is interrupted**: then that is a step of the machine of `UserCode.lean`, and what follows can be followed there -/
-theorem start_event {e b1 f} (R : Runs u code b0 n b) (h : b.prog = some f) (E : Enters u b e b1) (big : n ≤ 2 ^ 64) :
-    ∃ m1 l o s0 c c1, Hist u 0 X (Trap.image 0 img) pc m1 l o (.code s0 c) ∧ Trap.Entry.UStep u.int 0 c (.event e) c1 ∧ Mirror X u b f c ∧ b.port.wire = b0.port.wire ++ o.filterMap onWire ∧ ∀ Co, Follow X img u y N top rd wr sb C cc gate b0 m1 Co (.code s0 c1) o n 0 False b1 := by
+/-- **A program runs and is interrupted**: then that is a step of the machine of `UserCode.lean`, and `user` is on its way in -/
+theorem start_inside {e b1 f} (R : Runs u code b0 n b) (h : b.prog = some f) (E : Enters u b e b1) (big : n ≤ 2 ^ 64) :
+    ∃ m1 l o t b2 n1 s0 c c1, Hist u 0 X (Trap.image 0 img) pc m1 l o (.code s0 c) ∧ Trap.Entry.UStep u.int 0 c (.event e) c1 ∧ Mirror X u b f c ∧ b.port.wire = b0.port.wire ++ o.filterMap onWire ∧
+      Kern X img u N top rd wr sb C cc gate b0 n1 l o t b2 ∧ n1 + 1 ≤ n ∧ gate b2.ip = some userF ∧ OneCpu.Same u 0 b2 s0 ∧ OneCpu.Inside u 0 X (Trap.image 0 img) pc m1 l o s0 b2.st.mem b1 c1 ∧ b1.port.wire = b2.port.wire := by
   obtain ⟨m1, l, o, t, b2, n1, s0, c, K, a, g, S, I, we⟩ := running_inside Ck hi A R big (by rw [h]; rfl)
   have Mi := Inside.mirror I h
   obtain ⟨f1, d, cs, ss, err, e1, ow, ok, rfl⟩ := E
@@ -299,10 +300,14 @@ theorem start_event {e b1 f} (R : Runs u code b0 n b) (h : b.prog = some f) (E :
   have Id := I.port d
   obtain ⟨S', T', St', q, md', wh⟩ := OneCpu.deliver_ok Id.same (OneCpu.call_known I.hist).1 Sv Ps Mi.fl Mi.ip ok cs ss err
   have g1 : Trap.Entry.UStep u.int 0 c (.event e) (Trap.Entry.deliver u.int c e cs.toNat ss.toNat err.toNat) := .event (cs := cs.toNat) (ss := ss.toNat) (err := err.toNat) Mi.user ok
-  have I' : OneCpu.Inside u 0 X (Trap.image 0 img) pc m1 l (o ++ []) s0 b2.st.mem (OneCpu.Proc.deliver u { b with port := d } f e cs ss err) (Trap.Entry.deliver u.int c e cs.toNat ss.toNat err.toNat) := by
-    rw [List.append_nil]
-    exact ⟨OneCpu.Hist.step (c' := _) I.hist (.user g1) (.inl rfl), S', T', I.X, I.root, by rw [md']; exact wh, I.stay.trans St', I.idt⟩
-  exact ⟨m1, l, o, s0, c, _, I.hist, g1, Mi, we.trans K.wire, fun Co => .user (by rw [List.append_nil]; exact K) a g S I' (ow.wire.trans we) .nil nofun⟩
+  have I' : OneCpu.Inside u 0 X (Trap.image 0 img) pc m1 l o s0 b2.st.mem (OneCpu.Proc.deliver u { b with port := d } f e cs ss err) (Trap.Entry.deliver u.int c e cs.toNat ss.toNat err.toNat) :=
+    ⟨OneCpu.Hist.step (c' := _) I.hist (.user g1) (.inl rfl), S', T', I.X, I.root, by rw [md']; exact wh, I.stay.trans St', I.idt⟩
+  exact ⟨m1, l, o, t, b2, n1, s0, c, _, I.hist, g1, Mi, we.trans K.wire, K, a, g, S, I', ow.wire.trans we⟩
+/-- ... and what follows can be followed there -/
+theorem start_event {e b1 f} (R : Runs u code b0 n b) (h : b.prog = some f) (E : Enters u b e b1) (big : n ≤ 2 ^ 64) :
+    ∃ m1 l o s0 c c1, Hist u 0 X (Trap.image 0 img) pc m1 l o (.code s0 c) ∧ Trap.Entry.UStep u.int 0 c (.event e) c1 ∧ Mirror X u b f c ∧ b.port.wire = b0.port.wire ++ o.filterMap onWire ∧ ∀ Co, Follow X img u y N top rd wr sb C cc gate b0 m1 Co (.code s0 c1) o n 0 False b1 := by
+  obtain ⟨m1, l, o, t, b2, n1, s0, c, c1, H, g1, Mi, we, K, a, g, S, I, we'⟩ := start_inside Ck hi A R h E big
+  exact ⟨m1, l, o, s0, c, c1, H, g1, Mi, we, fun Co => .user (by rw [List.append_nil]; exact K) a g S (by rw [List.append_nil]; exact I) we' .nil nofun⟩
 include M in
 /-- **... and any number of steps follow**: then that is a path of that machine -/
 theorem follow_event {e b1 n' k' b' f} (R : Runs u code b0 n b) (h : b.prog = some f) (E : Enters u b e b1) (Q : Paths u code P b1 n' k' b') (big : n + n' ≤ 2 ^ 64) :
