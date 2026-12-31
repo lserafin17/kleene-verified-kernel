@@ -33,7 +33,7 @@ def entry(g, q, e, y, img):
     t = q.hmp("info registers"); f = lambda n: int(t[t.index(n + "=") + len(n) + 1:].split()[0], 16)
     if f("EIP" if "EIP=" in t else "RIP") != s["start32"] - V: return ["not at start32"]
     if f("CR0") >> 31 or "CS32" not in t or f("EFL" if "EFL=" in t else "RFL") >> 9 & 1: bad.append("paging, mode or interrupts at the entry")
-    lo, hi = s["start32"], s["IDT"] + 4096
+    lo, hi = s["start32"], s["IDLE"] + 640
     pieces = [(v, min(v + n, hi) - v) for v, _, n, _ in e.seg if lo <= v < hi]       # the code, and the data behind the first two megabytes
     if len(pieces) != 2 or any(q.mem(v - V, n) != e.bytes(v, n) for v, n in pieces): bad.append("the file isn't in memory")
     if q.mem(4092 * 4096, 12288) != e.bytes(s["boot_pml4"], 12288): bad.append("the page tables aren't those of the file")
@@ -67,6 +67,8 @@ def look(opt, ps, e, y):
         t = q.hmp("info registers"); idt, tr = (int(t[t.index(n) + len(n):].split()[i], 16) for n, i in (("IDT=", 0), ("TR =", 1)))
         w = struct.unpack("<512Q", q.mem(idt - KV, 4096)); v = y["idt"]
         if any((w[2 * i] & 0xffff | w[2 * i] >> 48 << 16 | w[2 * i + 1] << 32) != v[2 * i] or w[2 * i] >> 32 & 0xffff != 0x8e00 | v[2 * i + 1] << 13 for i in range(256)): bad.append("interrupt table")
+        w = struct.unpack("<80Q", q.mem(e.sym["IDLE"] - KV, 640))
+        if any(w[:64]) or any((w[i] & 0xffff | w[i] >> 48 << 16 | w[i + 1] << 32) != e.sym["port_29"] or w[i] >> 16 & 0xffffffff != 0x8e000008 for i in range(64, 80, 2)): bad.append("interrupt table for waiting")
         if struct.unpack("<Q", q.mem(tr + 4 - KV, 8))[0] != e.sym["stack_top"]: bad.append("stack for interrupts")
         s = q.mem(16777184, 1117240)
         if s[:1051704] != bytes(1051704) or s[1051704:] != img: bad.append("the structure")
@@ -77,7 +79,7 @@ def look(opt, ps, e, y):
         if r1[:2] != (y["call"], e.sym["own_top"]): bad.append("after lea")
         if r2[:2] != (e.sym["f64"], e.sym["own_top"] - 8) or struct.unpack("<Q", q.mem(e.sym["own_top"] - 8 - KV, 8))[0] != y["stop"]: bad.append("after call")
         g.cmd("c", False); t0 = time.time()
-        while "HLT=1" not in q.hmp("info registers"):
+        while not run.ended(q.hmp("info registers")):
             if time.time() - t0 > 60: bad.append("didn't halt"); break
             time.sleep(0.05)
         if q.mem(e.sym["PANICKED"] - KV, 1) != b"\0": bad.append("panic, or not back behind the call with 0 in eax")
@@ -88,19 +90,20 @@ def look(opt, ps, e, y):
         return bad, len(out)
     except (EOFError, OSError): return bad + ["QEMU ended"], 0
     finally: q.close()
-n = fails = chars = 0
-for opt in ("false", "true"):
-    e = places.Elf(f"plain_{opt}.elf"); env = {**os.environ, "PLAIN": "1", "OPT": opt, "KEEP": ""}
-    call = [a for a in e.addr if e.ins[a].startswith("call") and e.ins[a].endswith("<f64>")][0]
-    y = {"call": call, "at": max(a for a in e.addr if a < call), "stop": e.next[call], "boot": [int(l.split()[0]) for l in places.listing("boot", opt)]}
-    y["boot"].append(y["at"])
-    y["idt"] = [e.sym[t] if t in e.sym else int(t) for l in open("user.s").read().split("idt_table:")[1].splitlines() if l.startswith(".quad") for t in l[6:].split(", ")]
-    for seed in range(int(sys.argv[1]) if len(sys.argv) > 1 else 1):
-        for name in run.SCEN:
-            ps = programs.write(name, [40, 7 if opt == "true" else 10, 100, 15, 23][seed % 5], seed)
-            subprocess.run(["sh", "build_cc.sh"], check=True, env=env); env["KEEP"] = "1"
-            f = places.Elf("kernel.elf"); f.sym["code_end"] = max(f.sym[s] for s in f.sym if s[0] == "f" and s[1:].isdigit() and s != "f65")
-            if any(f.sym[s] != a for s, a in e.sym.items()): print("the image has moved something"); fails += 1
-            bad, c = look(opt, ps, f, y); n += 1; fails += bool(bad); chars += c
-            print(opt, name, seed, "; ".join(bad) or "ok", flush=True)
-print(f"{n} runs, {fails} wrong, {chars} characters written"); sys.exit(fails > 0)
+if __name__ == "__main__":
+    n = fails = chars = 0
+    for opt in ("false", "true"):
+        e = places.Elf(f"plain_{opt}.elf"); env = {**os.environ, "PLAIN": "1", "OPT": opt, "KEEP": ""}
+        call = [a for a in e.addr if e.ins[a].startswith("call") and e.ins[a].endswith("<f64>")][0]
+        y = {"call": call, "at": max(a for a in e.addr if a < call), "stop": e.next[call], "boot": [int(l.split()[0]) for l in places.listing("boot", opt)]}
+        y["boot"].append(y["at"])
+        y["idt"] = [e.sym[t] if t in e.sym else int(t) for l in open("user.s").read().split("idt_table:")[1].splitlines() if l.startswith(".quad") for t in l[6:].split(", ")]
+        for seed in range(int(sys.argv[1]) if len(sys.argv) > 1 else 1):
+            for name in run.SCEN:
+                ps = programs.write(name, [40, 7 if opt == "true" else 10, 100, 15, 23][seed % 5], seed)
+                subprocess.run(["sh", "build_cc.sh"], check=True, env=env); env["KEEP"] = "1"
+                f = places.Elf("kernel.elf"); f.sym["code_end"] = max(f.sym[s] for s in f.sym if s[0] == "f" and s[1:].isdigit() and s != "f65")
+                if any(f.sym[s] != a for s, a in e.sym.items()): print("the image has moved something"); fails += 1
+                bad, c = look(opt, ps, f, y); n += 1; fails += bool(bad); chars += c
+                print(opt, name, seed, "; ".join(bad) or "ok", flush=True)
+    print(f"{n} runs, {fails} wrong, {chars} characters written"); sys.exit(fails > 0)

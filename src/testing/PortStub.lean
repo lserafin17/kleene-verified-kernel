@@ -7,6 +7,8 @@ def rn (r : Nat) : String := "%" ++ (["rax","rbx","rcx","rdx","rsi","rdi","rbp",
 def showP : PInstr → String
   | .movi r n => s!"movq ${n}, {rn r}" | .mov d r => s!"movq {rn r}, {rn d}" | .inb => "inb %dx, %al" | .outb => "outb %al, %dx"
   | .testb b => s!"testb ${2 ^ b}, %al" | .jz l => s!"jz port_{l}" | .ret => "ret"
+  -- the tables are data, which link.ld makes
+  | .table idle => s!"lidt {if idle then "idle_t" else "main_t"}(%rip)" | .wait => "sti\nhlt" | .unwind => "movq 24(%rsp), %rsp" | .jmp l => s!"jmp port_{l}"
 def main (as : List String) : IO Unit := do
   IO.println s!".text\n.globl {as[0]!}\n.set {as[0]!}, port_{(Call.put 0).start}\n.globl {as[1]!}\n.set {as[1]!}, port_{Call.get.start}\n.globl {as[2]!}\n.set {as[2]!}, port_{Call.rest.start}"
   let mut i := 0

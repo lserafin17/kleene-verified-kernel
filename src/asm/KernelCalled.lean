@@ -29,17 +29,17 @@ variable {rd wr : Word → Bool} {code : XCode} {cc : Machine.Code} {u : ULay} {
 abbrev Untouched (wr : Word → Bool) (m : Word → BitVec 8) (b : Proc) : Prop := OneCpu.Calm b ∧ ∀ x, wr x = false → b.st.mem x = m x
 /-- what is proved of the model in `Machine.lean` holds on the machine of `OneCpu.lean`, for code of the kernel -/
 theorem lift {m : Word → BitVec 8} (F : OneCpu.Rights rd wr cc) (Ca : OneCpu.Carries code cc) {P : Machine.St × Word → Prop} {z} (L : Lower.Leads rd wr cc P z) : ∀ {b : Proc}, (b.st, b.ip) = z → Untouched wr m b → OneCpu.Tables X b.st.mem →
-    Along (Untouched wr m) u code (fun b' => P (b'.st, b'.ip) ∧ Untouched wr m b' ∧ OneCpu.Tables X b'.st.mem ∧ b'.df = b.df ∧ b'.port.wire = b.port.wire) b := by
+    Along (Untouched wr m) u code (fun b' => P (b'.st, b'.ip) ∧ Untouched wr m b' ∧ OneCpu.Tables X b'.st.mem ∧ b'.df = b.df ∧ b'.port.wire = b.port.wire ∧ b'.idtr = b.idtr) b := by
   induction L with
-  | here q => intro b e C T; subst e; exact .here ⟨q, C, T, rfl, rfl⟩
+  | here q => intro b e C T; subst e; exact .here ⟨q, C, T, rfl, rfl, rfl⟩
   | step h _ ih =>
     intro b e C T
     subst e
     obtain ⟨a, k⟩ := OneCpu.compiled_go (u := u) F Ca C.1 h
     refine .step C (fun g => by obtain ⟨_, e, _⟩ := k _ g; cases e) a fun b' g => ?_
-    obtain ⟨_, e, st, c, d, _, w⟩ := k _ g
+    obtain ⟨_, e, st, c, d, _, w, it⟩ := k _ g
     cases e
-    exact (ih _ st rfl ⟨c, fun x w0 => (OneCpu.step_rom st w0).trans (C.2 x w0)⟩ (T.step F st)).imp fun _ q => ⟨q.1, q.2.1, q.2.2.1, q.2.2.2.1.trans d, q.2.2.2.2.trans w.wire⟩
+    exact (ih _ st rfl ⟨c, fun x w0 => (OneCpu.step_rom st w0).trans (C.2 x w0)⟩ (T.step F st)).imp fun _ q => ⟨q.1, q.2.1, q.2.2.1, q.2.2.2.1.trans d, q.2.2.2.2.1.trans w.wire, q.2.2.2.2.2.trans it⟩
 end
 /-- the two instructions, at `a` and `a1`; behind them is `back` -/
 def two (top : Nat) (fn a a1 back : Word) : Machine.Code := fun x => if x = a then some (.lea .q rsp ⟨none, none, W top⟩, a1) else if x = a1 then some (.call fn, back) else none
@@ -64,7 +64,7 @@ structure WaitsAt [End] (X : X86.PMem) (u : ULay) (y : PLay) (code : XCode) (p :
   rights : OneCpu.Rights rd wr cc
   carries : OneCpu.Carries code cc
   user_ : OneCpu.Placed u code
-  io : OneCpu.PlacedIo y code
+  io : OneCpu.PlacedIo u y code
   gates : ∀ a ef, gate a = some ef → (ef = userF → a = W (u.int.loc entry)) ∧ (ef = putF → a = W (y.loc (Call.put 0).start)) ∧ (ef = getF → a = W (y.loc Call.get.start)) ∧ (ef = restF → a = W (y.loc Call.rest.start))
   own : ∀ a, OneCpu.ownBytes u a = true → rd a = false
   low : u.lo + N ≤ top
@@ -72,6 +72,7 @@ structure WaitsAt [End] (X : X86.PMem) (u : ULay) (y : PLay) (code : XCode) (p :
   al : top % 8 = 0
   heart_ : ∀ b, Genv.find_symbol (Ge p) heart = some b → adr0 b = W u.int.kv
   stop_ : code End.stop = none
+  idt : b.idtr = u.mainT
 /-- the same, wherever things are -/
 def Waits_ [End] (X : X86.PMem) (u : ULay) (y : PLay) (code : XCode) (p : X86.Asm.program) (N : Nat) (b : Proc) : Prop := ∃ top rd wr sb sym ent C cc gate m0 adr0 a a1, WaitsAt X u y code p N top rd wr sb sym ent C cc gate m0 adr0 a a1 b
 section
@@ -109,7 +110,7 @@ theorem called_at {top : Nat} {rd wr : Word → Bool} {sb : Values.block} {sym e
     refine i_call (by unfold two; rw [if_neg ne, if_pos rfl]) (by rw [g1, a8]; exact (Zn.may (by omega) (by omega)).2) fun s2 g2 _ _ q2 => .here ⟨rfl, ?_, ?_⟩
     · rw [g2, g1, a8]
     · rw [q2, q1, g1, a8]
-  refine (lift (u := u) (X := X) F Ca L (b := b) (by rw [Q.ip]) ⟨⟨Q.prog, Q.cr3, T⟩, fun _ _ => rfl⟩ Q.tables).imp fun b' ⟨⟨e1, e2, e3⟩, c, t, d, w⟩ => ⟨⟨⟨Q.main, Q.mem0, Q.loaded, fun adr e => ?_, Q.gates_, ?_, ?_⟩, e1, c.1.prog, d.trans Q.df, c.1.cr3, Q.tab, t, Q.rights, Q.carries, Q.user_, Q.io, Q.gates, Q.own, Q.low, Q.high, Q.al, Q.heart_, Q.stop_⟩, w, c⟩
+  refine (lift (u := u) (X := X) F Ca L (b := b) (by rw [Q.ip]) ⟨⟨Q.prog, Q.cr3, T⟩, fun _ _ => rfl⟩ Q.tables).imp fun b' ⟨⟨e1, e2, e3⟩, c, t, d, w, it⟩ => ⟨⟨⟨Q.main, Q.mem0, Q.loaded, fun adr e => ?_, Q.gates_, ?_, ?_⟩, e1, c.1.prog, d.trans Q.df, c.1.cr3, Q.tab, t, Q.rights, Q.carries, Q.user_, Q.io, Q.gates, Q.own, Q.low, Q.high, Q.al, Q.heart_, Q.stop_, it.trans Q.idt⟩, w, c⟩
   · obtain ⟨I, S⟩ := Q.memory adr e
     exact ⟨I, by rw [show b'.st.mem = _ from e3]; exact S.beside I.map (by omega) (fresh I (q := top - 8) (by omega) (by show ((top - 8 : Nat) : _root_.Int) + 8 ≤ top - 0; omega))⟩
   · rw [show b'.st.g rsp = _ from e2, W_nat (by omega)]
@@ -154,7 +155,7 @@ theorem can_wait {cf : Config.CompilerConfig} {N : Nat} {img : Nat → Nat} {p :
   obtain rfl : sb' = sb := Option.some.inj (A.ready.main.symm.trans hs)
   have C0 : C sb' Ptrofs.zero = W (baseK p sb') := A.ip.symm.trans ip
   refine ⟨code, { b with ip := W at1 }, ⟨_, rd, wr, sb', sym, ent, C, cc, gate, m0, adr0, W at1, W (at1 + 7), ⟨A.ready.main, A.ready.mem0, A.ready.loaded, A.ready.memory, A.ready.gates, rfl, ce _ _ (by show Option.map _ (two _ _ _ _ _ (W at1)) = _; unfold two; rw [if_pos rfl]; rfl), ?_,
-    ⟨⟨by rw [n0]; unfold at1; omega, by rw [n0]; unfold at1; omega⟩, by rw [n1]; unfold at1; omega, by rw [n1]; unfold at1; omega⟩, A.prog, A.df, A.cr3, A.tab, A.tables, A.rights, A.carries, A.user_, A.io, A.gates, A.own, A.low, A.high, A.al, A.heart_, A.stop⟩⟩, pt⟩
+    ⟨⟨by rw [n0]; unfold at1; omega, by rw [n0]; unfold at1; omega⟩, by rw [n1]; unfold at1; omega, by rw [n1]; unfold at1; omega⟩, A.prog, A.df, A.cr3, A.tab, A.tables, A.rights, A.carries, A.user_, A.io, A.gates, A.own, A.low, A.high, A.al, A.heart_, A.stop, A.idt⟩⟩, pt⟩
   rw [C0]; exact ce _ _ (by show Option.map _ (two _ _ _ _ _ (W (at1 + 7))) = _; unfold two; rw [if_neg d1, if_pos rfl]; rfl)
 /-- **For every image there is a state in which the start-up code is about to call the kernel**, and the address behind the `call` isn't 0 -/
 theorem kernel_waits (img : Nat → Nat) : ∃ (_ : End) (code : XCode) (b : Proc), stop ≠ 0 ∧ Waits_ X2 ulay0 play0 code (kernelAsm img) 496 b ∧ b.port = ⟨true, none, []⟩ :=

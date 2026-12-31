@@ -116,7 +116,7 @@ theorem Kern.enters [End] (Ck : Checks cf N img p) (hi : ∀ i, i < 8192 → img
     have St := Td.story
     rw [K.calls_, K.ios_] at St
     have c := next_step (u := u) St ew nz D H Cd rfl rfl (u64n_w64 _).symm
-    exact ⟨c, .start (H.go c) (Kern.same K.tables _) rfl K.calm.prog ((A.gates _ _ h).1 rfl) rfl⟩
+    exact ⟨c, .start (H.go c) (Kern.same K.tables _) rfl K.calm.prog ((A.gates _ _ h).1 rfl) rfl K.idt⟩
   · injection e with _ e; exact absurd e (user_put ▸ id)
   · injection e with _ e; exact absurd e (user_get ▸ id)
   · injection e with _ e; exact absurd e (user_rest ▸ id)
@@ -141,7 +141,7 @@ inductive Follow (X : X86.PMem) (img : Nat → Nat) (u : ULay) (y : PLay) (N top
   | kern {l ob w t s0 s} : Kern X img u N top rd wr sb C cc gate b0 n (l ++ [⟨s0.h, s0.g 4, s.h, s.g 0⟩]) (o1 ++ w ++ ob) t b → Hist u 0 X (Trap.image 0 img) pc m1 l (o1 ++ w) (.back s0 s) → AlongN u 0 Co ph0 k w (.back s0 s) → (Trap.Io.rest ∈ w ++ ob → Z) → Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 n k Z b
   | user {l w t b1 n1 s0 c} : Kern X img u N top rd wr sb C cc gate b0 n1 l (o1 ++ w) t b1 → n1 + 1 ≤ n → gate b1.ip = some userF → OneCpu.Same u 0 b1 s0 → OneCpu.Inside u 0 X (Trap.image 0 img) pc m1 l (o1 ++ w) s0 b1.st.mem b c → b.port.wire = b1.port.wire →
       AlongN u 0 Co ph0 k w (.code s0 c) → (Trap.Io.rest ∈ w → Z) → Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 n k Z b
-  | io {l ob w t b1 md c s0 s} {j : Call} : Kern X img u N top rd wr sb C cc gate b0 n (l ++ [⟨s0.h, s0.g 4, s.h, s.g 0⟩]) (o1 ++ w ++ ob) t b1 → (gate b1.ip = some putF ∧ (∃ c, j = .put c) ∨ gate b1.ip = some getF ∧ j = .get ∨ gate b1.ip = some restF ∧ j = .rest) → u.all.on (b1.st.g 7).toNat = true →
+  | io {l ob w t b1 md c s0 s} {j : Call} : Kern X img u N top rd wr sb C cc gate b0 n (l ++ [⟨s0.h, s0.g 4, s.h, s.g 0⟩]) (o1 ++ w ++ ob) t b1 → (gate b1.ip = some putF ∧ (∃ c, j = .put c) ∨ gate b1.ip = some getF ∧ j = .get ∨ gate b1.ip = some restF ∧ j = .rest) → Trap.Entry.Port.Roomy u (b1.st.g 7).toNat →
       OneCpu.Doing y u 0 (OneCpu.shown b1 X (heap img u b1) md) b1.port.wire j b1.st.mem b c → Hist u 0 X (Trap.image 0 img) pc m1 l (o1 ++ w) (.back s0 s) → AlongN u 0 Co ph0 k w (.back s0 s) → (Trap.Io.rest ∈ w ++ ob → Z) → Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 n k Z b
 /-- whether a program runs, in both models -/
 theorem runs_iff {b : Proc} {c : Cpu} (T : OneCpu.There u b c) : b.prog.isSome ↔ c.mode = .user := by
@@ -196,7 +196,7 @@ theorem follow_user {l w b1 n1 s0 c} (K : Kern X img u N top rd wr sb C cc gate 
     rw [begins_none B.prog]
     exact .kern (ob := []) (by rw [List.append_nil]; exact (K.returned Ck hi A (by omega) h B S w').more a) B.hist Al' (by rw [List.append_nil]; exact z)
 /-- a step of `putc` or `getc` -/
-theorem follow_io {l ob w b1 md c s0 s} {j : Call} (K : Kern X img u N top rd wr sb C cc gate b0 n (l ++ [⟨s0.h, s0.g 4, s.h, s.g 0⟩]) (o1 ++ w ++ ob) t b1) (big : n ≤ 2 ^ 64) (h : gate b1.ip = some putF ∧ (∃ c, j = .put c) ∨ gate b1.ip = some getF ∧ j = .get ∨ gate b1.ip = some restF ∧ j = .rest) (on_ : u.all.on (b1.st.g 7).toNat = true)
+theorem follow_io {l ob w b1 md c s0 s} {j : Call} (K : Kern X img u N top rd wr sb C cc gate b0 n (l ++ [⟨s0.h, s0.g 4, s.h, s.g 0⟩]) (o1 ++ w ++ ob) t b1) (big : n ≤ 2 ^ 64) (h : gate b1.ip = some putF ∧ (∃ c, j = .put c) ∨ gate b1.ip = some getF ∧ j = .get ∨ gate b1.ip = some restF ∧ j = .rest) (on_ : Trap.Entry.Port.Roomy u (b1.st.g 7).toNat)
     (D : OneCpu.Doing y u 0 (OneCpu.shown b1 X (heap img u b1) md) b1.port.wire j b1.st.mem b c) (H : Hist u 0 X (Trap.image 0 img) pc m1 l (o1 ++ w) (.back s0 s)) (Al : AlongN u 0 Co ph0 k w (.back s0 s)) (z : Trap.Io.rest ∈ w ++ ob → Z) (im : Z → Z') {b'} (hz : b'.prog = none → b'.port.got.isSome = true → Z') (g : Go u code b (some b')) :
     Follow X img u y N top rd wr sb C cc gate b0 m1 Co ph0 o1 n (k + begins b b') Z' b' := by
   obtain ⟨_, _, h'⟩ := D.go A.io A.tab K.calm.cr3 on_ g
@@ -301,7 +301,7 @@ theorem start_event {e b1 f} (R : Runs u code b0 n b) (h : b.prog = some f) (E :
   have g1 : Trap.Entry.UStep u.int 0 c (.event e) (Trap.Entry.deliver u.int c e cs.toNat ss.toNat err.toNat) := .event (cs := cs.toNat) (ss := ss.toNat) (err := err.toNat) Mi.user ok
   have I' : OneCpu.Inside u 0 X (Trap.image 0 img) pc m1 l (o ++ []) s0 b2.st.mem (OneCpu.Proc.deliver u { b with port := d } f e cs ss err) (Trap.Entry.deliver u.int c e cs.toNat ss.toNat err.toNat) := by
     rw [List.append_nil]
-    exact ⟨OneCpu.Hist.step (c' := _) I.hist (.user g1) (.inl rfl), S', T', I.X, I.root, by rw [md']; exact wh, I.stay.trans St'⟩
+    exact ⟨OneCpu.Hist.step (c' := _) I.hist (.user g1) (.inl rfl), S', T', I.X, I.root, by rw [md']; exact wh, I.stay.trans St', I.idt⟩
   exact ⟨m1, l, o, s0, c, _, I.hist, g1, Mi, we.trans K.wire, fun Co => .user (by rw [List.append_nil]; exact K) a g S I' (ow.wire.trans we) .nil nofun⟩
 include M in
 /-- **... and any number of steps follow**: then that is a path of that machine -/
@@ -414,17 +414,20 @@ theorem Begun.left (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (big : 
     | fetch q => cases q.symm.trans ef'
     | send q => cases q.symm.trans ef'
     | arm q => cases q.symm.trans ef'
+    | wait _ _ _ q => cases q.symm.trans ef'
     | comp q => have := Option.some.inj eo; rw [this] at z; cases z
     | write q => have := Option.some.inj eo; rw [this] at z; exact absurd (z.symm.trans ef') nofun
-    | @event f' e cs ss err q ok => exact ⟨e, g, f, d, cs, ss, err, ef, ow, ok, by cases q.symm.trans ef'; exact Option.some.inj eo⟩
+    | @event f' e cs ss err q _ ok => exact ⟨e, g, f, d, cs, ss, err, ef, ow, ok, by cases q.symm.trans ef'; exact Option.some.inj eo⟩
     | _ => cases eo
 
 /-- **While a program runs, the timer (32) and the serial port (36) can interrupt it**, at any moment: so there are such steps, whatever has happened before -/
 theorem Begun.device (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (big : n < 2 ^ 64) (h : t.x.p.prog.isSome) {v : Nat} (hv : v = 32 ∨ v = 36) : ∃ t1, Interrupted u t (.irq v) t1 := by
   obtain ⟨Ck, hi, B, Rm, F, Fi, s, H, n0⟩ := Bg
   obtain ⟨R', s⟩ := tlb_runs Ck hi B Rm F Fi s H n0 R (by omega)
-  have V := ((R'.inv Ck hi B (by omega)).mid (by omega)).free B.tab
+  have Mi := (R'.inv Ck hi B (by omega)).mid (by omega)
+  have V := Mi.free B.tab
   have S := Fi.set s.1 V
+  have I := Mi.usual h
   obtain ⟨f, ef⟩ := Option.isSome_iff_exists.1 h
   have c : t.x.comes (.irq v) := ⟨by omega, .inr (.inr (.inl (by
     rw [s.1.regs.pic1]
@@ -433,7 +436,7 @@ theorem Begun.device (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (big 
     · exact ⟨4, by decide, rfl, .inl (by decide)⟩)))⟩
   have ok : (Event.irq v).ok := ⟨by omega, by omega, by omega⟩
   have g : StartUp.Step t.x _ := .mk (d := t.x.p.port) (Trap.Entry.Port.Own.refl _) (.event (x := t.x.uart t.x.p.port) (f := f) (e := .irq v) (cs := 0) (ss := 0) (err := 0) ef c)
-  have q : (t.x.uart t.x.p.port).enter f (.irq v) 0 0 0 = some (OneCpu.Proc.deliver u t.x.p f (.irq v) 0 0 0) := StartUp.enter_is S V ok
+  have q : (t.x.uart t.x.p.port).enter f (.irq v) 0 0 0 = some (OneCpu.Proc.deliver u t.x.p f (.irq v) 0 0 0) := StartUp.enter_is S I V ok
   rw [q] at g
   exact ⟨_, .step g, f, t.x.p.port, 0, 0, 0, ef, Trap.Entry.Port.Own.refl _, ok, rfl⟩
 
@@ -560,7 +563,7 @@ theorem Begun.awaited_ (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (I 
   obtain ⟨m1, l, o, s0, c, c1, Hs, i, M, _, F1⟩ := follow_event Ck hi B means_elsewhere (tlb_runs Ck hi B Rm F Fi s H n0 R (by omega)).1 ef I.2 (Q.paths Ck hi B Rm F Fi s H n0 R1 (by omega)) (by omega)
   cases F1 with
   | user K _ _ _ I' _ _ => exact absurd (I'.safe B.user_).2.choose_spec (ended_stops B.stop E)
-  | io K _ on_ D _ _ => exact absurd (D.safe (u' := u) B.io B.tab K.calm.cr3 on_).2.choose_spec (ended_stops B.stop E)
+  | io K _ on_ D _ _ => exact absurd (D.safe B.io B.tab K.calm.cr3 on_).2.choose_spec (ended_stops B.stop E)
   | kern K H' Al =>
     obtain ⟨h, g⟩ := K.stops Ck hi B (by omega) E.2 H'
     rw [M.same.cr3] at Al
@@ -601,7 +604,7 @@ theorem Begun.typed_awaited_ (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n 
   obtain ⟨m1, l, o, s0, c, c1, Hs, i, M, _, F1⟩ := follow_event Ck hi B means_elsewhere (tlb_runs Ck hi B Rm F Fi s H n0 R (by omega)).1 ef I.2 (Q.paths Ck hi B Rm F Fi s H n0 R1 (by omega)) (by omega)
   cases F1 with
   | user K _ _ _ I' _ _ => exact absurd (I'.safe B.user_).2.choose_spec (ended_stops B.stop E)
-  | io K _ on_ D _ _ => exact absurd (D.safe (u' := u) B.io B.tab K.calm.cr3 on_).2.choose_spec (ended_stops B.stop E)
+  | io K _ on_ D _ _ => exact absurd (D.safe B.io B.tab K.calm.cr3 on_).2.choose_spec (ended_stops B.stop E)
   | kern K H' Al =>
     obtain ⟨h, g⟩ := K.stops Ck hi B (by omega) E.2 H'
     obtain ⟨lv, et⟩ := M.there hq there

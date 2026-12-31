@@ -271,7 +271,9 @@ theorem cr3_same (n : b.prog = none → ∀ r k, code b.ip ≠ some (.cr3 r, k))
       split at e
       · cases e; rfl
       · cases e
+    | lidt t => cases e; rfl
     | _ => cases e
+  | wait => have e : some b' = (if _ then _ else _) := e; split at e <;> cases e; rfl
   | _ => cases e <;> rfl
 /-- **A step of `user`, of a program, or into the kernel**: nothing harmful is remembered afterwards -/
 theorem inside_held (P : Placed u code) (I : Inside u p X H0 pc m0 l io s0 mem0 b c) (H : Held b O) (hL : ¬ L → b.prog = none → ∀ r k, code b.ip ≠ some (.cr3 r, k)) (g : Act u code b (some b')) : Held b' (past L O (now b')) := by

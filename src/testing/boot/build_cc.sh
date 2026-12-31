@@ -114,7 +114,7 @@ s = open('kernel.rs').read()
 def cut(a, b):
     global s
     i = s.index(a); j = s.index(b, i); s = s[:i] + s[j:]
-cut('include!("verified.rs");', 'use core::arch'); cut('const fn image()', '/// how often `trap`'); cut('#[unsafe(naked)]', '#[no_mangle]\nstatic mut PANICKED')
+cut('include!("verified.rs");', 'use core::arch'); cut('const fn image()', '/// how often `trap`'); cut('/// waits until a character has arrived', '/// what a program leaves'); cut('/// what compiled code relies on', '#[no_mangle]\nstatic mut PANICKED')
 s = s.replace('include_str!("start.s")', 'include_str!("start_cc.s")').replace('include_str!("stub.s")', 'concat!(include_str!("user.s"), "\\n", include_str!("port.s"), "\\n", include_str!("count.s"), "\\n", include_str!("code2.s"))')
 assert 'static mut PANICKED: u64 = 0;' in s
 s = s.replace('static mut PANICKED: u64 = 0;', 'static mut PANICKED: u64 = 2;')      # see below

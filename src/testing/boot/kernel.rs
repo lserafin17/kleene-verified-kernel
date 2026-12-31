@@ -36,11 +36,12 @@ unsafe extern "C" fn getc() -> u64 {
     asm!("in al, dx", in("dx") 0x3f8u16, out("al") c);
     c as u64
 }
-/// waits until a character has arrived, and leaves it there.  Not verified
+/// waits until a character has arrived, and leaves it there; in between the processor halts.  Written as in Port.lean, because link.ld makes the interrupt table for waiting lead to `port_29`.  Not verified
 #[no_mangle]
-#[inline(never)]
+#[unsafe(naked)]
 unsafe extern "C" fn rest() {
-    loop { let s: u8; asm!("in al, dx", in("dx") 0x3fdu16, out("al") s); if s & 1 != 0 { break } }
+    core::arch::naked_asm!("2: mov edx, 0x3fd", "in al, dx", "test al, 1", "jnz 3f", "lidt [rip + idle_t]", "sti", "hlt", ".globl port_29", "port_29: lidt [rip + main_t]", "mov rsp, [rsp + 24]", "jmp 2b",
+        "3: mov edx, 0x3f9", "mov eax, 0", "out dx, al", "mov eax, 1", "out dx, al", "ret")
 }
 /// what a program leaves: when one ends (system call 6, or an error), its number and the first two words of its data page at 0x600000 go into a list, because the kernel frees its memory then.
 /// The first word is how many have ended.  `k` is the kernel's structure as words, before `trap` is called

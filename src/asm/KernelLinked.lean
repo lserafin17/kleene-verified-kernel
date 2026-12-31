@@ -33,7 +33,7 @@ namespace KernelRuns
 def kvA : Nat := KV + 16777184
 def kvS : Nat := 1117240
 /-- **Where the linker has put everything.**  `T`: the definitions of the compiled program, in their order; `us`: the code of `user`; `ps`: that of `putc`, `getc` and `rest`; `ss`: the last two instructions of the start-up code;
-    `int`: the upper end of the stack for interrupts; `ksp`: the word in which `user` keeps rsp; `lo`, `hi`: the stack of compiled code; `atop`, `aroom`: the upper end and the size of a part of the memory with both stacks and `ksp` -/
+    `int`: the upper end of the stack for interrupts; `ksp`: the word in which `user` keeps rsp; `lo`, `hi`: the stack of compiled code; `main`, `idle`: the two interrupt tables; `atop`, `aroom`: the upper end and the size of a part of the memory with both stacks and `ksp` -/
 structure Spots where
   T : List Place
   us : Place
@@ -45,13 +45,15 @@ structure Spots where
   hi : Nat
   atop : Nat
   aroom : Nat
+  main : Nat
+  idle : Nat
 /-- a piece of code of the kernel's own: `n` instructions, where the kernel can execute -/
 def Own (t : Place) (n : Nat) : Prop := t.2.length = n ∧ t.2.all (fun n => decide (0 < n)) = true ∧ KV ≤ t.1 ∧ t.top + 16 ≤ KV + 2097152
 instance (t n) : Decidable (Own t n) := by unfold Own; infer_instance
 /-- **What is asked of the addresses**, by themselves: all of it is computed -/
 structure Spots.Fine (S : Spots) (N : Nat) : Prop where
   us : Own S.us 79
-  ps : Own S.ps 22
+  ps : Own S.ps 32
   ss : Own S.ss 2
   int : KV + 2097152 + 96 ≤ S.int ∧ S.int ≤ S.atop ∧ S.int % 16 = 0 ∧ S.atop - S.aroom ≤ S.int - 96
   all : KV + 2097152 + S.aroom ≤ S.atop ∧ S.atop ≤ KV + 4092 * 4096 ∧ S.atop % 16 = 0 ∧ 96 ≤ S.aroom
@@ -62,7 +64,7 @@ structure Spots.Fine (S : Spots) (N : Nat) : Prop where
   free : Linked.free (S.us :: S.ps :: S.ss :: S.T) (S.ss.at 2) = true
   table : Linked.sepAll S.T = true ∧ Linked.clear S.T S.hi N = true ∧ (S.T.all fun t => decide (KV ≤ t.1) && decide (t.top + 16 ≤ KV + 2 ^ 30)) = true
 instance (S : Spots) (N) : Decidable (S.Fine N) :=
-  decidable_of_iff (Own S.us 79 ∧ Own S.ps 22 ∧ Own S.ss 2 ∧ (KV + 2097152 + 96 ≤ S.int ∧ S.int ≤ S.atop ∧ S.int % 16 = 0 ∧ S.atop - S.aroom ≤ S.int - 96) ∧ (KV + 2097152 + S.aroom ≤ S.atop ∧ S.atop ≤ KV + 4092 * 4096 ∧ S.atop % 16 = 0 ∧ 96 ≤ S.aroom) ∧
+  decidable_of_iff (Own S.us 79 ∧ Own S.ps 32 ∧ Own S.ss 2 ∧ (KV + 2097152 + 96 ≤ S.int ∧ S.int ≤ S.atop ∧ S.int % 16 = 0 ∧ S.atop - S.aroom ≤ S.int - 96) ∧ (KV + 2097152 + S.aroom ≤ S.atop ∧ S.atop ≤ KV + 4092 * 4096 ∧ S.atop % 16 = 0 ∧ 96 ≤ S.aroom) ∧
     (S.atop - S.aroom ≤ S.lo ∧ S.hi ≤ S.atop ∧ S.lo + N + 16 ≤ S.hi ∧ S.hi % 8 = 0) ∧ (S.atop - S.aroom ≤ S.ksp ∧ S.ksp + 8 ≤ S.atop ∧ S.ksp % 8 = 0) ∧
     ((S.int ≤ S.lo ∨ S.hi ≤ S.int - 96) ∧ (S.int ≤ S.ksp ∨ S.ksp + 8 ≤ S.int - 96) ∧ (S.ksp + 8 ≤ S.lo ∨ S.hi ≤ S.ksp)) ∧
     Linked.sepAll (S.us :: S.ps :: S.ss :: S.T.filter fun t => !t.2.isEmpty) = true ∧ Linked.free (S.us :: S.ps :: S.ss :: S.T) (S.ss.at 2) = true ∧ Linked.sepAll S.T = true ∧ Linked.clear S.T S.hi N = true ∧ (S.T.all fun t => decide (KV ≤ t.1) && decide (t.top + 16 ≤ KV + 2 ^ 30)) = true)
@@ -79,6 +81,9 @@ def Spots.u (S : Spots) {N : Nat} (ok : S.Fine N) : ULay where
   ksp := S.ksp
   lo := S.lo
   hi := S.hi
+  main := (S.main, 4095)
+  idle := (S.idle, 639)
+  wake := S.ps.at 29
   int_in := ⟨ok.int.2.2.2, ok.int.2.1⟩
   own_in := ⟨ok.own.1, ok.own.2.1⟩
   ksp_in := decide_eq_true ok.ksp
@@ -91,7 +96,7 @@ def Spots.y (S : Spots) {N : Nat} (ok : S.Fine N) : PLay := ⟨S.ps.at, ok.ps.at
 def mainB (p : X86.Asm.program) : Values.block := (Genv.find_symbol (Ge p) p.prog_main).getD .xH
 /-- **All the code**: `user`, `putc`, `getc` and `rest`, the last two instructions of the start-up code, and compiled code, each piece at its place -/
 def Spots.whole (S : Spots) {N : Nat} (ok : S.Fine N) (p : X86.Asm.program) : List (Place × List XOp) :=
-  (S.us, ucode.map fun i => (OneCpu.tr (S.u ok) i).getD .cld) :: (S.ps, pcode.map (OneCpu.trp (S.y ok))) ::
+  (S.us, ucode.map fun i => (OneCpu.tr (S.u ok) i).getD .cld) :: (S.ps, pcode.map (OneCpu.trp (S.u ok) (S.y ok))) ::
   (S.ss, [.op (.lea .q rsp ⟨none, none, W S.hi⟩), .op (.call (W (Linked.base S.T (mainB p))))]) ::
   Linked.pieces (fun i => (Loads.flat p (mainB p) (Linked.base S.T) (Linked.off S.T) (Linked.adr S.T) (posOfNat (i + 1))).map .op) 0 S.T
 /-- the machine's code -/
@@ -113,6 +118,7 @@ structure Start (S : Spots) (img : Nat → Nat) (b : Proc) : Prop where
   tab : KTab (OneCpu.tabs b.st.mem)
   zeros : ∀ c, c < 131463 → OneCpu.wd b.st.mem (kvA + 8 * c) = 0
   image : ∀ i, i < 8192 → OneCpu.wd b.st.mem (kvA + 8 * (131463 + i)) = img i
+  idt : b.idtr = ⟨W S.main, 4095⟩
 theorem image_size (img : Nat → Nat) : (intOfZ (AST.init_data_list_size (kernelV img).gvar_init)).toNat = kvS := by
   rw [kernelV_init, size_cons, ints_size, space, iz, imgL_len]; rfl
 /-- the name of the kernel's structure is this number -/
@@ -233,13 +239,13 @@ theorem linked_waits_at (ok : S.Fine N) (fa : @Fair S.stop p) (Ck : Checks cf N 
     exact ok.code
   have cu : ∀ {x}, x ∈ S.whole ok p → ∀ {j o}, x.2[j]? = some o → S.code ok p (W (x.1.at j)) = some (o, W (x.1.at (j + 1))) := fun m _ _ h => Linked.codeOf_at W0 Sp m h
   have m1 : (S.us, ucode.map fun i => (OneCpu.tr (S.u ok) i).getD .cld) ∈ S.whole ok p := List.mem_cons_self
-  have m2 : (S.ps, pcode.map (OneCpu.trp (S.y ok))) ∈ S.whole ok p := List.mem_cons_of_mem _ List.mem_cons_self
+  have m2 : (S.ps, pcode.map (OneCpu.trp (S.u ok) (S.y ok))) ∈ S.whole ok p := List.mem_cons_of_mem _ List.mem_cons_self
   have m3 : (S.ss, [XOp.op (.lea .q rsp ⟨none, none, W S.hi⟩), .op (.call (W (Linked.base S.T (mainB p))))]) ∈ S.whole ok p := List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self)
   have C0 : Loads.C p sb (Linked.base S.T) (Linked.off S.T) sb Ptrofs.zero = W (Linked.base S.T sb) := by
     have z0 : (bvp Ptrofs.zero).toNat = 0 := by rw [show bvp Ptrofs.zero = 0#64 from bv_zero (n := 64)]; rfl
     unfold Loads.C Loads.before; rw [z0]; exact congrArg W (congrArg (Linked.base S.T sb + ·) (P.zero sb))
   have fn : ∀ {fb}, Loads.body p fb ≠ [] → S.T[posToNat fb - 1]? = some (Linked.tb S.T fb) := fun ne => (Linked.at_fun F hs ne).1
-  refine ⟨sb, _, _, _, _, _, m0, W S.ss.1, W (S.ss.at 1), hs, hm, Lo, Me, Ga, H.ip, ?_, ?_, ?_, H.prog, H.df, H.cr3, H.tab, fun k h1 h2 => ?_, ⟨fun a h => ?_, fun a h => ?_, fun a h => ?_⟩, fun a o n h => ?_, fun q i h => ?_, fun q i h => ?_, fun a ef h => ?_, fun a h => ?_, ?_, Nat.le_refl _, o1.2.2.2, fun b h => ?_, ?_⟩
+  refine ⟨sb, _, _, _, _, _, m0, W S.ss.1, W (S.ss.at 1), hs, hm, Lo, Me, Ga, H.ip, ?_, ?_, ?_, H.prog, H.df, H.cr3, H.tab, fun k h1 h2 => ?_, ⟨fun a h => ?_, fun a h => ?_, fun a h => ?_⟩, fun a o n h => ?_, fun q i h => ?_, ⟨fun q i h => ?_, rfl⟩, fun a ef h => ?_, fun a h => ?_, ?_, Nat.le_refl _, o1.2.2.2, fun b h => ?_, ?_, H.idt⟩
   · have := cu m3 (j := 0) rfl
     rwa [show Place.at S.ss 0 = S.ss.1 by unfold Place.at; simp] at this
   · rw [C0, ← mb]; exact cu m3 (j := 1) rfl

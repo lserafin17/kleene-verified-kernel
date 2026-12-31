@@ -19,10 +19,15 @@ SECTIONS {
     QUAD(103 | (ABSOLUTE(tss) & 0xffffff) << 16 | 0x89 << 40 | ((ABSOLUTE(tss) >> 24) & 255) << 56) QUAD((ABSOLUTE(tss) >> 32) & 0xffffffff)
     tss = .; LONG(0) QUAD(ABSOLUTE(stack_top)) . = tss + 102; SHORT(104)
     gdtr = .; SHORT(55) QUAD(ABSOLUTE(gdt))
-    idtr = .; SHORT(4095) QUAD(ABSOLUTE(IDT))
+    /* for `lidt` two words each, of which it reads the last ten bytes: once for the start-up code, and twice for `rest` in Port.lean */
+    . = ALIGN(8); LONG(0) SHORT(0) idtr = .; SHORT(4095) QUAD(ABSOLUTE(IDT))
+    LONG(0) SHORT(0) main_t = .; SHORT(4095) QUAD(ABSOLUTE(IDT))
+    LONG(0) SHORT(0) idle_t = .; SHORT(639) QUAD(ABSOLUTE(IDLE))
     . = ALIGN(16);
     IDT = .; INCLUDE idt.ld
-  } :d
+    /* the interrupt table while the kernel waits: only the vectors 32 to 39, and all lead to instruction 29 of Port.lean; idle.ld is made by idt.sh too */
+    IDLE = .; . = IDLE + 512; INCLUDE idle.ld
+  } :d =0
   .bss : AT(ADDR(.bss) - V) { *(.bss .bss.* COMMON) } :d
   /* the kernel's own page tables: frames 4092 (top), 4093 (level 2), 4094 (level 3), see `KTab` in Paging.lean */
   ASSERT(. <= V + 0xffc000, "the kernel is too large")

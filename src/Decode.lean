@@ -17,14 +17,14 @@ set_option linter.unusedVariables false
 set_option autoImplicit false
 namespace Decode
 open Machine (Word Reg Bin Sh Cond Width Size Addr Op rdN may)
-open OneCpu (W Proc XOp XCode Go Act)
+open OneCpu (W Proc XOp XCode Go Act Table)
 deriving instance DecidableEq for Machine.Addr
 deriving instance DecidableEq for Machine.Op
 deriving instance DecidableEq for OneCpu.XOp
 
 /-! ## The decoder -/
-/-- what bytes can mean: an instruction, or one with 64 bits whose second operand is in memory -/
-inductive Ins | x (o : XOp) | bin (o : Bin) (d : Reg) (a : Addr) | cmp (d : Reg) (a : Addr) | test (d : Reg) (a : Addr)
+/-- what bytes can mean: an instruction; one with 64 bits whose second operand is in memory; or `lidt`, with the address of the ten bytes that it reads -/
+inductive Ins | x (o : XOp) | bin (o : Bin) (d : Reg) (a : Addr) | cmp (d : Reg) (a : Addr) | test (d : Reg) (a : Addr) | lidt (a : Addr)
   deriving DecidableEq
 /-- the bytes from an address on, as far as they are known -/
 abbrev Bytes := Nat → Option Nat
@@ -116,12 +116,13 @@ def withRM (B : Bytes) (a : Word) (p rex : Bool) (w : Width) (c g r : Nat) (e : 
     | 0x85 => if w = .q then some (.test (reg r) e, k) else none
     | 0x1af => if w = .q then some (.bin .imul (reg r) e, k) else none
     | 0x3b => if w = .q then some (.cmp (reg r) e, k) else none
+    | 0x101 => if g = 3 then some (.lidt e, k) else none
     | c => if c < 0x40 ∧ c % 8 = 3 ∧ w = .q then (bin (c / 8)).bind fun o => some (.bin o (reg r) e, k) else none
 /-- the opcodes behind which there is a ModRM byte, as far as they are known here -/
 def hasRM (c : Nat) : Bool :=
   if c < 0x40 then c % 8 == 1 || c % 8 == 3
   else if c < 0x100 then [0x63, 0x69, 0x6b, 0x81, 0x83, 0x85, 0x88, 0x89, 0x8b, 0x8d, 0x8f, 0xc1, 0xc7, 0xd1, 0xd3, 0xf7, 0xff].contains c
-  else [0x14, 0x19].contains (c / 16) || [0x122, 0x1af, 0x1b6, 0x1b7, 0x1be, 0x1bf].contains c
+  else [0x14, 0x19].contains (c / 16) || [0x101, 0x122, 0x1af, 0x1b6, 0x1b7, 0x1be, 0x1bf].contains c
 /-- **Instructions without an operand**; the bytes behind the opcode begin at `k`; `rb`: 8 or 0 -/
 def plain (B : Bytes) (a : Word) (w : Width) (rb c k : Nat) : Option (Ins × Nat) :=
   let rel (n : Nat) (o : Word → Op) : Option (Ins × Nat) := (num B k n).bind fun v => op (o (sx n v + (a + W (k + n)))) (k + n)
@@ -141,6 +142,8 @@ def plain (B : Bytes) (a : Word) (w : Width) (rb c k : Nat) : Option (Ins × Nat
   | 0xec => some (.x .inb, k)
   | 0xee => some (.x .outb, k)
   | 0xfc => some (.x .cld, k)
+  -- `sti`, only together with `hlt`: see `OneCpu.XOp`
+  | 0xfb => (B k).bind fun v => if v = 0xf4 then some (.x .wait, k + 1) else none
   | c => match c / 8 with
     | 10 => op (.push (reg (c % 8 + rb))) k
     | 11 => op (.pop (reg (c % 8 + rb))) k
@@ -194,12 +197,15 @@ theorem decode_more {B B' : Bytes} {a : Word} {r} (h : decode B a = some r) (g :
 def bytes (m : Word → BitVec 8) (a : Word) : Bytes := fun j => if j < 15 then some (m (a + W j)).toNat else none
 /-- the 64 bits at an address, if the page tables let the kernel read them -/
 def quad (s : Proc) (a : Addr) : Option Word := if may (fun x => s.at x .read) 8 (a.at s.st) then some (W (rdN s.st.mem 8 (a.at s.st))) else none
+/-- address and limit of a table, from ten bytes: the limit comes first, with two bytes -/
+def tableAt (s : Proc) (a : Word) : Option Table := if may (fun x => s.at x .read) 10 a then some ⟨W (rdN s.st.mem 8 (a + 2)), rdN s.st.mem 2 a⟩ else none
 /-- what is executed: a second operand in memory is read at this moment -/
 def resolve (s : Proc) : Ins → Option XOp
   | .x o => some o
   | .bin o d a => (quad s a).map fun v => .op (.bini o .q d v)
   | .cmp d a => (quad s a).map fun v => .op (.cmpi .q d v)
   | .test d a => (quad s a).map fun v => .op (.testi .q d v)
+  | .lidt a => (tableAt s (a.at s.st)).map .lidt
 /-- **The instruction that the state `s` finds in its memory** at an address, and the address behind it -/
 def fetch (s : Proc) : XCode := fun a => (decode (bytes s.st.mem a) a).bind fun r => (resolve s r.1).map fun o => (o, a + W r.2)
 /-- **One step of the machine of `OneCpu.lean` that executes the bytes in its memory** -/
@@ -214,6 +220,7 @@ theorem go_same {u} {code code' : XCode} {s : Proc} {o} (h : s.prog = none → c
   | fetch p c a b => exact .fetch p ((h p).symm.trans c) a b
   | send p c a b => exact .send p ((h p).symm.trans c) a b
   | arm p c a => exact .arm p ((h p).symm.trans c) a
+  | wait f cs ss p c => exact .wait f cs ss p ((h p).symm.trans c)
   | early p c a b => exact .early p ((h p).symm.trans c) a b
   | busy p c a b => exact .busy p ((h p).symm.trans c) a b
   | elsewhere p c a => exact .elsewhere p (c.imp (fun c => ⟨(h p).symm.trans c.1, c.2⟩) fun c => ⟨(h p).symm.trans c.1, c.2⟩) a
@@ -221,7 +228,8 @@ theorem go_same {u} {code code' : XCode} {s : Proc} {o} (h : s.prog = none → c
   | blind p n => exact .blind p n
   | comp p l => exact .comp p l
   | write p => exact .write p
-  | event p e => exact .event p e
+  | event p i e => exact .event p i e
+  | astray p n => exact .astray p n
   | dark p n => exact .dark p n
 /-- the memory `m` contains the bytes `l` from the address `a` on -/
 def Has (m : Word → BitVec 8) (a : Nat) (l : List Nat) : Prop := ∀ j x, l[j]? = some x → (m (W (a + j))).toNat = x
@@ -271,6 +279,9 @@ where at_ (cs : List (Nat × Nat)) (v : Nat) : Nat := ((cs.find? fun c => c.2 ==
 def enc (cs : List (Nat × Nat)) (a n : Nat) : XOp → List Nat
   | .cld => [0xfc] | .iretq => [0x48, 0xcf] | .inb => [0xec] | .outb => [0xee]
   | .cr3 r => enc1 .l 0x122 3 (.inl r) n
+  | .wait => [0xfb, 0xf4]
+  -- `cs` has the last eight of the ten bytes, and where they are
+  | .lidt t => enc1 .l 0x101 3 (.inr ⟨none, none, W (encI.at_ cs t.base.toNat - 2)⟩) n
   | .op o => match o with
     | .mov w d s => enc1 w 0x89 (hw s) (.inl d) n
     | .imm .l d v => (if hw d < 8 then [] else [0x41]) ++ [0xb8 + hw d % 8] ++ le 4 v.toNat
@@ -313,17 +324,31 @@ def enc (cs : List (Nat × Nat)) (a n : Nat) : XOp → List Nat
     | .pushi v => if n - a = 2 then 0x6a :: le 1 v.toNat else 0x68 :: le 4 v.toNat
     | .pushm e => enc1 .l 0xff 6 (.inr e) n
     | .popm e => enc1 .l 0x8f 0 (.inr e) n
-/-- what has been decoded is the instruction `o`, or the same with its constant in memory at one of the places `cs` -/
+/-- what has been decoded is the instruction `o`, or the same with its constant in memory at one of the places `cs`; for `lidt` the ten bytes are the last two of one of these words, and another one behind it -/
 def good (cs : List (Nat × Nat)) : Ins → XOp → Bool
   | .x o', o => decide (o' = o)
   | .bin b d ⟨none, none, c⟩, .op (.bini b' .q d' v) => decide (b = b') && decide (d = d') && cs.any fun x => decide (x.1 = c.toNat) && decide (x.2 = v.toNat)
   | .cmp d ⟨none, none, c⟩, .op (.cmpi .q d' v) => decide (d = d') && cs.any fun x => decide (x.1 = c.toNat) && decide (x.2 = v.toNat)
   | .test d ⟨none, none, c⟩, .op (.testi .q d' v) => decide (d = d') && cs.any fun x => decide (x.1 = c.toNat) && decide (x.2 = v.toNat)
+  | .lidt ⟨none, none, c⟩, .lidt t => (cs.any fun x => decide (x.1 + 6 = c.toNat) && decide (x.2 / 2 ^ 48 = t.limit)) && cs.any fun x => decide (x.1 = c.toNat + 2) && decide (x.2 = t.base.toNat)
   | _, _ => false
 /-- **The bytes `l` at `a` are the instruction `o`**, and the next one is at `n` -/
 def right (cs : List (Nat × Nat)) (l : List Nat) (a : Word) (o : XOp) (n : Word) : Bool := decide (l.length ≤ 15) && match decode (l[·]?) a with
   | some (i, k) => decide (a + W k = n) && good cs i o
   | none => false
+/-- the ten bytes, from two words -/
+theorem table_of {s : Proc} {a c : Word} {t : Table} {v : Nat} (ea : a + 1 + 1 + 1 + 1 + 1 + 1 = c) (h1 : rdN s.st.mem 8 a = v) (l : v / 2 ^ 48 = t.limit) (m1 : may (fun x => s.at x .read) 8 a = true) (h2 : rdN s.st.mem 8 (c + 2) = t.base.toNat) (m2 : may (fun x => s.at x .read) 8 (c + 2) = true) : tableAt s c = some t := by
+  subst ea
+  have m : may (fun x => s.at x .read) 10 (a + 1 + 1 + 1 + 1 + 1 + 1) = true := by
+    rw [show (2 : Word) = 1 + 1 from rfl, ← BitVec.add_assoc] at m2
+    simp only [may, Bool.and_eq_true] at m1 m2 ⊢
+    exact ⟨m1.2.2.2.2.2.2.1, m1.2.2.2.2.2.2.2.1, m2⟩
+  have e : rdN s.st.mem 2 (a + 1 + 1 + 1 + 1 + 1 + 1) = t.limit := by
+    have q : rdN s.st.mem 8 a = (s.st.mem a).toNat + 256 * ((s.st.mem (a + 1)).toNat + 256 * ((s.st.mem (a + 1 + 1)).toNat + 256 * ((s.st.mem (a + 1 + 1 + 1)).toNat + 256 * ((s.st.mem (a + 1 + 1 + 1 + 1)).toNat + 256 * ((s.st.mem (a + 1 + 1 + 1 + 1 + 1)).toNat + 256 * rdN s.st.mem 2 (a + 1 + 1 + 1 + 1 + 1 + 1)))))) := rfl
+    have b0 := (s.st.mem a).isLt; have b1 := (s.st.mem (a + 1)).isLt; have b2 := (s.st.mem (a + 1 + 1)).isLt; have b3 := (s.st.mem (a + 1 + 1 + 1)).isLt; have b4 := (s.st.mem (a + 1 + 1 + 1 + 1)).isLt; have b5 := (s.st.mem (a + 1 + 1 + 1 + 1 + 1)).isLt
+    omega
+  unfold tableAt
+  rw [if_pos m, h2, OneCpu.W_to, e]
 theorem fetch_right {cs : List (Nat × Nat)} {l : List Nat} {a : Nat} {o : XOp} {n : Word} {s : Proc} (R : right cs l (W a) o n = true) (H : Has s.st.mem a l)
     (K : ∀ c ∈ cs, rdN s.st.mem 8 (W c.1) = c.2 ∧ may (fun x => s.at x .read) 8 (W c.1) = true) : fetch s (W a) = some (o, n) := by
   unfold right at R
@@ -360,6 +385,22 @@ theorem fetch_right {cs : List (Nat × Nat)} {l : List Nat} {a : Nat} {o : XOp} 
       obtain ⟨rfl, g⟩ := g
       show (quad s _).map _ = _
       rw [q g]; rfl
+    · rename_i c t
+      rw [Bool.and_eq_true] at g
+      obtain ⟨g1, g2⟩ := g
+      obtain ⟨x, m, e⟩ := List.any_eq_true.1 g1
+      obtain ⟨x', m', e'⟩ := List.any_eq_true.1 g2
+      rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq] at e e'
+      obtain ⟨k1, k2⟩ := K x m
+      obtain ⟨k3, k4⟩ := K x' m'
+      have p2 : W (c.toNat + 2) = c + 2 := by rw [← OneCpu.W_add, OneCpu.W_to]; rfl
+      have pa : W x.1 + 1 + 1 + 1 + 1 + 1 + 1 = c := by
+        show W x.1 + W 1 + W 1 + W 1 + W 1 + W 1 + W 1 = c
+        simp only [OneCpu.W_add]
+        rw [show x.1 + 1 + 1 + 1 + 1 + 1 + 1 = c.toNat by omega, OneCpu.W_to]
+      rw [e'.1, p2] at k3 k4
+      show (tableAt s (Addr.at ⟨none, none, c⟩ s.st)).map _ = _
+      rw [show Addr.at ⟨none, none, c⟩ s.st = c by simp [Addr.at], table_of pa k1 e.2 k2 (k3.trans e'.2) k4]; rfl
     · cases g
 end Decode
 #print axioms Decode.fetch_right

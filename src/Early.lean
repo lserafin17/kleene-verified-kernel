@@ -20,7 +20,8 @@ open MIR.Calls.Paging.Process.Trap.Entry (kcr3)
 open Machine (Word Reg rdN)
 open OneCpu (W wd)
 open Decode (Bytes num reg Has le Mono)
-open StartUp (Full Book Table ptab isSeg)
+open StartUp (Full Book ptab isSeg)
+open OneCpu (Table)
 
 /-! ## Part 1. The machine -/
 /-- **The instructions**: `cli`; a number into a register, of 32 bits (`imm`) or 64 (`big`); a register into CR0, CR3 or CR4; `wrmsr`; `lgdt` with an address; the jump to another code segment; and a jump to the address in a register -/

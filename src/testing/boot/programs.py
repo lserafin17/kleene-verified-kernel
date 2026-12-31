@@ -178,11 +178,11 @@ def reader(i):
     return s + f"movq %rdi, %r13; orq ${i << 6}, %rdi; movq $7, %rax; int $0x80\n" + check(0) + "cmpq $63, %r13; jne 1b\n" + done("0x600d") + "9:\n" + done("0xbad")
 # programs that sleep.  Each counts in r14 how often it has asked to sleep.  Every answer 0 needs a message or the end of a process, so that isn't more often than there are messages for it and processes that end (`ends`)
 NAP = "incq %r14; movq $10, %rax; int $0x80; "
-def sleepy(k, ends, one=False):
-    """accepts k messages of 8 words, like `receiver`, but sleeps until they come.  Somebody else is always awake until the last one is there, or it has a note, so the answer is always 0; with `one` it may be 1 too"""
+def sleepy(k, ends, one=False, slow=0):
+    """accepts k messages of 8 words, like `receiver`, but sleeps until they come.  Somebody else is always awake until the last one is there, or it has a note, so the answer is always 0; with `one` it may be 1 too.  `slow`: it waits a while before it asks, so that it is the last one that is awake"""
     s = f"xorl %r8d, %r8d; xorl %r14d, %r14d; movq ${k}, %r15\n1:\n"
     s += f"movq $0, ({D+0x800+56})\n" + sysc(2, D + 0x800, 8) + check(0)
-    s += f"2: cmpq $0, ({D+0x800+56}); jne 3f\n" + NAP + ("cmpq $1, %rax; ja 9f\n" if one else check(0)) + "jmp 2b\n3:\n"
+    s += f"2: cmpq $0, ({D+0x800+56}); jne 3f\n" + (f"movl ${slow}, %ecx; 5: decl %ecx; jnz 5b\n" if slow else "") + NAP + ("cmpq $1, %rax; ja 9f\n" if one else check(0)) + "jmp 2b\n3:\n"
     for i in range(8): s += f"addq ({D+0x800+8*i}), %r8\n"
     s += f"decq %r15; jnz 1b\ncmpq ${k + ends + 1}, %r14; ja 9f\nmovq %r8, ({D+8})\n" + done("0x600d") + "9:\n" + done("0xbad")
     return s
@@ -258,9 +258,9 @@ def scenario(name, seed):
     if name == "typed":        # several programs sleep until something is typed; one is awake until all of them have ended their work.  It is the first, so that their messages can't get into the window of its loader
         n = rng.randrange(1, 5); ws = [[rng.getrandbits(64) | 1 for _ in range(8)] for _ in range(n)]; most = len(incoming(n, seed)) + n + 5
         return [(receiver(n), 0x600d, sum(map(sum, ws)) % 2**64)] + [(dozer(i, 1, ws[i], most), 0x600d, ("reads", n, seed)) for i in range(n)] + [(spin(rng, 300), 0x600d, None)]
-    if name == "rest":         # the same, but nobody stays awake: when all sleep, the kernel waits until something is typed
+    if name in ("rest", "announce"):         # the same, but nobody stays awake: when all sleep, the kernel waits until something is typed.  In `announce` the last one that is awake never reads: the others have to be woken by the port
         n = rng.randrange(1, 5); ws = [[rng.getrandbits(64) | 1 for _ in range(8)] for _ in range(n)]; most = len(incoming(n, seed)) + n + 5
-        return [(sleepy(n, 2 * most, True), 0x600d, sum(map(sum, ws)) % 2**64)] + [(rester(i, 1, ws[i], most), 0x600d, ("reads", n, seed)) for i in range(n)]
+        return [(sleepy(n, 2 * most, True, 50000 if name == "announce" else 0), 0x600d, sum(map(sum, ws)) % 2**64)] + [(rester(i, 1, ws[i], most), 0x600d, ("reads", n, seed)) for i in range(n)]
     if name == "stop": return [(evil(rng.choice(list(EVIL.values()))), 0, None) for _ in range(2)]     # everything is over soon
     if name.startswith("evil"):
         ks = list(EVIL)[int(name[4:]) * 6:][:6]

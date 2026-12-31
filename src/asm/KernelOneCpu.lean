@@ -52,7 +52,7 @@ structure BootedAt [End] (X : X86.PMem) (u : ULay) (y : PLay) (code : XCode) (p 
   rights : OneCpu.Rights rd wr cc
   carries : OneCpu.Carries code cc
   user_ : OneCpu.Placed u code
-  io : OneCpu.PlacedIo y code
+  io : OneCpu.PlacedIo u y code
   gates : ∀ a ef, gate a = some ef → (ef = userF → a = W (u.int.loc entry)) ∧ (ef = putF → a = W (y.loc (Call.put 0).start)) ∧ (ef = getF → a = W (y.loc Call.get.start)) ∧ (ef = restF → a = W (y.loc Call.rest.start))
   own : ∀ a, OneCpu.ownBytes u a = true → rd a = false
   low : u.lo + N ≤ top
@@ -60,6 +60,7 @@ structure BootedAt [End] (X : X86.PMem) (u : ULay) (y : PLay) (code : XCode) (p 
   al : top % 8 = 0
   heart_ : ∀ b, Genv.find_symbol (Ge p) heart = some b → adr0 b = W u.int.kv
   stop : code End.stop = none
+  idt : b.idtr = u.mainT
 /-- the same, wherever things are -/
 def Booted [End] (X : X86.PMem) (u : ULay) (y : PLay) (code : XCode) (p : X86.Asm.program) (N : Nat) (b : Proc) : Prop := ∃ top rd wr sb sym ent C cc gate m0 adr0, BootedAt X u y code p N top rd wr sb sym ent C cc gate m0 adr0 b
 /-- the kernel has come to its end: compiled code has returned to the address that was on the stack at the start -/
@@ -129,6 +130,7 @@ structure Kern (X : X86.PMem) (img : Nat → Nat) (u : ULay) (N top : Nat) (rd w
   hist : l = [] ∨ ∃ m0 l' oa ob s0 s, l = l' ++ [⟨s0.h, s0.g 4, s.h, s.g 0⟩] ∧ o = oa ++ ob ∧ Hist u 0 X (Trap.image 0 img) pc m0 l' oa (.back s0 s)
   count : l.length ≤ n
   wire : b.port.wire = b0.port.wire ++ o.filterMap onWire
+  idt : b.idtr = u.mainT
 /-- the kernel's structure as the other models have it -/
 abbrev heap (img : Nat → Nat) (u : ULay) (b : Proc) : FailKAT.Heap MIR.Val := shown img (got b.st.mem (W u.int.kv))
 /-- **Where the machine can be**, when `user` has been entered at most `n` times: compiled code runs; or `user` or a program runs, after a call that compiled code has made in the state `b1`; or `putc`, `getc` or `rest` runs, after such a call -/
@@ -136,7 +138,7 @@ inductive Stage (X : X86.PMem) (img : Nat → Nat) (u : ULay) (y : PLay) (N top 
   | kern {l o t} : Kern X img u N top rd wr sb C cc gate b0 n l o t b → Stage X img u y N top rd wr sb C cc gate b0 n b
   | user {l o t b1 n1 m1 s0 c} : Kern X img u N top rd wr sb C cc gate b0 n1 l o t b1 → n1 + 1 ≤ n → gate b1.ip = some userF → OneCpu.Same u 0 b1 s0 → OneCpu.Inside u 0 X (Trap.image 0 img) pc m1 l o s0 b1.st.mem b c → b.port.wire = b1.port.wire →
       Stage X img u y N top rd wr sb C cc gate b0 n b
-  | io {l o t b1 md c} {k : Call} : Kern X img u N top rd wr sb C cc gate b0 n l o t b1 → (gate b1.ip = some putF ∧ (∃ c, k = .put c) ∨ gate b1.ip = some getF ∧ k = .get ∨ gate b1.ip = some restF ∧ k = .rest) → u.all.on (b1.st.g 7).toNat = true →
+  | io {l o t b1 md c} {k : Call} : Kern X img u N top rd wr sb C cc gate b0 n l o t b1 → (gate b1.ip = some putF ∧ (∃ c, k = .put c) ∨ gate b1.ip = some getF ∧ k = .get ∨ gate b1.ip = some restF ∧ k = .rest) → Trap.Entry.Port.Roomy u (b1.st.g 7).toNat →
       OneCpu.Doing y u 0 (OneCpu.shown b1 X (heap img u b1) md) b1.port.wire k b1.st.mem b c → Stage X img u y N top rd wr sb C cc gate b0 n b
 variable {n : Nat} {l : List Round} {o : List Trap.Io} {t : List event} {b : Proc}
 theorem Kern.goods (K : Kern X img u N top rd wr sb C cc gate b0 n l o t b) : ∀ R ∈ l, ∃ s1, Good X img R s1 := by
@@ -198,7 +200,7 @@ theorem Kern.enter (K : Kern X img u N top rd wr sb C cc gate b0 n l o t b) (big
     have St := Td.story
     rw [K.calls_, K.ios_] at St
     obtain ⟨m2, H2, m3, R3, e1, e2, z⟩ := next_hist (u := u) A.tab B St ew nz D K.hist Cd rfl rfl (u64n_w64 _).symm
-    exact ⟨m2, .start H2 (Kern.same K.tables _) rfl K.calm.prog ((A.gates _ _ h).1 rfl) rfl, entry_leads A.tab Cd rfl R3 e1 e2 z⟩
+    exact ⟨m2, .start H2 (Kern.same K.tables _) rfl K.calm.prog ((A.gates _ _ h).1 rfl) rfl K.idt, entry_leads A.tab Cd rfl R3 e1 e2 z⟩
   · injection e with _ e; exact absurd e (user_put ▸ id)
   · injection e with _ e; exact absurd e (user_get ▸ id)
   · injection e with _ e; exact absurd e (user_rest ▸ id)
@@ -234,7 +236,7 @@ theorem Kern.returned {b1 m1 s0 c} (K : Kern X img u N top rd wr sb C cc gate b0
     show L _ = L _
     rw [H.rdi rfl, W_add]; exact congrArg (fun n : Nat => L n) ((rd8_nat _ _).symm.trans this)
   have e4 : w64 (b1.st.g 4) = L (s0.g 4) := by rw [w64_L]; exact congrArg (fun n : Nat => L n) (S.regs 4)
-  refine ⟨c1, c2, B.tables, ?_, ?_, fun U D => ?_, .inr ⟨m1, l, o, [], s0, c, rfl, (List.append_nil _).symm, B.hist⟩, by rw [List.length_append]; exact Nat.succ_le_succ K.count, w.trans K.wire⟩
+  refine ⟨c1, c2, B.tables, ?_, ?_, fun U D => ?_, .inr ⟨m1, l, o, [], s0, c, rfl, (List.append_nil _).symm, B.hist⟩, by rw [List.length_append]; exact Nat.succ_le_succ K.count, w.trans K.wire, B.idt⟩
   · rw [calls_app, show calls [handover userName words _ _ _] = _ from calls_cons, K.calls_, events_snoc, Nat.zero_add]
     have : handover userName words (got b1.st.mem (b1.st.g 5)) (w64 (b1.st.g 4)) (.EVlong (L l.length)) = callEvent l.length ⟨s0.h, s0.g 4, c.h, c.g 0⟩ := by unfold callEvent handover; rw [ew, e4]; rfl
     exact congrArg (fun q => events 0 l ++ [q]) this
@@ -244,25 +246,25 @@ theorem Kern.returned {b1 m1 s0 c} (K : Kern X img u N top rd wr sb C cc gate b0
     unfold Way1; rw [e]; exact this
 /-- **`putc` or `getc` is called** -/
 theorem Kern.enter_io (K : Kern X img u N top rd wr sb C cc gate b0 n l o t b) (big : n ≤ 2 ^ 64) {k : Call} (h : gate b.ip = some putF ∧ k.start = (Call.put 0).start ∨ gate b.ip = some getF ∧ k = .get ∨ gate b.ip = some restF ∧ k = .rest) :
-    OneCpu.Doing y u 0 (OneCpu.shown b X (heap img u b) (.kern k.start)) b.port.wire k b.st.mem b (OneCpu.shown b X (heap img u b) (.kern k.start)) ∧ u.all.on (b.st.g 7).toNat = true := by
+    OneCpu.Doing y u 0 (OneCpu.shown b X (heap img u b) (.kern k.start)) b.port.wire k b.st.mem b (OneCpu.shown b X (heap img u b) (.kern k.start)) ∧ Trap.Entry.Port.Roomy u (b.st.g 7).toNat := by
   have H : u.lo + 416 ≤ (b.st.g 7).toNat + 8 ∧ (b.st.g 7).toNat + 8 ≤ u.hi ∧ (b.st.g 7).toNat % 8 = 0 := by
     rcases h with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩
     · exact (K.handed Ck hi A big h).room A need_put
     · exact (K.handed Ck hi A big h).room A need_get
     · exact (K.handed Ck hi A big h).room A need_rest
-  refine ⟨.start rfl (Kern.same K.tables _) K.calm.prog ?_ rfl rfl, OneCpu.on_iff.2 ?_⟩
+  refine ⟨.start rfl (Kern.same K.tables _) K.calm.prog ?_ rfl rfl K.idt, OneCpu.on_iff.2 ?_, by omega, by omega⟩
   · rcases h with ⟨h, e⟩ | ⟨h, e⟩ | ⟨h, e⟩
     · rw [e]; exact (A.gates _ _ h).2.1 rfl
     · rw [e]; exact (A.gates _ _ h).2.2.1 rfl
     · rw [e]; exact (A.gates _ _ h).2.2.2 rfl
   · have := u.own_in; omega
 /-- **... and has returned** -/
-theorem Kern.answered {b1 md c} {k : Call} (K : Kern X img u N top rd wr sb C cc gate b0 n l o t b1) (big : n ≤ 2 ^ 64) (on_ : u.all.on (b1.st.g 7).toNat = true)
+theorem Kern.answered {b1 md c} {k : Call} (K : Kern X img u N top rd wr sb C cc gate b0 n l o t b1) (big : n ≤ 2 ^ 64) (on_ : Trap.Entry.Port.Roomy u (b1.st.g 7).toNat)
     (D : OneCpu.Did u 0 (OneCpu.shown b1 X (heap img u b1) md) b1.port.wire k b1.st.mem b c) (h : gate b1.ip = some putF ∧ (∃ c, k = .put c) ∨ gate b1.ip = some getF ∧ k = .get ∨ gate b1.ip = some restF ∧ k = .rest) :
     ∃ e x, (x = .rest → k = .rest) ∧ Kern X img u N top rd wr sb C cc gate b0 n l (o ++ [x]) (t ++ [e]) b := by
   have S : OneCpu.Same u 0 b1 (OneCpu.shown b1 X (heap img u b1) md) := Kern.same K.tables md
   have R : ∀ own, Returns own 416 b1.st b1.st.mem b.st := fun own => by
-    refine ⟨BitVec.eq_of_toNat_eq ?_, fun r m => BitVec.eq_of_toNat_eq ?_, fun a _ _ => by rw [D.mem]⟩
+    refine ⟨BitVec.eq_of_toNat_eq ?_, fun r m => BitVec.eq_of_toNat_eq ?_, fun a _ q => D.mem a (by show a.toNat + 48 < (b1.st.g 7).toNat ∨ (b1.st.g 7).toNat ≤ a.toNat; have q : a.toNat + 416 < (b1.st.g 7).toNat + 8 ∨ (b1.st.g 7).toNat + 8 ≤ a.toNat := q; omega)⟩
     · have h1 : (b.st.g 7).toNat = c.g 7 := D.same.regs 7
       have h2 : c.g 7 = (b1.st.g 7).toNat + 8 := D.done.sp
       have := (b.st.g 7).isLt
@@ -273,11 +275,11 @@ theorem Kern.answered {b1 md c} {k : Call} (K : Kern X img u N top rd wr sb C cc
       exact (D.same.regs r).trans ((D.done.regs r.val q.1 q.2.1 q.2.2).trans (S.regs r).symm)
   have ra : b.ip = Lower.rd8 b1.st.mem (b1.st.g rsp) := BitVec.eq_of_toNat_eq (by
     rw [← rd8_nat, D.ip, D.done.ip]
-    refine (S.stack (b1.st.g 7).toNat on_).symm.trans ?_
+    refine (S.stack (b1.st.g 7).toNat on_.1).symm.trans ?_
     exact congrArg (rdN b1.st.mem 8) (OneCpu.W_to _))
   have calm := D.calm A.tab K.calm.cr3
   have df : b.df = false := D.df.trans (D.done.df.trans K.df)
-  have tb : OneCpu.Tables X b.st.mem := by rw [D.mem]; exact K.tables
+  have tb : OneCpu.Tables X b.st.mem := fun q h1 h2 => (D.same.ktab q h1 h2).trans (congrFun D.done.X q)
   have wi := D.done.wire
   have g0 : (b.st.g 0).toNat = c.g 0 := D.same.regs 0
   have J : ∀ x, (l = [] ∨ ∃ m0 l' oa ob s0 s, l = l' ++ [⟨s0.h, s0.g 4, s.h, s.g 0⟩] ∧ o ++ [x] = oa ++ ob ∧ Hist u 0 X (Trap.image 0 img) pc m0 l' oa (.back s0 s)) := fun x => by
@@ -285,19 +287,19 @@ theorem Kern.answered {b1 md c} {k : Call} (K : Kern X img u N top rd wr sb C cc
     · exact .inl e
     · exact .inr ⟨m0, l', oa, ob ++ [x], s0, s, e, List.append_assoc _ _ _, H⟩
   rcases h with ⟨h, ch, rfl⟩ | ⟨h, rfl⟩ | ⟨h, rfl⟩
-  · refine ⟨putE (b1.st.g 5).toNat (.EVint Int.zero), .out (b1.st.g 5).toNat, nofun, calm, df, tb, ?_, ?_, fun U Do => ?_, J _, K.count, ?_⟩
+  · refine ⟨putE (b1.st.g 5).toNat (.EVint Int.zero), .out (b1.st.g 5).toNat, nofun, calm, df, tb, ?_, ?_, fun U Do => ?_, J _, K.count, ?_, D.idt⟩
     · rw [calls_app, show calls [putE _ _] = [] from List.filter_cons_of_neg (by rw [isCall_putE]; nofun), List.append_nil]; exact K.calls_
     · rw [ios_app, K.ios_, show ios [putE _ _] = [.out (u64n (L ((b1.st.g 5).toNat : Nat)))] from List.filterMap_cons_some ioOf_putE, u64n_L (b1.st.g 5).isLt]
     · have := (K.runs U Do).snoc (.world h ⟨.putc (k := Int.zero) (R _), K.handed Ck hi A big h⟩)
       unfold Way1; rw [ra]; exact this
     · rw [wi, K.wire, List.filterMap_append, List.append_assoc]; rfl
-  · refine ⟨getE (.EVlong (w64 (b.st.g 0))), .inp (b.st.g 0).toNat, nofun, calm, df, tb, ?_, ?_, fun U Do => ?_, J _, K.count, ?_⟩
+  · refine ⟨getE (.EVlong (w64 (b.st.g 0))), .inp (b.st.g 0).toNat, nofun, calm, df, tb, ?_, ?_, fun U Do => ?_, J _, K.count, ?_, D.idt⟩
     · rw [calls_app, show calls [getE _] = [] from List.filter_cons_of_neg (by rw [isCall_getE]; nofun), List.append_nil]; exact K.calls_
     · rw [ios_app, K.ios_, show ios [getE _] = [.inp (u64n (w64 (b.st.g 0)))] from List.filterMap_cons_some ioOf_getE, u64n_w64]
     · have := (K.runs U Do).snoc (.world h ⟨.getc (k := w64 (b.st.g 0)) (R _) (bl_L rfl), K.handed Ck hi A big h⟩)
       unfold Way1; rw [ra]; exact this
     · rw [wi, K.wire, List.filterMap_append, List.append_assoc, g0]; rfl
-  · refine ⟨restE (.EVint Int.zero), .rest, fun _ => rfl, calm, df, tb, ?_, ?_, fun U Do => ?_, J _, K.count, ?_⟩
+  · refine ⟨restE (.EVint Int.zero), .rest, fun _ => rfl, calm, df, tb, ?_, ?_, fun U Do => ?_, J _, K.count, ?_, D.idt⟩
     · rw [calls_app, show calls [restE _] = [] from List.filter_cons_of_neg (by rw [isCall_restE]; nofun), List.append_nil]; exact K.calls_
     · rw [ios_app, K.ios_, show ios [restE _] = [.rest] from List.filterMap_cons_some ioOf_restE]
     · have := (K.runs U Do).snoc (.world h ⟨.rest (k := Int.zero) (R _), K.handed Ck hi A big h⟩)
@@ -329,9 +331,9 @@ omit Ck hi in
 theorem Kern.ran (K : Kern X img u N top rd wr sb C cc gate b0 n l o t b) (h : ∃ z, Machine.Step rd wr cc (b.st, b.ip) z) : (∃ b', Go u code b (some b')) ∧ ¬ Go u code b none ∧ ∀ b', Go u code b (some b') → Kern X img u N top rd wr sb C cc gate b0 n l o t b' ∧ Machine.Step rd wr cc (b.st, b.ip) (b'.st, b'.ip) := by
   obtain ⟨a, k⟩ := OneCpu.compiled_go (u := u) A.rights A.carries K.calm h
   refine ⟨a, fun g => (by obtain ⟨_, e, _⟩ := k _ g; cases e), fun b' g => ?_⟩
-  obtain ⟨_, e, st, c, d, _, w⟩ := k _ g
+  obtain ⟨_, e, st, c, d, _, w, it⟩ := k _ g
   cases e
-  refine ⟨⟨c, d.trans K.df, K.tables.step A.rights st, K.calls_, K.ios_, fun U D => ?_, K.hist, K.count, w.wire.trans K.wire⟩, st⟩
+  refine ⟨⟨c, d.trans K.df, K.tables.step A.rights st, K.calls_, K.ios_, fun U D => ?_, K.hist, K.count, w.wire.trans K.wire, it.trans K.idt⟩, st⟩
   have := (K.runs U D).snoc (.instr st)
   rw [show Events.Eapp t Events.E0 = t from List.append_nil t] at this; exact this
 end
@@ -343,8 +345,8 @@ theorem exec_port {s s' : Proc} {any m o} (h : s.exec any m o = some s') : s'.po
   | cld => cases h; rfl
   | cr3 r => unfold Proc.exec at h; dsimp only at h; split at h <;> cases h; rfl
   | iretq => unfold Proc.exec Proc.iret at h; dsimp only at h; split at h <;> cases h; rfl
-  | inb => cases h
-  | outb => cases h
+  | lidt t => cases h; rfl
+  | _ => cases h
 /-- `user` and programs send nothing and fetch nothing -/
 theorem inside_wire {m1 s0 c mem1} (P : OneCpu.Placed u code) (I : OneCpu.Inside u 0 X (Trap.image 0 img) pc m1 l o s0 mem1 b c) {b'} (g : Go u code b (some b')) : b'.port.wire = b.port.wire := by
   obtain ⟨w, g⟩ := g
@@ -366,6 +368,7 @@ theorem inside_wire {m1 s0 c mem1} (P : OneCpu.Placed u code) (I : OneCpu.Inside
   | fetch h co => cases no h co
   | send h co => cases no h co
   | arm h co => cases no h co
+  | wait _ _ _ h co => cases no h co
   | comp => cases eb; rfl
   | write => cases eb; rfl
   | event => cases eb; rfl
@@ -387,6 +390,7 @@ theorem ended_stops [End] (st : code stop = none) (E : Ended b) {b'} : ¬ Go u c
   | fetch _ c => cases co.symm.trans c
   | send _ c => cases co.symm.trans c
   | arm _ c => cases co.symm.trans c
+  | wait _ _ _ _ c => cases co.symm.trans c
   | comp h => cases e1.symm.trans h
   | write h => cases e1.symm.trans h
   | event h => cases e1.symm.trans h
@@ -402,9 +406,9 @@ theorem user_all {b1 n1 m1 s0 c} (K : Kern X img u N top rd wr sb C cc gate b0 n
   rcases I.go A.user_ g with ⟨c', _, I'⟩ | ⟨c', _, B⟩
   · exact .user K a h S I' w'
   · exact .kern ((K.returned Ck hi A (by omega) h B S w').more a)
-theorem io_all {b1 md c} {k : Call} (K : Kern X img u N top rd wr sb C cc gate b0 n l o t b1) (big : n ≤ 2 ^ 64) (h : gate b1.ip = some putF ∧ (∃ c, k = .put c) ∨ gate b1.ip = some getF ∧ k = .get ∨ gate b1.ip = some restF ∧ k = .rest) (on_ : u.all.on (b1.st.g 7).toNat = true)
+theorem io_all {b1 md c} {k : Call} (K : Kern X img u N top rd wr sb C cc gate b0 n l o t b1) (big : n ≤ 2 ^ 64) (h : gate b1.ip = some putF ∧ (∃ c, k = .put c) ∨ gate b1.ip = some getF ∧ k = .get ∨ gate b1.ip = some restF ∧ k = .rest) (on_ : Trap.Entry.Port.Roomy u (b1.st.g 7).toNat)
     (D : OneCpu.Doing y u 0 (OneCpu.shown b1 X (heap img u b1) md) b1.port.wire k b1.st.mem b c) : ¬ Go u code b none ∧ (∃ b', Go u code b (some b')) ∧ ∀ b', Go u code b (some b') → Stage X img u y N top rd wr sb C cc gate b0 n b' := by
-  obtain ⟨s1, s2⟩ := D.safe (u' := u) A.io A.tab K.calm.cr3 on_
+  obtain ⟨s1, s2⟩ := D.safe A.io A.tab K.calm.cr3 on_
   refine ⟨s1, s2, fun b' g => ?_⟩
   obtain ⟨_, _, h'⟩ := D.go A.io A.tab K.calm.cr3 on_ g
   rcases h' with ⟨c', _, D'⟩ | ⟨c', _, D'⟩
@@ -447,7 +451,7 @@ theorem Stage.start : Stage X img u y N top rd wr sb C cc gate b0 0 b0 := by
     have key : ∀ k, 2095104 ≤ k → k < 2096640 → OneCpu.tabs b0.st.mem k = X k := fun k h1 h2 => by
       unfold OneCpu.tabs; rw [if_pos (by omega)]; exact A.tables k h1 h2
     exact ⟨(key _ (by omega) (by omega)).trans A.tab.top, (key _ (by omega) (by omega)).trans A.tab.l3, fun i hi => (key _ (by omega) (by omega)).trans (A.tab.l2 i hi)⟩
-  refine .kern (l := []) (o := []) (t := []) ⟨⟨A.prog, A.cr3, T⟩, A.df, A.tables, rfl, rfl, fun U _ => ?_, .inl rfl, Nat.le_refl _, (List.append_nil _).symm⟩
+  refine .kern (l := []) (o := []) (t := []) ⟨⟨A.prog, A.cr3, T⟩, A.df, A.tables, rfl, rfl, fun U _ => ?_, .inl rfl, Nat.le_refl _, (List.append_nil _).symm, A.idt⟩
   unfold Way1; rw [A.ip]; exact .nil
 /-- **all that a run gets to** -/
 theorem Runs.inv (R : Runs u code b0 n b) (big : n ≤ 2 ^ 64) : Stage X img u y N top rd wr sb C cc gate b0 n b := by
@@ -473,8 +477,8 @@ structure Visible (X : X86.PMem) (u : ULay) (b : Proc) (m : Trap.Mach) : Prop wh
 /-- so what the running program finds at an address is what `Trap.lean` says (`Trap.sees`), and the theorems there about isolation, given pages and the image are about these bytes -/
 theorem Visible.sees {X u b m} (V : Visible X u b m) {q} (r : Trap.Running 0 m q) (va acc) : X86.uread (OneCpu.tabs b.st.mem) (b.cr3.toNat / 4096) va acc = Trap.sees 0 m q va acc := by
   rw [V.reads, r.2]; show _ = X86.uread (machine m.X 0 m.h) _ va acc; rw [V.rest_]
-/-- **The kernel waits for the port**: `putc` has been called, and the port hasn't sent the last character yet; or `rest` has been called, because all programs sleep, and nothing has come in -/
-def Waits (y : PLay) (b : Proc) : Prop := b.prog = none ∧ (b.port.free = false ∧ (∃ q, q < 8 ∧ b.ip = W (y.loc q)) ∨ b.port.got = none ∧ ∃ q, 17 ≤ q ∧ q < 22 ∧ b.ip = W (y.loc q))
+/-- **The kernel waits for the port**: `putc` has been called, and the port hasn't sent the last character yet; or `rest` has been called, because all programs sleep, nothing has come in, and the processor is about to halt until an interrupt comes (`sti; hlt`, instruction 28) -/
+def Waits (y : PLay) (b : Proc) : Prop := b.prog = none ∧ (b.port.free = false ∧ (∃ q, q < 8 ∧ b.ip = W (y.loc q)) ∨ b.port.got = none ∧ b.ip = W (y.loc 28))
 section
 variable [End] (Ck : Checks cf N img p) (hi : ∀ i, i < 8192 → img i < 2 ^ 64)
 include Ck hi
@@ -533,7 +537,7 @@ theorem at_the_end (B : Booted X u y code p N b0) (R : Runs u code b0 n b) (big 
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, A⟩ := B
   cases R.inv Ck hi A big with
   | user _ _ _ _ I => exact absurd (I.safe A.user_).2.choose_spec (ended_stops A.stop E)
-  | io K _ on_ D => exact absurd (D.safe (u' := u) A.io A.tab K.calm.cr3 on_).2.choose_spec (ended_stops A.stop E)
+  | io K _ on_ D => exact absurd (D.safe A.io A.tab K.calm.cr3 on_).2.choose_spec (ended_stops A.stop E)
   | kern K =>
     obtain ⟨U, law, D, g, _⟩ := K.world Ck hi A big
     obtain ⟨_, k⟩ := Ck.on_cpu A.ready A.own law hi (CRun.imp (fun _ _ _ _ x => x.1) g)
@@ -581,7 +585,7 @@ theorem inside_leads {J : Proc → Prop} {m1 s0 c mem1} (P : OneCpu.Placed u cod
 inductive Mid (X : X86.PMem) (img : Nat → Nat) (u : ULay) (y : PLay) (N top : Nat) (rd wr : Word → Bool) (sb : Values.block) (C : Values.block → ptrofs → Word) (cc : Machine.Code) (gate : Word → Option AST.external_function) (b0 : Proc) (b : Proc) : Prop
   | kern {n : Nat} {l : List Round} {o : List Trap.Io} {t : List event} : Kern X img u N top rd wr sb C cc gate b0 n l o t b → n ≤ 2 ^ 64 → Mid X img u y N top rd wr sb C cc gate b0 b
   | user {n : Nat} {l : List Round} {o : List Trap.Io} {t : List event} {b1 : Proc} {m1 s0 c} : Kern X img u N top rd wr sb C cc gate b0 n l o t b1 → n ≤ 2 ^ 64 → OneCpu.Inside u 0 X (Trap.image 0 img) pc m1 l o s0 b1.st.mem b c → Mid X img u y N top rd wr sb C cc gate b0 b
-  | io {n : Nat} {l : List Round} {o : List Trap.Io} {t : List event} {b1 : Proc} {md c} {k : Call} : Kern X img u N top rd wr sb C cc gate b0 n l o t b1 → n ≤ 2 ^ 64 → u.all.on (b1.st.g 7).toNat = true →
+  | io {n : Nat} {l : List Round} {o : List Trap.Io} {t : List event} {b1 : Proc} {md c} {k : Call} : Kern X img u N top rd wr sb C cc gate b0 n l o t b1 → n ≤ 2 ^ 64 → Trap.Entry.Port.Roomy u (b1.st.g 7).toNat →
       OneCpu.Doing y u 0 (OneCpu.shown b1 X (heap img u b1) md) b1.port.wire k b1.st.mem b c → Mid X img u y N top rd wr sb C cc gate b0 b
 theorem Stage.mid (I : Stage X img u y N top rd wr sb C cc gate b0 n b) (big : n ≤ 2 ^ 64) : Mid X img u y N top rd wr sb C cc gate b0 b := by
   cases I with
@@ -596,13 +600,33 @@ variable (A : BootedAt X u y code p N top rd wr sb sym ent C cc gate m0 adr0 b0)
 include A
 omit Ck hi in
 /-- `io_returns`, on the way -/
-theorem io_along {b1 b md c} {k : Call} (K : Kern X img u N top rd wr sb C cc gate b0 n l o t b1) (big : n ≤ 2 ^ 64) (on_ : u.all.on (b1.st.g 7).toNat = true)
+theorem io_along {b1 b md c} {k : Call} (K : Kern X img u N top rd wr sb C cc gate b0 n l o t b1) (big : n ≤ 2 ^ 64) (on_ : Trap.Entry.Port.Roomy u (b1.st.g 7).toNat)
     (D : OneCpu.Doing y u 0 (OneCpu.shown b1 X (heap img u b1) md) b1.port.wire k b1.st.mem b c) (f : k.ready b.port) :
     Along (Mid X img u y N top rd wr sb C cc gate b0) u code (fun b' => ∃ c', OneCpu.Did u 0 (OneCpu.shown b1 X (heap img u b1) md) b1.port.wire k b1.st.mem b' c') b :=
-  along_of (J := fun b => ∃ c, OneCpu.Doing y u 0 (OneCpu.shown b1 X (heap img u b1) md) b1.port.wire k b1.st.mem b c) (OneCpu.io_returns (u' := u) A.io A.tab K.calm.cr3 on_ D f) ⟨c, D⟩ (fun _ ⟨_, D⟩ => .io K big on_ D) fun b b' ⟨_, D⟩ g => by
-    obtain ⟨_, _, ⟨c', _, D'⟩ | ⟨c', _, D'⟩⟩ := D.go (u' := u) A.io A.tab K.calm.cr3 on_ g
+  along_of (J := fun b => ∃ c, OneCpu.Doing y u 0 (OneCpu.shown b1 X (heap img u b1) md) b1.port.wire k b1.st.mem b c) (OneCpu.io_returns A.io A.tab K.calm.cr3 on_ D f) ⟨c, D⟩ (fun _ ⟨_, D⟩ => .io K big on_ D) fun b b' ⟨_, D⟩ g => by
+    obtain ⟨_, _, ⟨c', _, D'⟩ | ⟨c', _, D'⟩⟩ := D.go A.io A.tab K.calm.cr3 on_ g
     · exact .inl ⟨c', D'⟩
     · exact .inr ⟨c', D'⟩
+omit Ck hi in
+/-- `io_halts`, on the way -/
+theorem rest_along {b1 b md c} (K : Kern X img u N top rd wr sb C cc gate b0 n l o t b1) (big : n ≤ 2 ^ 64) (on_ : Trap.Entry.Port.Roomy u (b1.st.g 7).toNat)
+    (D : OneCpu.Doing y u 0 (OneCpu.shown b1 X (heap img u b1) md) b1.port.wire .rest b1.st.mem b c) :
+    Along (Mid X img u y N top rd wr sb C cc gate b0) u code (fun b' => (∃ c', OneCpu.Doing y u 0 (OneCpu.shown b1 X (heap img u b1) md) b1.port.wire .rest b1.st.mem b' c' ∧ c'.mode = .kern 28) ∨ ∃ c', OneCpu.Did u 0 (OneCpu.shown b1 X (heap img u b1) md) b1.port.wire .rest b1.st.mem b' c') b :=
+  along_of (J := fun b => ∃ c, OneCpu.Doing y u 0 (OneCpu.shown b1 X (heap img u b1) md) b1.port.wire .rest b1.st.mem b c) (OneCpu.io_halts A.io A.tab K.calm.cr3 on_ D) ⟨c, D⟩ (fun _ ⟨_, D⟩ => .io K big on_ D) fun b b' ⟨_, D⟩ g => by
+    obtain ⟨_, _, ⟨c', _, D'⟩ | ⟨c', _, D'⟩⟩ := D.go A.io A.tab K.calm.cr3 on_ g
+    · exact .inl ⟨c', D'⟩
+    · exact .inr (.inr ⟨c', D'⟩)
+omit Ck hi in
+/-- so the processor halts with nothing typed, or `rest` returns -/
+theorem rest_ends {Q : Proc → Prop} {b1 b md c} (K : Kern X img u N top rd wr sb C cc gate b0 n l o t b1) (big : n ≤ 2 ^ 64) (on_ : Trap.Entry.Port.Roomy u (b1.st.g 7).toNat)
+    (D : OneCpu.Doing y u 0 (OneCpu.shown b1 X (heap img u b1) md) b1.port.wire .rest b1.st.mem b c) (h1 : ∀ b, Waits y b → Q b)
+    (h2 : ∀ b c, OneCpu.Did u 0 (OneCpu.shown b1 X (heap img u b1) md) b1.port.wire .rest b1.st.mem b c → Along (Mid X img u y N top rd wr sb C cc gate b0) u code Q b) : Along (Mid X img u y N top rd wr sb C cc gate b0) u code Q b := by
+  refine (rest_along A K big on_ D).bind fun b' q => ?_
+  rcases q with ⟨c', D', md'⟩ | ⟨c', D'⟩
+  · cases fr : b'.port.got with
+    | none => exact .here (h1 _ ⟨D'.prog, .inr ⟨fr, D'.ip 28 md'⟩⟩)
+    | some ch => exact (io_along A K big on_ D' (show b'.port.got.isSome = true by rw [fr]; rfl)).bind fun b' ⟨c', D'⟩ => h2 b' c' D'
+  · exact h2 _ _ D'
 /-- what compiled code gets to: the next call, or the end -/
 theorem Kern.to_call {Q : Proc → Prop} (big : n ≤ 2 ^ 64) (i : ∀ b, Kern X img u N top rd wr sb C cc gate b0 n l o t b → (b.ip = stop ∨ gate b.ip = some userF ∨ gate b.ip = some putF ∨ gate b.ip = some getF ∨ gate b.ip = some restF) → Along (Mid X img u y N top rd wr sb C cc gate b0) u code Q b)
     {P : Machine.St × Word → Prop} {z} (L : Lower.Leads rd wr cc P z) : (∀ z, P z → ¬ ∃ z', Machine.Step rd wr cc z z') → ∀ {b}, (b.st, b.ip) = z → Kern X img u N top rd wr sb C cc gate b0 n l o t b → Along (Mid X img u y N top rd wr sb C cc gate b0) u code Q b := by
@@ -659,17 +683,13 @@ theorem Kern.comes_back : ∀ (d : Nat) {l o t b}, talkIn l ≤ o.length + d →
           | exact ih (by rw [List.length_append, List.length_singleton]; omega) K' big
           | omega
       · obtain ⟨D, on_⟩ := K.enter_io Ck hi A big (k := .rest) (.inr (.inr ⟨h, rfl⟩))
-        cases fr : b.port.got with
-        | none => exact .here (.inr (.inr ⟨K.calm.prog, .inr ⟨fr, 17, by decide, by decide, (A.gates _ _ h).2.2.2 rfl⟩⟩))
-        | some ch =>
-          refine (io_along A K big on_ D (show b.port.got.isSome = true by rw [fr]; rfl)).bind fun b' q => ?_
-          obtain ⟨c', D'⟩ := q
-          obtain ⟨e, x, _, K'⟩ := K.answered Ck hi A big on_ D' (.inr (.inr ⟨h, rfl⟩))
-          have := K'.due Ck hi A big
-          rw [List.length_append, List.length_singleton] at this
-          first
-            | exact ih (by rw [List.length_append, List.length_singleton]; omega) K' big
-            | omega
+        refine rest_ends A K big on_ D (fun _ w => .inr (.inr w)) fun b' c' D' => ?_
+        obtain ⟨e, x, _, K'⟩ := K.answered Ck hi A big on_ D' (.inr (.inr ⟨h, rfl⟩))
+        have := K'.due Ck hi A big
+        rw [List.length_append, List.length_singleton] at this
+        first
+          | exact ih (by rw [List.length_append, List.length_singleton]; omega) K' big
+          | omega
     · cases q with
       | go c _ =>
         rcases h with h | ⟨ef, h, _⟩
@@ -707,13 +727,11 @@ theorem back_along (R : Runs u code b0 n b) (big : n ≤ 2 ^ 64) : Along (Mid X 
         unfold Trap.Entry.Port.Pos at Pq
         split at Pq <;> first | decide | contradiction
     · exact go trivial
-    · cases fr : b.port.got with
-      | some ch => exact go (show b.port.got.isSome = true by rw [fr]; rfl)
-      | none =>
-        obtain ⟨q, md, Pq⟩ := D.busy.pos
-        refine .here (.inr (.inr ⟨D.prog, .inr ⟨fr, q, ?_, ?_, D.ip q md⟩⟩)) <;> unfold Trap.Entry.Port.Pos at Pq <;> split at Pq <;> first | decide | contradiction
+    · refine rest_ends A K big on_ D (fun _ w => .inr (.inr w)) fun b' c' D' => ?_
+      obtain ⟨e, x, _, K'⟩ := K.answered Ck hi A big on_ D' (.inr (.inr ⟨h, rfl⟩))
+      exact Kern.comes_back Ck hi A _ (Nat.le_add_left _ _) K' big
 end
-/-- **A program always runs again**: from everywhere, whatever happens, after finitely many steps a program runs, or the kernel has come to its end, or it waits for the port (`Waits`): `putc`, because the port hasn't sent the last character, or `rest`, because all programs sleep and nothing has come in.  So neither compiled code nor the code of `user` and `getc` runs for ever -/
+/-- **A program always runs again**: from everywhere, whatever happens, after finitely many steps a program runs, or the kernel has come to its end, or it waits for the port (`Waits`): `putc`, because the port hasn't sent the last character, or `rest`, because all programs sleep and nothing has come in; then the processor halts, again and again after each interrupt.  So neither compiled code nor the code of `user` and `getc` runs for ever -/
 theorem comes_back (B : Booted X u y code p N b0) (R : Runs u code b0 n b) (big : n ≤ 2 ^ 64) : OneCpu.Leads u code (fun b' => b'.prog.isSome ∨ Ended b' ∨ Waits y b') b := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, A⟩ := B
   exact (back_along Ck hi A R big).leads

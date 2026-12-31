@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""The scenario `rest`, in which all programs sleep, with somebody who types slowly: after each character it is quiet for up to 30 milliseconds, and then the processor must be in the code of `rest`, every time that one looks.
+"""The scenario `rest`, in which all programs sleep, with somebody who types slowly: after each character it is quiet for up to 30 milliseconds, and then the processor must be in the code of `rest`, every time that one looks, and mostly halted (HLT=1, with interrupts on).
 python3 typist.py [SEEDS] [cc | cc-false]   (`cc`: the verified compiler's kernel, see run_cc.py; else rustc's)"""
 import os, random, re, socket, subprocess, sys, time
 import programs, run
@@ -9,7 +9,7 @@ class Q(run.Q):
     def __init__(self):
         for f in ("q.sock", "line.sock"):
             if os.path.exists(f): os.remove(f)
-        self.p = subprocess.Popen(["qemu-system-x86_64", "-M", "pc", "-cpu", "qemu64,+nx,+fsgsbase", "-accel", "tcg", "-icount", "shift=0,sleep=off", "-m", "64", "-kernel", "kernel.elf", "-display", "none",
+        self.p = subprocess.Popen(["qemu-system-x86_64", "-M", "pc", "-cpu", "qemu64,+nx,+fsgsbase", "-accel", "tcg", "-icount", "shift=0,sleep=on", "-m", "64", "-kernel", "kernel.elf", "-display", "none",
                                    "-no-reboot", "-net", "none", "-chardev", "socket,id=line,path=line.sock,server=on,wait=on", "-serial", "chardev:line", "-monitor", "none", "-qmp", "unix:q.sock,server,nowait"], stderr=subprocess.PIPE)
         def connect(f):
             for _ in range(200):
@@ -24,10 +24,11 @@ class Q(run.Q):
 cc = len(sys.argv) > 2 and sys.argv[2].startswith("cc")
 if cc: os.environ["OPT"] = "false" if sys.argv[2] == "cc-false" else "true"
 os.environ.pop("KEEP", None)
-n = fails = looks = typed = 0
+n = fails = looks = halts = typed = 0
 for seed in range(int(sys.argv[1]) if len(sys.argv) > 1 else 3):
     rng = random.Random(seed); bad = []
-    ps = programs.write("rest", [40, 10, 100, 15, 23][seed % 5], 1000 + 4 * seed + 1)      # few characters
+    div = [2000, 40, 11932, 100, 6000][seed % 5]; look0, halt0 = looks, halts
+    ps = programs.write("rest", div, 1000 + 4 * seed + 1)      # few characters
     text = programs.typed(ps)[-40:]; typed += len(text)
     subprocess.run(["sh", "build_cc.sh" if cc else "build.sh"], check=True); os.environ["KEEP"] = "1"
     V = 0xffffffff80000000
@@ -45,17 +46,18 @@ for seed in range(int(sys.argv[1]) if len(sys.argv) > 1 else 3):
             if inside < 3: bad.append(f"character {i}: the kernel doesn't rest, or the last one was lost"); break
             time.sleep(rng.random() * 0.03)
             for _ in range(3):
-                rip = int(re.search(r"[RE]IP=(\w+)", q.hmp("info registers"))[1], 16); looks += 1
+                r = q.hmp("info registers"); rip = int(re.search(r"[RE]IP=(\w+)", r)[1], 16); looks += 1; halts += "HLT=1" in r and not run.ended(r)
                 if not lo <= rip < hi: bad.append(f"character {i}: somebody runs while all sleep: {rip:x}")
             q.line.send(bytes([c])); q.listen()
         t = time.time()
-        while not bad and "HLT=1" not in q.hmp("info registers"):
+        while not bad and not run.ended(q.hmp("info registers")):
             if time.time() - t > 20: bad.append("didn't halt")
             time.sleep(0.02)
         q.listen()
         if q.mem(run.sym("PANICKED"), 1) != b"\0": bad.append("panic")
         if sorted(x & 63 for x in q.out) != sorted(text): bad.append("characters were lost or changed")
+        if not bad and div >= 2000 and 2 * (halts - halt0) < looks - look0: bad.append("the processor is seldom halted")
     finally: q.line.close(); q.close()
     n += 1; fails += bool(bad)
-    print("rest", seed, len(text), "characters:", "; ".join(bad) or "ok", flush=True)
-print(f"{n} runs, {fails} wrong; {typed} characters, {looks} looks")
+    print("rest", seed, len(text), "characters, timer", div, f"halted {halts - halt0} of {looks - look0}:", "; ".join(bad) or "ok", flush=True)
+print(f"{n} runs, {fails} wrong; {typed} characters, {looks} looks, {halts} times halted")

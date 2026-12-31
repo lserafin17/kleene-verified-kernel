@@ -37,11 +37,11 @@ theorem Low.rom {S : Spots} {N : Nat} {r : Nat × Nat} (L : Low S N r) (ok : S.F
   · show x.toNat < S.int - 96 ∨ _; omega
   · show x.toNat < S.ksp ∨ _; omega
   · show x.toNat < S.lo ∨ _; omega
-/-- the bytes in the order of their addresses: the start-up code, with instructions 101 and 102 of the list, comes first -/
-def inOrder (l : List (Nat × List Nat)) : List (Nat × List Nat) := (l.drop 101).take 2 ++ (l.take 101 ++ l.drop 103)
+/-- the bytes in the order of their addresses: the start-up code, with instructions 111 and 112 of the list, comes first -/
+def inOrder (l : List (Nat × List Nat)) : List (Nat × List Nat) := (l.drop 111).take 2 ++ (l.take 111 ++ l.drop 113)
 theorem in_order {l : List (Nat × List Nat)} {x} (h : x ∈ l) : x ∈ inOrder l := by
-  have e : l = l.take 101 ++ ((l.drop 101).take 2 ++ l.drop 103) := by
-    rw [show l.drop 103 = (l.drop 101).drop 2 by rw [List.drop_drop], List.take_append_drop, List.take_append_drop]
+  have e : l = l.take 111 ++ ((l.drop 111).take 2 ++ l.drop 113) := by
+    rw [show l.drop 113 = (l.drop 111).drop 2 by rw [List.drop_drop], List.take_append_drop, List.take_append_drop]
   rw [e] at h
   unfold inOrder
   simp only [List.mem_append] at h ⊢
@@ -133,7 +133,7 @@ theorem bytes_start {S : Spots} {N : Nat} {r : Nat × Nat} {l : List (Nat × Lis
   have far : ∀ x : Word, KV + 16760832 ≤ x.toNat → withBytes (inOrder l) b.st.mem x = b.st.mem x := fun x h => with_far _ (r0 := r.1) (r1 := r.2) (fun k => by have := k.2; omega) t3
   clear t1 t2 t3 L
   have wd : ∀ a, KV + 16760832 ≤ a → a + 8 < 2 ^ 64 → OneCpu.wd (withBytes (inOrder l) b.st.mem) a = OneCpu.wd b.st.mem a := fun a h h' => OneCpu.rdN_congr 8 a fun j lj => far _ (by rw [OneCpu.W_nat (by omega)]; omega)
-  refine ⟨{ b with st := { b.st with mem := withBytes (inOrder l) b.st.mem } }, ⟨H.ip, H.prog, H.df, H.cr3, OneCpu.tab_keep H.tab fun x h _ => far x (by omega), fun c h => ?_, fun i h => ?_⟩, fun x m => hold x (in_order m), pt⟩
+  refine ⟨{ b with st := { b.st with mem := withBytes (inOrder l) b.st.mem } }, ⟨H.ip, H.prog, H.df, H.cr3, OneCpu.tab_keep H.tab fun x h _ => far x (by omega), fun c h => ?_, fun i h => ?_, H.idt⟩, fun x m => hold x (in_order m), pt⟩
   · exact (wd (kvA + 8 * c) (by omega) (by omega)).trans (H.zeros c h)
   · exact (wd (kvA + 8 * (131463 + i)) (by omega) (by omega)).trans (H.image i h)
 theorem bytes_there {img : Nat → Nat} (hi : ∀ i, i < 8192 → img i < 2 ^ 64) : ∃ b, Start spots img b ∧ Holds text b.st.mem ∧ b.port = ⟨true, none, []⟩ := bytes_start spots_fine rom_low text_tidy hi

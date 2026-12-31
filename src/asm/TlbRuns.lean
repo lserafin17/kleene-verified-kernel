@@ -88,8 +88,8 @@ theorem Mid.held (Ck : Checks cf N img p) (hi : ∀ i, i < 8192 → img i < 2 ^ 
     obtain ⟨w, g⟩ := g
     rename_i d
     exact TlbBytes.inside_held (b := { b with port := d }) A.user_ (I.port d) ⟨H.kern, H.user⟩ hL g
-  have io : ∀ {s0 w} {k : Call} {mem1 c}, u.all.on (s0.g 7) = true → s0.cr3 = Trap.Entry.kcr3 → s0.X = X → OneCpu.Doing y u 0 s0 w k mem1 b c → Held b' (past L O (now b')) := fun {s0 w k mem1 c} on_ cr eX D => by
-    obtain ⟨_, _, ⟨_, _, D'⟩ | ⟨_, _, D'⟩⟩ := D.go (u' := u) A.io (eX ▸ A.tab) cr on_ g
+  have io : ∀ {s0 w} {k : Call} {mem1 c}, Trap.Entry.Port.Roomy u (s0.g 7) → s0.cr3 = Trap.Entry.kcr3 → s0.X = X → OneCpu.Doing y u 0 s0 w k mem1 b c → Held b' (past L O (now b')) := fun {s0 w k mem1 c} on_ cr eX D => by
+    obtain ⟨_, _, ⟨_, _, D'⟩ | ⟨_, _, D'⟩⟩ := D.go A.io (eX ▸ A.tab) cr on_ g
     · exact calm (D'.calm (eX ▸ A.tab) cr)
     · exact calm (D'.calm (eX ▸ A.tab) cr)
   cases M with
@@ -115,6 +115,14 @@ theorem Mid.runs (M : Mid X img u y N top rd wr sb C cc gate b0 b) (h : b.prog.i
   | kern K' _ => rw [K'.calm.prog] at h; cases h
   | io _ _ _ D => rw [D.prog] at h; cases h
 
+omit [End] in
+/-- ... and the usual interrupt table is loaded -/
+theorem Mid.usual (M : Mid X img u y N top rd wr sb C cc gate b0 b) (h : b.prog.isSome) : b.idtr = u.mainT := by
+  cases M with
+  | user _ _ I => exact I.idt
+  | kern K' _ => rw [K'.calm.prog] at h; cases h
+  | io _ _ _ D => rw [D.prog] at h; cases h
+
 /-! ## Part 3. Main theorems -/
 /-- **The kernel begins**, at the first instruction of compiled code, on a processor that remembers: what `BootedAt` says; the code is in memory, where nobody writes (`K`), and so are the tables for interrupts (`Fits`, `Kept`); and nothing harmful is remembered -/
 inductive Begun (cf : Config.CompilerConfig) (N : Nat) (img : Nat → Nat) (p : X86.Asm.program) (X : X86.PMem) (u : ULay) (y : PLay) (t0 : TFull) : Prop
@@ -136,7 +144,7 @@ theorem tlb_go (Ck : Checks cf N img p) (hi : ∀ i, i < 8192 → img i < 2 ^ 64
   | none => cases q
   | some b' =>
     cases q
-    exact ⟨g', ⟨fun a k => (M.keeps Ck hi B Rm g' a k).trans (s.1.same a k), ⟨s.1.regs.gdt, s.1.regs.idt, s.1.regs.tss, s.1.regs.pic1, s.1.regs.pic2⟩⟩, M.held Ck hi B s.2.1 (fun nl q r k c => nl ⟨q, r, k, ag q _ c⟩) g', .inl rfl⟩
+    exact ⟨g', ⟨fun a k => (M.keeps Ck hi B Rm g' a k).trans (s.1.same a k), ⟨s.1.regs.gdt, s.1.regs.tss, s.1.regs.pic1, s.1.regs.pic2⟩⟩, M.held Ck hi B s.2.1 (fun nl q r k c => nl ⟨q, r, k, ag q _ c⟩) g', .inl rfl⟩
 /-- so a run is a run of that machine -/
 theorem tlb_runs (Ck : Checks cf N img p) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (B : BootedAt X u y code p N top rd wr sb sym ent C cc gate m0 adr0 t0.x.p) (Rm : Rom u wr K) (F : Reads code K m) (Fi : Fits A u K m) (s0 : Kept A K m t0.x)
     (H0 : Held t0.x.p t0.old) (n0 : t0.old (now t0.x.p)) {n : Nat} {t : TFull} (R : RunsT u t0 n t) : n ≤ 2 ^ 64 → Runs u code t0.x.p n t.x.p ∧ Kept A K m t.x ∧ Held t.x.p t.old ∧ t.old (now t.x.p) := by
@@ -156,7 +164,7 @@ theorem tlb_works {t0 : TFull} (Ck : Checks cf N img p) (hi : ∀ i, i < 8192 �
   have ag : ∀ t : TFull, Mid X img u y N top rd wr sb C cc gate t0.x.p t.x.p → Kept A K m t.x → t.x.p.prog = none → ∀ r, code t.x.p.ip = some r → fetch t.x.p t.x.p.ip = some r := fun t M s _ r c => F t.x.p (M.free B.tab) s.same _ r c
   have go : ∀ t : TFull, Mid X img u y N top rd wr sb C cc gate t0.x.p t.x.p → Kept A K m t.x ∧ Held t.x.p t.old ∧ t.old (now t.x.p) → ¬ Go u code t.x.p none → _ := fun t M s n => Fi.tlb s.1 (M.free B.tab) (ag t M s.1) s.2.1 M.runs n
   have kp : ∀ (t : TFull) b', Mid X img u y N top rd wr sb C cc gate t0.x.p t.x.p → Kept A K m t.x ∧ Held t.x.p t.old ∧ t.old (now t.x.p) → Go u code t.x.p (some b') → Kept A K m (t.x.with b') ∧ Held b' (past (Loads t.x.p) t.old (now b')) ∧ past (Loads t.x.p) t.old (now b') (now b') :=
-    fun t b' M s g => ⟨⟨fun a k => (M.keeps Ck hi B Rm g a k).trans (s.1.same a k), ⟨s.1.regs.gdt, s.1.regs.idt, s.1.regs.tss, s.1.regs.pic1, s.1.regs.pic2⟩⟩, M.held Ck hi B s.2.1 (fun nl q r k c => nl ⟨q, r, k, ag t M s.1 q _ c⟩) g, .inl rfl⟩
+    fun t b' M s g => ⟨⟨fun a k => (M.keeps Ck hi B Rm g a k).trans (s.1.same a k), ⟨s.1.regs.gdt, s.1.regs.tss, s.1.regs.pic1, s.1.regs.pic2⟩⟩, M.held Ck hi B s.2.1 (fun nl q r k c => nl ⟨q, r, k, ag t M s.1 q _ c⟩) g, .inl rfl⟩
   intro n t R big
   obtain ⟨R, s⟩ := tlb_runs Ck hi B Rm F Fi s0 H0 n0 R (Nat.le_of_lt big)
   have M := (R.inv Ck hi B (Nat.le_of_lt big)).mid (Nat.le_of_lt big)
@@ -177,7 +185,7 @@ theorem called_begun {t0 : TFull} {a a1 : Word} (Ck : Checks cf N img p) (hi : �
   refine (along_tlb (R := fun t => Regs A t.x ∧ Held t.x.p t.old ∧ t.old (now t.x.p)) (called_at Q) (fun t U r n => ?_) (fun t b' U r _ w => ?_) t0 rfl ⟨R, H0, n0⟩).imp fun t ⟨⟨B, w, U⟩, r⟩ => ⟨.mk Ck hi B Rm F Fi ⟨fun a k => U.2 a (Rm.wr a k), r.1⟩ r.2.1 r.2.2, w⟩
   · exact Fi.tlb ⟨fun a k => U.2 a (Rm.wr a k), r.1⟩ U.1.free (fun _ r c => F t.x.p U.1.free (fun a k => U.2 a (Rm.wr a k)) _ r c) r.2.1 (fun h => by rw [U.1.prog] at h; cases h) n
   · have C' : Calm b' := w.elim (fun U => U.1) fun q => q.2.2.1
-    exact ⟨⟨r.1.gdt, r.1.idt, r.1.tss, r.1.pic1, r.1.pic2⟩, TlbBytes.calm_held C'.cr3 C'.tab fun M h => (r.2.1.kern M h).1, .inl rfl⟩
+    exact ⟨⟨r.1.gdt, r.1.tss, r.1.pic1, r.1.pic2⟩, TlbBytes.calm_held C'.cr3 C'.tab fun M h => (r.2.1.kern M h).1, .inl rfl⟩
 /-- **... and from the last two instructions of the start-up code on** -/
 theorem tlb_called {t0 : TFull} {a a1 : Word} (Ck : Checks cf N img p) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (Q : WaitsAt X u y code p N top rd wr sb sym ent C cc gate m0 adr0 a a1 t0.x.p) (Rm : Rom u wr K) (F : Reads code K t0.x.p.st.mem) (Fi : Fits A u K t0.x.p.st.mem) (R : Regs A t0.x)
     (H0 : Held t0.x.p t0.old) (n0 : t0.old (now t0.x.p)) : TLeads (fun t => WorksT X img u y t ∧ t.x.p.port.wire = t0.x.p.port.wire) t0 := (called_begun Ck hi Q Rm F Fi R H0 n0).imp fun _ q => ⟨q.1.works, q.2⟩

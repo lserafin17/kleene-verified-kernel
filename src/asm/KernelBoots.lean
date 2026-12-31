@@ -53,7 +53,7 @@ theorem code0_no {a : Word} (h : a.toNat < KV + 1572864 ∨ KV + 1581056 ≤ a.t
   have e1 : (List.range 79).find? (fun q => W (ulay0.int.loc q) == a) = none := List.find?_eq_none.2 fun q _ e => by
     have e := congrArg BitVec.toNat (eq_of_beq e)
     rw [show ulay0.int.loc q = KV + 1572864 + 16 * (q % 100) from rfl, W_nat (by omega)] at e; omega
-  have e2 : (List.range 22).find? (fun q => W (play0.loc q) == a) = none := List.find?_eq_none.2 fun q _ e => by
+  have e2 : (List.range 32).find? (fun q => W (play0.loc q) == a) = none := List.find?_eq_none.2 fun q _ e => by
     have e := congrArg BitVec.toNat (eq_of_beq e)
     rw [show play0.loc q = KV + 1576960 + 16 * (q % 100) from rfl, W_nat (by omega)] at e; omega
   unfold OneCpu.code0
@@ -70,9 +70,9 @@ variable {cf : Config.CompilerConfig} {N : Nat} {img : Nat → Nat} {p : X86.Asm
 theorem code0_starts : OneCpu.code0 (W (ulay0.int.loc entry)) ≠ none ∧ OneCpu.code0 (W (play0.loc (Call.put 0).start)) ≠ none ∧ OneCpu.code0 (W (play0.loc Call.get.start)) ≠ none ∧ OneCpu.code0 (W (play0.loc Call.rest.start)) ≠ none := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · obtain ⟨o, _, e⟩ := OneCpu.placed0.1 entry _ (List.getElem?_eq_getElem (by decide)); rw [e]; nofun
-  · rw [OneCpu.placed0.2 (Call.put 0).start _ (List.getElem?_eq_getElem (by decide))]; nofun
-  · rw [OneCpu.placed0.2 Call.get.start _ (List.getElem?_eq_getElem (by decide))]; nofun
-  · rw [OneCpu.placed0.2 Call.rest.start _ (List.getElem?_eq_getElem (by decide))]; nofun
+  · rw [OneCpu.placed0.2.1 (Call.put 0).start _ (List.getElem?_eq_getElem (by decide))]; nofun
+  · rw [OneCpu.placed0.2.1 Call.get.start _ (List.getElem?_eq_getElem (by decide))]; nofun
+  · rw [OneCpu.placed0.2.1 Call.rest.start _ (List.getElem?_eq_getElem (by decide))]; nofun
 /-- **The start is possible** for a compiled kernel that passes the computed checks, whatever the address is to which it returns at its end, if no instruction of the kernel is there; and other instructions `ex` can be in memory too, where the kernel has none -/
 theorem can_boot [End] {ex : XCode} (fex : ∀ a, ex a ≠ none → OneCpu.code0 a = none ∧ (a.toNat < KV ∨ KV + 1572864 ≤ a.toNat)) (exs : ex stop = none) (free0 : OneCpu.code0 stop = none) (free1 : stop.toNat < KV ∨ KV + 1572864 ≤ stop.toNat) (fa : Fair p) (Ck : Checks cf N img p) (ld : Loads.loadable p = true) (sm : small p = true) (hN : N ≤ 4096) :
     ∃ code b rd wr sb sym ent C cc gate m0 adr0, BootedAt X2 ulay0 play0 code p N ulay0.hi rd wr sb sym ent C cc gate m0 adr0 b ∧ b.port = ⟨true, none, []⟩ ∧ b.ip = W (baseK p sb) ∧ ∀ a x, ex a = some x → code a = some x := by
@@ -211,8 +211,8 @@ theorem can_boot [End] {ex : XCode} (fex : ∀ a, ex a ≠ none → OneCpu.code0
     rw [W_nat (by omega)] at e
     have x := at_nat (adr := adrK p) (b := b) a1 (by rcases a4 with ⟨_, a4⟩ | ⟨_, a4⟩ <;> rw [a4] <;> omega)
     rcases a4 with ⟨_, a4⟩ | ⟨_, a4⟩ <;> rw [a4] at x <;> omega
-  refine ⟨codeK ex (Loads.code p sb (baseK p) (fun _ j => j) (adrK p)), ⟨⟨fun r => if r = rsp then W (ulay0.hi - 8) else 0, ⟨false, false, false, false⟩, Loads.start m0 (adrK p) restK⟩, false, W Trap.Entry.kcr3, Loads.C p sb (baseK p) (fun _ j => j) sb Ptrofs.zero, none, ⟨true, none, []⟩⟩,
-    okK N, okK N, sb, _, _, _, _, _, m0, adrK p, ⟨R, rfl, rfl, rfl, W_nat (by decide), tab2, fun k h1 h2 => ?_, ⟨fun a h => ?_, fun a h => ?_, fun a h => ?_⟩, fun a o n h => ?_, fun q i h => ?_, fun q i h => ?_, fun a ef h => ?_, fun a h => ?_, by omega, Nat.le_refl _, by decide, fun b h => if_pos h, ?_⟩, rfl, ?_, fun a x h => ?_⟩
+  refine ⟨codeK ex (Loads.code p sb (baseK p) (fun _ j => j) (adrK p)), ⟨⟨fun r => if r = rsp then W (ulay0.hi - 8) else 0, ⟨false, false, false, false⟩, Loads.start m0 (adrK p) restK⟩, false, W Trap.Entry.kcr3, Loads.C p sb (baseK p) (fun _ j => j) sb Ptrofs.zero, none, ⟨true, none, []⟩, ulay0.mainT⟩,
+    okK N, okK N, sb, _, _, _, _, _, m0, adrK p, ⟨R, rfl, rfl, rfl, W_nat (by decide), tab2, fun k h1 h2 => ?_, ⟨fun a h => ?_, fun a h => ?_, fun a h => ?_⟩, fun a o n h => ?_, fun q i h => ?_, ⟨fun q i h => ?_, rfl⟩, fun a ef h => ?_, fun a h => ?_, by omega, Nat.le_refl _, by decide, fun b h => if_pos h, ?_, rfl⟩, rfl, ?_, fun a x h => ?_⟩
   · refine (OneCpu.rdN_congr 8 (KV + 8 * k) fun j l => far _ (by omega) (by omega)).trans ?_
     rw [show KV + 8 * k = 8 * (KV / 8 + k) by omega]
     refine (restK_word (by omega)).trans ?_
@@ -229,7 +229,7 @@ theorem can_boot [End] {ex : XCode} (fex : ∀ a, ex a ≠ none → OneCpu.code0
     rw [code0_no (.inl (by omega))]; dsimp only; rw [ne]; dsimp only; rw [h]; rfl
   · obtain ⟨o, e, co⟩ := OneCpu.placed0.1 q i h
     exact ⟨o, e, by unfold codeK; rw [co]⟩
-  · unfold codeK; rw [OneCpu.placed0.2 q i h]
+  · unfold codeK; rw [OneCpu.placed0.2.1 q i h]
   · obtain ⟨b, a1, hf⟩ := Loads.gate_no h
     rw [a1]
     have e1 : putF ≠ userF := fun e => by injection e with _ e; exact put_user ▸ e

@@ -32,6 +32,9 @@ class Q:
         self.cmd("pmemsave", val=a, size=n, filename=os.path.abspath("dump")); return open("dump", "rb").read()
     def close(self):
         self.p.kill(); self.p.wait(); self.s.close()
+def ended(r):
+    """the processor has halted for good, with interrupts off; while all programs sleep it halts with interrupts on"""
+    return "HLT=1" in r and int(r[r.index("FL=") + 3:].split()[0], 16) >> 9 & 1 == 0
 def run(timeout=60):
     """until the processor halts with interrupts off: how often `trap` ran for each reason, the kernel's structure as words, and what `note` has seen"""
     q = Q()
@@ -39,7 +42,7 @@ def run(timeout=60):
         t = time.time()
         while True:
             r = q.hmp("info registers")
-            if "HLT=1" in r: break
+            if ended(r): break
             if time.time() - t > timeout: return "didn't halt: " + r.split("\n")[4], None, None, None
             time.sleep(0.05)
         k = struct.unpack("<131463Q", q.mem(FRAMES - 32, 131463 * 8))
@@ -83,7 +86,7 @@ def judge(ps, timeout=60):
     if any(k[131447:131463]): bad.append("frames are counted for a process that isn't there")
     if any(k[:4]): bad.append(f"frames are lost: {sum(bin(x).count('1') for x in k[:4])}")
     return "; ".join(bad), count + (len(log),)
-SCEN = ["spin", "memory", "message", "family", "generations", "greedy", "stop", "console", "input", "parent", "sleep", "typed", "rest"] + [f"evil{i}" for i in range((len(programs.EVIL) + 5) // 6)]
+SCEN = ["spin", "memory", "message", "family", "generations", "greedy", "stop", "console", "input", "parent", "sleep", "typed", "rest", "announce"] + [f"evil{i}" for i in range((len(programs.EVIL) + 5) // 6)]
 if __name__ == "__main__":
     n, tot, fails = 0, [0] * 5, 0
     os.environ.pop("KEEP", None)

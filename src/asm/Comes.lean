@@ -90,13 +90,13 @@ variable [End] (Ck : Checks cf N img p) (hi : ∀ i, i < 8192 → img i < 2 ^ 64
 include Ck hi A
 omit Ck hi in
 /-- `putc`, `getc` or `rest` returns, if the port is kind -/
-theorem kern_io {b1 b md c} {k : Call} (K : Kern X img u N top rd wr sb C cc gate b0 n l o t b1) (big : n ≤ 2 ^ 64) (on_ : u.all.on (b1.st.g 7).toNat = true) (D : OneCpu.Doing y u 0 (OneCpu.shown b1 X (heap img u b1) md) b1.port.wire k b1.st.mem b c) :
+theorem kern_io {b1 b md c} {k : Call} (K : Kern X img u N top rd wr sb C cc gate b0 n l o t b1) (big : n ≤ 2 ^ 64) (on_ : Trap.Entry.Port.Roomy u (b1.st.g 7).toNat) (D : OneCpu.Doing y u 0 (OneCpu.shown b1 X (heap img u b1) md) b1.port.wire k b1.st.mem b c) :
     Can (Mid X img u y N top rd wr sb C cc gate b0) u code (fun b' => ∃ c', OneCpu.Did u 0 (OneCpu.shown b1 X (heap img u b1) md) b1.port.wire k b1.st.mem b' c') 0 b :=
   OneCpu.io_can A.user_ A.io A.tab K.calm.cr3 on_ (fun _ _ D => .io K big on_ D) D
 /-- **At the start** neither the end nor the port is what compiled code gets to: the first that it calls is `user` -/
 theorem Kern.first (K : Kern X img u N top rd wr sb C cc gate b0 n [] [] t b) (big : n ≤ 2 ^ 64) (h : b.ip = stop ∨ gate b.ip = some userF ∨ gate b.ip = some putF ∨ gate b.ip = some getF ∨ gate b.ip = some restF) : gate b.ip = some userF := by
   have no : ∀ {k : Call}, (gate b.ip = some putF ∧ (∃ c, k = .put c) ∨ gate b.ip = some getF ∧ k = .get ∨ gate b.ip = some restF ∧ k = .rest) →
-      OneCpu.Doing y u 0 (OneCpu.shown b X (heap img u b) (.kern k.start)) b.port.wire k b.st.mem b (OneCpu.shown b X (heap img u b) (.kern k.start)) → u.all.on (b.st.g 7).toNat = true → False := fun {k} h D on_ => by
+      OneCpu.Doing y u 0 (OneCpu.shown b X (heap img u b) (.kern k.start)) b.port.wire k b.st.mem b (OneCpu.shown b X (heap img u b) (.kern k.start)) → Trap.Entry.Port.Roomy u (b.st.g 7).toNat → False := fun {k} h D on_ => by
     obtain ⟨b', c', D'⟩ := (kern_io A K big on_ D).exists
     obtain ⟨e, x, _, K'⟩ := K.answered Ck hi A big on_ D' h
     have := K'.due Ck hi A big
@@ -148,7 +148,7 @@ theorem kern_start : ∃ t, Kern X img u N top rd wr sb C cc gate b0 0 [] [] t b
     have key : ∀ k, 2095104 ≤ k → k < 2096640 → OneCpu.tabs b0.st.mem k = X k := fun k h1 h2 => by
       unfold OneCpu.tabs; rw [if_pos (by omega)]; exact A.tables k h1 h2
     exact ⟨(key _ (by omega) (by omega)).trans A.tab.top, (key _ (by omega) (by omega)).trans A.tab.l3, fun i hi => (key _ (by omega) (by omega)).trans (A.tab.l2 i hi)⟩
-  refine ⟨[], ⟨A.prog, A.cr3, T⟩, A.df, A.tables, rfl, rfl, fun U _ => ?_, .inl rfl, Nat.le_refl _, (List.append_nil _).symm⟩
+  refine ⟨[], ⟨A.prog, A.cr3, T⟩, A.df, A.tables, rfl, rfl, fun U _ => ?_, .inl rfl, Nat.le_refl _, (List.append_nil _).symm, A.idt⟩
   unfold Way1; rw [A.ip]; exact .nil
 /-- **Compiled code calls `user` at its first instruction**; so no instruction of compiled code is there -/
 theorem gate_entry : gate (W (u.int.loc entry)) = some userF := by
@@ -189,7 +189,7 @@ theorem Kern.can_come : ∀ (d : Nat) {l o t b}, talkIn l ≤ o.length + d → K
     obtain ⟨U, _, _, _, S⟩ := K.world Ck hi A big
     refine Kern.can_call Ck hi A big (fun b K h => ?_) S (gate_ends A) rfl K
     have io : ∀ {k : Call}, (gate b.ip = some putF ∧ (∃ c, k = .put c) ∨ gate b.ip = some getF ∧ k = .get ∨ gate b.ip = some restF ∧ k = .rest) →
-        OneCpu.Doing y u 0 (OneCpu.shown b X (heap img u b) (.kern k.start)) b.port.wire k b.st.mem b (OneCpu.shown b X (heap img u b) (.kern k.start)) → u.all.on (b.st.g 7).toNat = true → Can (Mid X img u y N top rd wr sb C cc gate b0) u code (fun b' => b'.prog.isSome ∨ Ended b') 1 b := fun {k} h D on_ => by
+        OneCpu.Doing y u 0 (OneCpu.shown b X (heap img u b) (.kern k.start)) b.port.wire k b.st.mem b (OneCpu.shown b X (heap img u b) (.kern k.start)) → Trap.Entry.Port.Roomy u (b.st.g 7).toNat → Can (Mid X img u y N top rd wr sb C cc gate b0) u code (fun b' => b'.prog.isSome ∨ Ended b') 1 b := fun {k} h D on_ => by
       refine ((kern_io A K big on_ D).bind (e' := 1) fun b' q => ?_).more (Nat.le_refl _)
       obtain ⟨c', D'⟩ := q
       obtain ⟨e, x, _, K'⟩ := K.answered Ck hi A big on_ D' h
@@ -319,8 +319,8 @@ theorem can_tlb' {Q : Proc → Prop} {e : Nat} {b : Proc} (Ck : Checks cf N img 
   have ag : ∀ t : TFull, Mid X img u y N top rd wr sb C cc gate t0.x.p t.x.p → Kept A K m t.x → t.x.p.prog = none → ∀ r, code t.x.p.ip = some r → fetch t.x.p t.x.p.ip = some r := fun t M s _ r c => F t.x.p (M.free B.tab) s.same _ r c
   exact can_tlb (R := fun t => Kept A K m t.x ∧ Held t.x.p t.old ∧ t.old (now t.x.p)) h B.stop
     (fun t M s n => Fi.tlb s.1 (M.free B.tab) (ag t M s.1) s.2.1 M.runs n)
-    (fun t b' M s g => ⟨⟨fun a k => (M.keeps Ck hi B Rm g a k).trans (s.1.same a k), ⟨s.1.regs.gdt, s.1.regs.idt, s.1.regs.tss, s.1.regs.pic1, s.1.regs.pic2⟩⟩, M.held Ck hi B s.2.1 (fun nl q r k c => nl ⟨q, r, k, ag t M s.1 q _ c⟩) g, .inl rfl⟩)
-    (fun t d s => ⟨⟨s.1.same, ⟨s.1.regs.gdt, s.1.regs.idt, s.1.regs.tss, s.1.regs.pic1, s.1.regs.pic2⟩⟩, ⟨s.2.1.kern, s.2.1.user⟩, s.2.2⟩) t et s
+    (fun t b' M s g => ⟨⟨fun a k => (M.keeps Ck hi B Rm g a k).trans (s.1.same a k), ⟨s.1.regs.gdt, s.1.regs.tss, s.1.regs.pic1, s.1.regs.pic2⟩⟩, M.held Ck hi B s.2.1 (fun nl q r k c => nl ⟨q, r, k, ag t M s.1 q _ c⟩) g, .inl rfl⟩)
+    (fun t d s => ⟨⟨s.1.same, ⟨s.1.regs.gdt, s.1.regs.tss, s.1.regs.pic1, s.1.regs.pic2⟩⟩, ⟨s.2.1.kern, s.2.1.user⟩, s.2.2⟩) t et s
 /-- **From every state that a run gets to, there is a path to a program, or to the end**, on which no program does anything and `user` is entered once at most -/
 theorem Begun.next_ (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (big : n ≤ 2 ^ 64) : ∃ n' k' t', Passes u Quiet t n' k' t' ∧ n' ≤ 1 ∧ (t'.x.p.prog.isSome ∨ Ended t'.x.p) ∧ (t.x.p.prog = none → k' = if t'.x.p.prog.isSome then 1 else 0) := by
   obtain ⟨Ck, hi, B, Rm, F, Fi, s, H, n0⟩ := Bg
@@ -339,11 +339,12 @@ theorem Begun.interrupts (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (
   have key : t.x.comes e → ∃ t1, Interrupted u t e t1 := fun c => by
     obtain ⟨Ck, hi, B, Rm, F, Fi, s, H, n0⟩ := Bg
     obtain ⟨R', s⟩ := tlb_runs Ck hi B Rm F Fi s H n0 R (by omega)
-    have V := ((R'.inv Ck hi B (by omega)).mid (by omega)).free B.tab
+    have Mi := (R'.inv Ck hi B (by omega)).mid (by omega)
+    have V := Mi.free B.tab
     have S := Fi.set s.1 V
     obtain ⟨f, ef⟩ := Option.isSome_iff_exists.1 h
     have g : StartUp.Step t.x _ := .mk (d := t.x.p.port) (Trap.Entry.Port.Own.refl _) (.event (x := t.x.uart t.x.p.port) (f := f) (e := e) (cs := 0) (ss := 0) (err := 0) ef c)
-    rw [show (t.x.uart t.x.p.port).enter f e 0 0 0 = some (OneCpu.Proc.deliver u t.x.p f e 0 0 0) from StartUp.enter_is S V ok] at g
+    rw [show (t.x.uart t.x.p.port).enter f e 0 0 0 = some (OneCpu.Proc.deliver u t.x.p f e 0 0 0) from StartUp.enter_is S (Mi.usual h) V ok] at g
     exact ⟨_, .step g, f, t.x.p.port, 0, 0, 0, ef, Trap.Entry.Port.Own.refl _, ok, rfl⟩
   cases e with
   | irq v => exact Bg.device R big h (hv v rfl)
@@ -392,7 +393,7 @@ theorem Begun.open_ (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (I : I
   obtain ⟨m1, l, o, s0, c, c1, Hs, i, M, _, F1⟩ := follow_event Ck hi B means_elsewhere (tlb_runs Ck hi B Rm F Fi s H n0 R (by omega)).1 ef I.2 (Q.paths Ck hi B Rm F Fi s H n0 R1 (by omega)) (by omega)
   cases F1 with
   | user K _ _ _ I' _ _ => exact absurd (I'.safe B.user_).2.choose_spec (ended_stops B.stop E)
-  | io K _ on_ D _ _ => exact absurd (D.safe (u' := u) B.io B.tab K.calm.cr3 on_).2.choose_spec (ended_stops B.stop E)
+  | io K _ on_ D _ _ => exact absurd (D.safe B.io B.tab K.calm.cr3 on_).2.choose_spec (ended_stops B.stop E)
   | kern K H' Al =>
     obtain ⟨h, g⟩ := K.stops Ck hi B (by omega) E.2 H'
     obtain ⟨lv, et⟩ := M.there pr.1 pr.2

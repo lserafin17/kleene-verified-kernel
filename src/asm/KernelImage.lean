@@ -77,7 +77,7 @@ theorem start_there (S : Spots) {img : Nat → Nat} (hi : ∀ i, i < 8192 → im
     unfold OneCpu.tabs
     rw [if_pos (by omega), show KV + 8 * k = 8 * (KV / 8 + k) by omega, at_ _ (by omega)]
     rw [eG, if_pos (by omega)]; exact congrArg X2 (by omega)
-  refine ⟨⟨⟨fun _ => 0, ⟨false, false, false, false⟩, OneCpu.bytes G⟩, false, W Trap.Entry.kcr3, W S.ss.1, none, ⟨true, none, []⟩⟩, ⟨rfl, rfl, rfl, W_nat (by decide), ?_, fun c h => ?_, fun i h => ?_⟩, rfl⟩
+  refine ⟨⟨⟨fun _ => 0, ⟨false, false, false, false⟩, OneCpu.bytes G⟩, false, W Trap.Entry.kcr3, W S.ss.1, none, ⟨true, none, []⟩, ⟨W S.main, 4095⟩⟩, ⟨rfl, rfl, rfl, W_nat (by decide), ?_, fun c h => ?_, fun i h => ?_, rfl⟩, rfl⟩
   · exact ⟨(tk _ (by omega) (by omega)).trans tab2.top, (tk _ (by omega) (by omega)).trans tab2.l3, fun i h => (tk _ (by omega) (by omega)).trans (tab2.l2 i h)⟩
   · show OneCpu.wd (OneCpu.bytes G) _ = 0
     rw [show kvA + 8 * c = 8 * (kvA / 8 + c) by omega, at_ _ (by omega)]

@@ -38,6 +38,7 @@ def tx : Op → String
   | .push s => s!"pushq {r .q s}" | .pushi n => s!"pushq {im .q n}" | .pushm a => s!"pushq {ad a}" | .pop d => s!"popq {r .q d}" | .popm a => s!"popq {ad a}"
 def txt : XOp → String
   | .op o => tx o | .cld => "cld" | .cr3 x => s!"movq {r .q x} %cr3" | .iretq => "iretq" | .inb => "inb (%dx) %al" | .outb => "outb %al (%dx)"
+  | .lidt t => s!"lidt ${t.base.toNat} ${t.limit}" | .wait => "sti hlt"
 def list (S : Spots) {N : Nat} (ok : S.Fine N) : Errors.res X86.Asm.program → IO Unit
   | .OK p => do
     let l := (S.whole ok p).toArray
@@ -46,8 +47,9 @@ def list (S : Spots) {N : Nat} (ok : S.Fine N) : Errors.res X86.Asm.program → 
 def ins : Decode.Ins → String
   | .x o => txt o
   | .bin b d a => s!"{bn b}q {ad a} {r .q d}" | .cmp d a => s!"cmpq {ad a} {r .q d}" | .test d a => s!"testq {r .q d} {ad a}"
+  | .lidt a => s!"lidt {ad a}"
 def sys : StartUp.Sys → String
-  | .lgdt a => s!"lgdt {ad a}" | .lidt a => s!"lidt {ad a}" | .ltr x => s!"ltr {r .l x}" | .out p => s!"outb %al ${p}"
+  | .lgdt a => s!"lgdt {ad a}" | .ltr x => s!"ltr {r .l x}" | .out p => s!"outb %al ${p}"
   | .seg k x => s!"movl {r .l x} %{(["es", "cs", "ss", "ds", "fs", "gs"][k]?).getD "?"}"
 def bop : StartUp.BOp → String | .old o => txt o | .sys i => sys i
 def ear : Early.Ins → String

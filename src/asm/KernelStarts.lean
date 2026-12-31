@@ -34,8 +34,8 @@ theorem front_is : Early.agree32 front book frontBytes = true := by decide +kern
 theorem Opt.front_is : Early.agree32 Opt.front Opt.book Opt.frontBytes = true := by decide +kernel
 theorem apart_text : (text.all fun e => decide (e.1 + e.2.length ≤ book.gdt) || decide (book.gdt + 56 ≤ e.1)) = true := by kernel_true
 theorem Opt.apart_text : (Opt.text.all fun e => decide (e.1 + e.2.length ≤ Opt.book.gdt) || decide (Opt.book.gdt + 56 ≤ e.1)) = true := by kernel_true
-theorem joins : Joins spots book rom text := ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, apart_text⟩
-theorem Opt.joins : Joins Opt.spots Opt.book Opt.rom Opt.text := ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, Opt.apart_text⟩
+theorem joins : Joins spots book rom text := ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, apart_text⟩
+theorem Opt.joins : Joins Opt.spots Opt.book Opt.rom Opt.text := ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, Opt.apart_text⟩
 
 /-! ## The kernel in the file -/
 section
@@ -139,7 +139,7 @@ theorem file_start {S : Spots} {F : Early.Front} {A : Book} {ft bt : List (List 
   have far : ∀ x : Word, StartUp.ptab + 8 ≤ x.toNat → withBytes l b.st.mem x = b.st.mem x := fun x h => with_far _ (r0 := KV) (r1 := StartUp.ptab + 8) (fun k => by have := k.2; omega) t3
   clear t1 t2 t3
   have wd : ∀ a, KV + 16760840 ≤ a → a + 8 < 2 ^ 64 → OneCpu.wd (withBytes l b.st.mem) a = OneCpu.wd b.st.mem a := fun a h h' => OneCpu.rdN_congr 8 a fun j lj => far _ (by rw [OneCpu.W_nat (by omega), pa]; omega)
-  refine ⟨⟨⟨{ b with st := { b.st with mem := withBytes l b.st.mem }, ip := OneCpu.W (Early.phys F.code) }, ⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0, 0⟩, ⟨0, 0, 0⟩⟩, 1, 0, 0, false⟩, ⟨H.prog, rfl, show Nat.testBit 1 31 = false by decide, rfl, StartUp.tab_first H.tab fun x h _ => far x h, fun i v e => ?_, fun e m => ?_, fun i v e => ?_, fun e m => ?_, fun e m => ?_, fun c h => ?_, fun i h => ?_⟩, pt⟩
+  refine ⟨⟨⟨{ b with st := { b.st with mem := withBytes l b.st.mem }, ip := OneCpu.W (Early.phys F.code) }, ⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0, 0⟩, ⟨0, 0, 0⟩⟩, 1, 0, 0, false⟩, ⟨H.prog, rfl, show Nat.testBit 1 31 = false by decide, rfl, StartUp.tab_first H.tab fun x h _ => far x h, fun i v e => ?_, fun e m => ?_, fun i v e => ?_, fun e m => ?_, fun e m => ?_, fun c h => ?_, fun i h => ?_⟩, pt⟩
   · exact hold (F.loc i, v) (by rw [el]; exact puts_mem (.inr (List.mem_append_left _ (code_mem e))))
   · exact hold e (by rw [el]; exact puts_mem (.inl (List.mem_append_left _ m)))
   · exact hold (A.loc i, v) (by rw [el]; exact puts_mem (.inr (List.mem_append_right _ (List.mem_append_left _ (code_mem e)))))

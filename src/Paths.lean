@@ -77,11 +77,11 @@ theorem entry_only (P : Placed u code) {q : Nat} (h : q < 79) (e : W (u.int.loc 
   subst this
   exact tr_first (List.getElem?_eq_getElem (by rw [ucode_len]; exact h)) (t.trans t'.symm |>.trans rfl)
 /-- ... and none of `putc`, `getc` and `rest` -/
-theorem io_only (P : Placed u code) (P' : PlacedIo y code) {q : Nat} (h : q < 22) : W (y.loc q) ≠ W (u.int.loc entry) := fun e => by
-  have c := P' q _ (List.getElem?_eq_getElem (show q < pcode.length from h))
+theorem io_only (P : Placed u code) (P' : PlacedIo u y code) {q : Nat} (h : q < 32) : W (y.loc q) ≠ W (u.int.loc entry) := fun e => by
+  have c := P'.1 q _ (List.getElem?_eq_getElem (show q < pcode.length from h))
   obtain ⟨o', t', c'⟩ := P entry (.pushr 1) (by decide)
   rw [e] at c
-  have e : trp y _ = o' := congrArg Prod.fst (Option.some.inj (c.symm.trans c'))
+  have e : trp u y _ = o' := congrArg Prod.fst (Option.some.inj (c.symm.trans c'))
   cases t'
   generalize pcode[q] = i at e
   cases i <;> cases e
@@ -192,7 +192,7 @@ theorem kind_ready (k : Call) (d : Uart) : k.ready (kind d) := by cases k <;> fi
 section
 variable {y : PLay} {u : ULay} {p : Nat} {s0 c : Cpu} {w : List Io} {k : Call} {b : Proc} {mem0 : Machine.Word → BitVec 8} {code : XCode} {J : Proc → Prop}
 /-- **They return, if the port is kind**, wherever they are -/
-theorem io_can (Pu : Placed u code) (P : PlacedIo y code) (T : KTab s0.X) (cr : s0.cr3 = kcr3) (on_ : u.all.on (s0.g 7) = true) (j : ∀ b c, Doing y u p s0 w k mem0 b c → J b) (I : Doing y u p s0 w k mem0 b c) :
+theorem io_can (Pu : Placed u code) (P : PlacedIo u y code) (T : KTab s0.X) (cr : s0.cr3 = kcr3) (on_ : Trap.Entry.Port.Roomy u (s0.g 7)) (j : ∀ b c, Doing y u p s0 w k mem0 b c → J b) (I : Doing y u p s0 w k mem0 b c) :
     Can J u code (fun b' => ∃ c', Did u p s0 w k mem0 b' c') 0 b := by
   have key : ∀ {n c d}, Ends y u p n c d → ∀ {b}, Own b.port d → Doing y u p s0 w k mem0 { b with port := d } c → Can J u code (fun b' => ∃ c', Did u p s0 w k mem0 b' c') 0 b := by
     intro n c d E
@@ -205,7 +205,7 @@ theorem io_can (Pu : Placed u code) (P : PlacedIo y code) (T : KTab s0.X) (cr : 
         · exact ih _ _ _ o' g (Trap.Entry.Port.Own.refl _) D'
         · exact .here ⟨c', B⟩
       · obtain ⟨q, md, Pq⟩ := D.busy.pos
-        have lt : q < 22 := by unfold Trap.Entry.Port.Pos at Pq; split at Pq <;> first | decide | contradiction
+        have lt : q < 32 := by unfold Trap.Entry.Port.Pos at Pq; split at Pq <;> first | decide | contradiction
         unfold entries
         rw [if_neg fun h => io_only Pu P lt ((D.ip q md).symm.trans h.2)]
         exact Nat.le_refl _

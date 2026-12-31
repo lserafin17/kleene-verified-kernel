@@ -41,7 +41,8 @@ abbrev callee : List Nat := [1, 6, 12, 13, 14, 15]
 
 /-! ## Part 2. The processor, and the rules of the call -/
 /-- Where things are.  `int`: as in Entry.lean; its `top` is the stack that the processor takes at an interrupt, of which 96 bytes are used.  The caller has another stack, from `lo` to `hi`.
-    `ksp` is a word of static memory.  All of that lies in one stretch of the kernel's memory, `all`, and doesn't overlap. -/
+    `ksp` is a word of static memory.  All of that lies in one stretch of the kernel's memory, `all`, and doesn't overlap.
+    `main`, `idle`: address and last byte of the two interrupt tables, the usual one and the one for waiting, all of whose entries that are used lead to `wake`; only `OneCpu.lean` and what comes after it use these three. -/
 structure ULay where
   int : Lay
   all : Lay
@@ -49,6 +50,9 @@ structure ULay where
   ksp : Nat
   lo : Nat
   hi : Nat
+  main : Nat × Nat
+  idle : Nat × Nat
+  wake : Nat
   int_in : all.top - all.room ≤ int.top - 96 ∧ int.top ≤ all.top
   own_in : all.top - all.room ≤ lo ∧ hi ≤ all.top
   ksp_in : all.on ksp = true
@@ -813,6 +817,9 @@ def ulay0 : ULay where
   ksp := KV + 2162688
   lo := KV + 2162688 + 16
   hi := KV + 2162688 + 65552
+  main := (KV + 2097152, 4095)
+  idle := (KV + 2101248, 639)
+  wake := KV + 1576960 + 16 * 29
   int_in := by decide
   own_in := by decide
   ksp_in := by decide

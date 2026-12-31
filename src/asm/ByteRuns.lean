@@ -83,10 +83,10 @@ theorem inside_keeps {m1 l o s0 mem1 c} (P : OneCpu.Placed u code) (Rm : Rom u w
 /-- **No step changes the code**, whoever makes it -/
 theorem Mid.keeps (Ck : Checks cf N img p) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (A : BootedAt X u y code p N top rd wr sb sym ent C cc gate m0 adr0 b0) (Rm : Rom u wr K) (M : Mid X img u y N top rd wr sb C cc gate b0 b) {b'} (g : Go u code b (some b')) :
     ∀ x, K x → b'.st.mem x = b.st.mem x := by
-  have io : ∀ {s0 w} {k : Call} {mem1 c}, u.all.on (s0.g 7) = true → s0.cr3 = Trap.Entry.kcr3 → s0.X = X → OneCpu.Doing y u 0 s0 w k mem1 b c → ∀ x, K x → b'.st.mem x = b.st.mem x := fun {s0 w k mem1 c} on_ cr eX D x _ => by
-    obtain ⟨_, _, ⟨_, _, D'⟩ | ⟨_, _, D'⟩⟩ := D.go (u' := u) A.io (eX ▸ A.tab) cr on_ g
-    · rw [D'.mem, D.mem]
-    · rw [D'.mem, D.mem]
+  have io : ∀ {s0 w} {k : Call} {mem1 c}, Trap.Entry.Port.Roomy u (s0.g 7) → s0.cr3 = Trap.Entry.kcr3 → s0.X = X → OneCpu.Doing y u 0 s0 w k mem1 b c → ∀ x, K x → b'.st.mem x = b.st.mem x := fun {s0 w k mem1 c} on_ cr eX D x kx => by
+    have q : x.toNat + 48 < s0.g 7 ∨ s0.g 7 ≤ x.toNat := by have := Rm.own x kx; have := on_.2; omega
+    obtain ⟨_, _, ⟨_, _, D'⟩ | ⟨_, _, D'⟩⟩ := D.go A.io (eX ▸ A.tab) cr on_ g
+    all_goals exact (D'.mem x q).trans (D.mem x q).symm
   cases M with
   | user K' big I => exact inside_keeps A.user_ Rm I g
   | io K' big on_ D => exact io on_ K'.calm.cr3 rfl D

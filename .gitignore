@@ -29,6 +29,7 @@ inputs*.txt
 /src/testing/boot/stub.s
 /src/testing/boot/user.s
 /src/testing/boot/idt.ld
+/src/testing/boot/idle.ld
 /src/testing/boot/kernel_cc.rs
 /src/testing/boot/verified.rs
 /src/testing/boot/dump

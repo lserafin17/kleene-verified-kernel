@@ -23,6 +23,7 @@ class Elf:
         for l in sh("objdump", "-d", "-w", "-M", "suffix", "--no-show-raw-insn", f).splitlines():
             m = re.match(r"\s*([0-9a-f]{16}):\s+(.*)", l) or re.match(r"\s*([0-9a-f]+):\s+(.*)", l)
             if m: s.ins[int(m[1], 16)] = m[2].strip()
+        for a in [a for a in s.ins if s.ins[a] == "sti" and s.ins.get(a + 1) == "hlt"]: s.ins[a] = "sti hlt"; del s.ins[a + 1]       # one instruction in OneCpu.lean
         s.addr = sorted(s.ins); s.next = dict(zip(s.addr, s.addr[1:]))
         for l in sh("objdump", "-h", f).splitlines():       # the last instruction of a section ends where the section does
             w = l.split()
@@ -59,7 +60,7 @@ def spots(e, opt):
     for n, k, c in names(opt):
         a = y[f"f{n}"]
         T.append(f"(0x{a:x}, [1117240])" if k == "v" else f"(0x{a:x}, [])" if k == "x" else place(a, e.lengths(a, c)))
-    assert all(max(e.lengths(y[f], n)) < 16 for f, n in (("ustub_0", 79), ("port_0", 22)))
+    assert all(max(e.lengths(y[f], n)) < 16 for f, n in (("ustub_0", 79), ("port_0", 32)))
     # the start-up code: `lea own_top(%rip), %rsp` in front of the `call` of the kernel
     call = [a for a in e.addr if e.ins[a].startswith("call") and e.ins[a].endswith("<f64>")]; assert len(call) == 1
     lea = max(a for a in e.addr if a < call[0]); assert norm(e, e.ins[lea], [0, 0]) == f"leaq [;;;{y['own_top']}] %rsp", e.ins[lea]
@@ -68,19 +69,20 @@ def spots(e, opt):
     # the constants that instructions read from memory, and the stretch of addresses with all instructions and these constants
     cs = [0, 0]
     code = [a + sum(l[:i]) for a, l in [(y[f"f{n}"], e.lengths(y[f"f{n}"], c)) for n, k, c in names(opt) if k == "f"] for i in range(len(l))]
+    for i, l in enumerate(e.lengths(y["port_0"], 32)): code.append(y["port_0"] + sum(e.lengths(y["port_0"], i)))
     for a in code: norm(e, e.ins[a], cs)
     cs = sorted(set(cs[2:])); pre = "Opt." if opt == "true" else ""
     # the start-up code from `start64` up to the `lea`, and its data; nobody writes to what is between `rom[0]` and `rom[1]`, where the processor's tables are too
     s64 = [a for a in e.addr if y["start64"] <= a < lea]; assert len(s64) == 46; at = lambda n: f"{n} := 0x{y[n]:x}"
-    book = f"def {pre}book : StartUp.Book := {{ code := 0x{y['start64']:x}, len := {place(0, e.lengths(y['start64'], len(s64)))[6:-1]}, {at('gdtr')}, {at('idtr')}, {at('gdt')}, idt := 0x{y['IDT']:x}, {at('tss')}, div := 0x{y['divisor']:x}, top := 0x{it:x} }}\n" + \
+    book = f"def {pre}book : StartUp.Book := {{ code := 0x{y['start64']:x}, len := {place(0, e.lengths(y['start64'], len(s64)))[6:-1]}, {at('gdtr')}, {at('idtr')}, {at('gdt')}, idt := 0x{y['IDT']:x}, {at('tss')}, div := 0x{y['divisor']:x}, top := 0x{it:x}, idle := 0x{y['IDLE']:x}, wake := 0x{y['port_29']:x} }}\n" + \
         f"def {pre}bootBytes : List (List Nat) := [" + ", ".join("[" + ", ".join(map(str, e.bytes(a, e.next[a] - a))) + "]" for a in s64) + "]\n"
     # ... and what comes before `start64`, of which objdump can't read the part with 32 bits
     fl = [1, 5, 3, 5, 3, 5, 5, 5, 2, 5, 3, 7, 7, 10, 2]; assert y["start64l"] == y["start32"] + sum(fl[:13])
     book += f"def {pre}front : Early.Front := {{ code := 0x{y['start32']:x}, len := {fl}, gdtr := 0x{y['gdtr32']:x}, low := 0x{y['low_pdpt']:x} }}\n" + \
         f"def {pre}frontBytes : List (List Nat) := [" + ", ".join("[" + ", ".join(map(str, e.bytes(y["start32"] + sum(fl[:i]), n))) + "]" for i, n in enumerate(fl)) + "]\n"
-    rom = (y["start64"], max([y["IDT"] + 4096] + [e.next[a] for a in code] + [a + 8 for a, _ in cs]))
-    return "{\n  T := [" + ",\n    ".join(T) + f"],\n  us := {place(y['ustub_0'], e.lengths(y['ustub_0'], 79))},\n  ps := {place(y['port_0'], e.lengths(y['port_0'], 22))},\n  ss := {place(lea, e.lengths(lea, 2))},\n" + \
-        f"  int := 0x{it:x}, ksp := 0x{ks:x}, lo := 0x{lo:x}, hi := 0x{hi:x}, atop := 0x{top:x}, aroom := 0x{top - low:x} }}\n" + \
+    rom = (y["start64"], max([y["IDLE"] + 640] + [e.next[a] for a in code] + [a + 8 for a, _ in cs]))
+    return "{\n  T := [" + ",\n    ".join(T) + f"],\n  us := {place(y['ustub_0'], e.lengths(y['ustub_0'], 79))},\n  ps := {place(y['port_0'], e.lengths(y['port_0'], 32))},\n  ss := {place(lea, e.lengths(lea, 2))},\n" + \
+        f"  int := 0x{it:x}, ksp := 0x{ks:x}, lo := 0x{lo:x}, hi := 0x{hi:x}, atop := 0x{top:x}, aroom := 0x{top - low:x}, main := 0x{y['IDT']:x}, idle := 0x{y['IDLE']:x} }}\n" + \
         f"def {pre}consts : List (Nat × Nat) := [" + ", ".join(f"(0x{a:x}, {v})" for a, v in cs) + f"]\ndef {pre}rom : Nat × Nat := (0x{rom[0]:x}, 0x{rom[1]:x})\n" + book
 def make():
     out = """-- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
@@ -112,10 +114,13 @@ BITS = {"b": 8, "w": 16, "l": 32, "q": 64}
 def norm(e, text, seen):
     """an instruction of objdump in the notation of Listing.lean"""
     text = text.replace("notrack ", "")
+    if text == "sti hlt": return text
     m = re.search(r"\s*#\s*([0-9a-f]+)\b.*$", text); rip = int(m[1], 16) if m else None
     if m: text = text[:m.start()]
     mn, _, rest = text.partition(" "); rest = re.sub(r"<.*>", "", rest).strip()
     if mn in ("jmp", "jmpq", "call", "callq") or re.match(r"j\w+$", mn): return ("jmp" if mn.startswith("jmp") else "call" if mn.startswith("call") else mn) + f" {int(rest, 16)}"
+    if mn in ("lidt", "lidtq") and rip and e.ins:       # the ten bytes, and six in front of them, as two words
+        v, b = struct.unpack("<QQ", e.bytes(rip - 6, 16)); seen += [(rip - 6, v), (rip + 2, b)]; return f"lidt ${b} ${v >> 48}"
     ops = split(rest)
     w = 64 if mn == "movabsq" else BITS.get(mn[-1], 64)
     out = []
@@ -179,17 +184,19 @@ def compare():
     print("no difference" if not bad else f"{bad} differences"); sys.exit(bad > 0)
 def fuzz():
     n, R = int(sys.argv[2]), random.Random(int(sys.argv[3])); any_ = lambda: R.randrange(256)
-    K = [0x8e, 0xe6, 0x63, 0x69, 0x6b, 0x81, 0x83, 0x85, 0x88, 0x89, 0x8b, 0x8d, 0x8f, 0xc1, 0xc7, 0xd1, 0xd3, 0xf7, 0xff, 0x68, 0x6a, 0x90, 0x99, 0xa8, 0xa9, 0xc3, 0xcf, 0xe8, 0xe9, 0xeb, 0xec, 0xee, 0xfc]
+    K = [0x8e, 0xe6, 0x63, 0x69, 0x6b, 0x81, 0x83, 0x85, 0x88, 0x89, 0x8b, 0x8d, 0x8f, 0xc1, 0xc7, 0xd1, 0xd3, 0xf7, 0xff, 0x68, 0x6a, 0x90, 0x99, 0xa8, 0xa9, 0xc3, 0xcf, 0xe8, 0xe9, 0xeb, 0xec, 0xee, 0xfb, 0xfc]
     def one():
         b = [0x66] if R.random() < .12 else []
         if R.random() < .03: b.append(R.choice([0xf2, 0xf3, 0x67, 0x66, 0x2e, 0xf0]))
         if R.random() < .6: b.append(0x40 + R.randrange(16))
         x = R.random()
         b += [0x0f, R.choice([0x00, 0x01, 0xaf, 0xb6, 0xb7, 0xbe, 0xbf, 0x22, 0x40 + R.randrange(16), 0x80 + R.randrange(16), 0x90 + R.randrange(16), any_()])] if x < .3 else [R.choice(K) if x < .6 else any_()]
+        if b[-1] == 0xfb: b.append(R.choice([0xf4, 0xf4, any_()]))
         return bytes(b + [any_()] + [R.choice([0, 0xff, 0x80, 0x7f, any_(), any_(), any_()]) for _ in range(14 - len(b))])
     A = V + 0x100000; cs = [one() for _ in range(n)]
     open("random.bin", "wb").write(b"".join(c + b"\x90" * 17 for c in cs))      # the `nop`s behind bring objdump back into step
     at = [(int(m[1], 16), m[2].strip()) for m in (re.match(r"\s*([0-9a-f]+):\s+(.*)", l) for l in sh("objdump", "-D", "-w", "-b", "binary", "-m", "i386:x86-64", "-M", "suffix", f"--adjust-vma={A}", "--no-show-raw-insn", "random.bin").splitlines()) if m]
+    at = [(a, t + " hlt" if re.search(r"^(rex\S* +)?sti$", t) and u == "hlt" else t) for (a, t), (_, u) in zip(at, at[1:] + [(0, "")]) ]; at = [x for x, y in zip(at, [(0, "")] + at) if not y[1].endswith("sti hlt")]
     at = [(a if a >= 2 ** 32 else a + 0xffffffff00000000, t) for a, t in at]; nx = {a: (t, b - a) for (a, t), (b, _) in zip(at, at[1:])}
     e = Elf.__new__(Elf); e.ins = None; bad = same = 0; kinds = set()
     for i, o in enumerate(listing("decode", input="".join(f"{A + 32 * i} {c.hex()}\n" for i, c in enumerate(cs)))):
