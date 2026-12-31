@@ -16,6 +16,9 @@ processes, page tables, messages, a scheduler, programs that sleep, a console an
   code, and write only to what isn't code, and it is proved that it never tries anything else;
 - for that file and that processor it is also proved what a program notices of all this: nothing of an interrupt, and it
   runs again when programs have got the processor 16 times, at the latest (`src/asm/KernelNotices.lean`);
+- for a program whose instructions are known, all of this is a small machine on which it is alone, and what is proved
+  about the program there holds on that file (`src/Solo.lean`, `src/asm/KernelSolo.lean`); a first example, 34 bytes of
+  machine code that write back what is typed, is followed down to the characters on the serial line;
 - trusted are, among other things: the translation from rustc's MIR (`src/mir2lean.py`), the models of the processor, of
   address translation and of the serial port, which were compared with QEMU, `objdump` or a real processor, that the
   linked file contains the bytes of the theorem, which is a comparison, and the loader.
