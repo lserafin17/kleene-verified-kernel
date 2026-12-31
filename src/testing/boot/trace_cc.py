@@ -18,7 +18,7 @@ def trace(out, limit, rng):
         def kstate():
             r = g.regs(); f = r[17]; c = g.cr3()
             # place, registers, two flags, CR3 (20); 12 words of the processor's stack, 13 of the caller's, KSP (26); `frame` (18); the entry for the kernel in the top table that CR3 names
-            return [S[r[16]]] + r[:16] + [f >> 10 & 1, f >> 6 & 1, c] + g.mem(top - 96, 12) + g.mem(sp - 88, 13) + g.mem(ksp, 1) + g.mem(K + 8 * 131141, 18) + g.mem(V + c + 511 * 8, 1)
+            return [S[r[16]]] + r[:16] + [f >> 10 & 1 | f >> 18 & 1, f >> 6 & 1, c] + g.mem(top - 96, 12) + g.mem(sp - 88, 13) + g.mem(ksp, 1) + g.mem(K + 8 * 131141, 18) + g.mem(V + c + 511 * 8, 1)
         def put(t, v): out.write(t + " " + " ".join(map(str, v)) + "\n")
         def go(a): g.cmd("Z1,%x,1" % a); g.cmd("c"); g.cmd("z1,%x,1" % a)
         first = True
@@ -50,8 +50,9 @@ def trace(out, limit, rng):
             put("D", u[:18] + [u[18], u[19], cr3, *kind, g.mem(r[7], 1)[0] if i == 10 else 0])
             while True:
                 s = kstate(); put("S", s); g.step()
+                if s[0] == 36: g.step()                 # `cld` and `clac`
                 if s[0] == RET: break
-            r = g.regs(); put("R", r[:17] + [r[17] >> 10 & 1, g.cr3()] + g.mem(sp, 2))
+            r = g.regs(); put("R", r[:17] + [r[17] >> 10 & 1 | r[17] >> 18 & 1, g.cr3()] + g.mem(sp, 2))
     except (EOFError, socket.timeout) as e: out.write("X\n"); print("lost QEMU:", repr(e))
     finally: q.close()
     return trips

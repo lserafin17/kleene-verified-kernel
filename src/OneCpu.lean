@@ -94,10 +94,10 @@ structure Table where
 /-- the interrupt tables of the layout: the usual one, and the one for waiting -/
 def _root_.MIR.Calls.Paging.Process.Trap.Entry.UserCode.ULay.mainT (u : ULay) : Table := ⟨W u.main.1, u.main.2⟩
 def _root_.MIR.Calls.Paging.Process.Trap.Entry.UserCode.ULay.idleT (u : ULay) : Table := ⟨W u.idle.1, u.idle.2⟩
-/-- an instruction: one of `Machine.lean`; or one that only a kernel uses: `cld`, a register to CR3, `iretq`, a byte from the port dx to al and from al to the port dx; `lidt`, with the table that it finds in memory; and `sti` and `hlt` together: interrupts are let in, and the processor halts until one comes.
+/-- an instruction: one of `Machine.lean`; or one that only a kernel uses: `cld`, which stands for `cld` and `clac` together, a register to CR3, `iretq`, a byte from the port dx to al and from al to the port dx; `lidt`, with the table that it finds in memory; and `sti` and `hlt` together: interrupts are let in, and the processor halts until one comes.
     (These two are one instruction here, since after `sti` the processor lets no interrupt in before the next instruction has been executed.  So the interrupt can't come before `hlt`, and be missed) -/
 inductive XOp | op (o : Machine.Op) | cld | cr3 (r : Reg) | iretq | inb | outb | lidt (t : Table) | wait
-/-- **The state**: registers, flags and memory as in `Machine.lean`; the direction flag; CR3; the address of the next instruction; `prog`: nothing while the kernel runs, and rflags while a program runs; the serial port; and IDTR, the interrupt table in use -/
+/-- **The state**: registers, flags and memory as in `Machine.lean`; `df`: the direction flag or AC is set (as in Entry.lean); CR3; the address of the next instruction; `prog`: nothing while the kernel runs, and rflags while a program runs; the serial port; and IDTR, the interrupt table in use -/
 structure Proc where
   st : Machine.St
   df : Bool
@@ -133,7 +133,7 @@ def Proc.deliver (u : ULay) (s : Proc) (f : Word) (e : Event) (cs ss err : Word)
   let k := wrN (wrN (wrN (wrN (wrN s.st.mem 8 (W (t - 8)) ss.toNat) 8 (W (t - 16)) (s.st.g 7).toNat) 8 (W (t - 24)) f.toNat) 8 (W (t - 32)) cs.toNat) 8 (W (t - 40)) s.ip.toNat
   { s with
     st := ⟨fun r => if r = 7 then (if e.vec.2 then W (t - 48) else W (t - 40)) else s.st.g r, ⟨f.toNat.testBit 6, f.toNat.testBit 0, f.toNat.testBit 7, f.toNat.testBit 11⟩, if e.vec.2 then wrN k 8 (W (t - 48)) err.toNat else k⟩
-    df := f.toNat.testBit 10, ip := W (u.int.loc (idt e.vec.1).1), prog := none }
+    df := f.toNat.testBit 10 || f.toNat.testBit 18, ip := W (u.int.loc (idt e.vec.1).1), prog := none }
 /-- **An interrupt while the kernel waits**: it doesn't come from a program, so the processor stays on the stack in use, makes rsp a multiple of 16 there, saves ss, rsp, rflags, cs and `n`, the address behind `hlt`, and goes on at `loc`, with interrupts off again.  Three of these words may be anything here -/
 def Proc.nest (s : Proc) (loc n f cs ss : Word) : Proc :=
   let t := (s.st.g 7).toNat / 16 * 16
@@ -222,6 +222,106 @@ def tr (u : ULay) : UInstr → Option XOp
 def Placed (u : ULay) (code : XCode) : Prop := ∀ pc i, ucode[pc]? = some i → ∃ o, tr u i = some o ∧ code (W (u.int.loc pc)) = some (o, W (u.int.loc (pc + 1)))
 theorem ucode_len : ucode.length = 79 := by decide
 
+/-- **The flags DF and AC are clear**, but for the first instructions after an interrupt: in the kernel `df` is false, or one of the instructions 0 to 36 of `user` comes next, of which the last one clears both -/
+def Clear (u : ULay) (b : Proc) : Prop := b.prog = none → b.df = false ∨ ∃ i, i < 37 ∧ b.ip = W (u.int.loc i)
+/-- the instructions of the way in, up to `cld` -/
+def wayIn : UInstr → Bool | .old (.push _) => true | .old (.jmp 11) => true | .old (.st _ _) => true | .old (.pop _) => true | _ => false
+/-- **Every step keeps it so**, whoever makes it -/
+theorem clear_act {u : ULay} {code : XCode} (P : Placed u code) {b b' : Proc} (C : Clear u b) (g : Act u code b (some b')) : Clear u b' := by
+  intro q'
+  generalize e : some b' = o at g
+  cases h : b.prog with
+  | some f =>
+    cases g with
+    | event q i ok =>
+      cases e
+      refine .inr ⟨(idt _).1, ?_, rfl⟩
+      unfold idt; repeat' split
+      all_goals decide
+    | comp q l => cases e; cases q'
+    | write q => cases e; exact absurd (h.symm.trans q') nofun
+    | astray => cases e
+    | dark => cases e
+    | plain _ q => exact absurd (h.symm.trans q) nofun
+    | status q => exact absurd (h.symm.trans q) nofun
+    | fetch q => exact absurd (h.symm.trans q) nofun
+    | send q => exact absurd (h.symm.trans q) nofun
+    | arm q => exact absurd (h.symm.trans q) nofun
+    | wait _ _ _ q => exact absurd (h.symm.trans q) nofun
+    | _ => cases e
+  | none =>
+    rcases C h with d | ⟨i, li, ip⟩
+    · left
+      cases g with
+      | @plain o n any _ c _ =>
+        cases o with
+        | op o => obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.1 e.symm; exact d
+        | cld => cases e; rfl
+        | cr3 r => have e : _ = if _ then _ else _ := e; split at e <;> cases e; exact d
+        | iretq => have e : _ = if _ then _ else _ := e; split at e <;> cases e; cases q'
+        | lidt t => cases e; exact d
+        | _ => cases e
+      | wait => have e : _ = if _ then _ else _ := e; split at e <;> cases e; exact d
+      | comp q => exact absurd (h.symm.trans q) nofun
+      | write q => exact absurd (h.symm.trans q) nofun
+      | event q => exact absurd (h.symm.trans q) nofun
+      | status => cases e; exact d
+      | fetch => cases e; exact d
+      | send => cases e; exact d
+      | arm => cases e; exact d
+      | _ => cases e
+    · obtain ⟨x, hx⟩ : ∃ x, ucode[i]? = some x := ⟨_, List.getElem?_eq_getElem (by rw [ucode_len]; omega)⟩
+      obtain ⟨o, to, co⟩ := P i x hx
+      rw [← ip] at co
+      have io : o.io = false := by
+        cases x with
+        | old j => cases j <;> cases to <;> rfl
+        | _ => cases to; rfl
+      have key : ∃ any, b.exec any (W (u.int.loc (i + 1))) o = some b' := by
+        cases g with
+        | plain any p c _ => rw [co] at c; cases c; exact ⟨any, e.symm⟩
+        | status _ c => rw [co] at c; cases c; cases io
+        | fetch _ c => rw [co] at c; cases c; cases io
+        | send _ c => rw [co] at c; cases c; cases io
+        | arm _ c => rw [co] at c; cases c; cases io
+        | wait _ _ _ _ c => rw [co] at c; cases c; cases io
+        | comp q => exact absurd (h.symm.trans q) nofun
+        | write q => exact absurd (h.symm.trans q) nofun
+        | event q => exact absurd (h.symm.trans q) nofun
+        | _ => cases e
+      obtain ⟨any, k⟩ := key
+      -- the way in: words are pushed, popped and stored, or it goes on at 11
+      have w : ∀ i, i < 36 → ∀ x, ucode[i]? = some x → (∃ n, x = .old (.push n)) ∨ x = .old (.jmp 11) ∨ (∃ c r, x = .old (.st c r)) ∨ ∃ r, x = .old (.pop r) := fun i l x e => by
+        have := List.all_eq_true.1 (by decide +kernel : (List.range 36).all (fun i => match ucode[i]? with | some x => wayIn x | none => false) = true) i (List.mem_range.2 l)
+        rw [e] at this
+        have this : wayIn x = true := this
+        unfold wayIn at this
+        split at this
+        · exact .inl ⟨_, rfl⟩
+        · exact .inr (.inl rfl)
+        · exact .inr (.inr (.inl ⟨_, _, rfl⟩))
+        · exact .inr (.inr (.inr ⟨_, rfl⟩))
+        · cases this
+      by_cases l : i = 36
+      · subst l
+        cases hx
+        cases to; cases k; exact .inl rfl
+      · right
+        rcases w i (by omega) x hx with ⟨n, rfl⟩ | rfl | ⟨c, r, rfl⟩ | ⟨r, rfl⟩
+        · cases to
+          obtain ⟨y, k', rfl⟩ := Option.map_eq_some_iff.1 k
+          have k' : (if _ then some (_, W (u.int.loc (i + 1))) else none) = some y := k'
+          split at k' <;> cases k'; exact ⟨i + 1, by omega, rfl⟩
+        · cases to; cases k; exact ⟨11, by decide, rfl⟩
+        · cases to
+          obtain ⟨y, k', rfl⟩ := Option.map_eq_some_iff.1 k
+          have k' : (if _ then some (_, W (u.int.loc (i + 1))) else none) = some y := k'
+          split at k' <;> cases k'; exact ⟨i + 1, by omega, rfl⟩
+        · cases to
+          obtain ⟨y, k', rfl⟩ := Option.map_eq_some_iff.1 k
+          have k' : (if _ then some (_, W (u.int.loc (i + 1))) else none) = some y := k'
+          split at k' <;> cases k'; exact ⟨i + 1, by omega, rfl⟩
+
 /-! ### The same state in both models -/
 /-- **`b` shows what `c` shows**: registers, the words of the kernel's structure, those of the two stacks and of `ksp`, the kernel's own page tables, and CR3 -/
 structure Same (u : ULay) (p : Nat) (b : Proc) (c : Cpu) : Prop where
@@ -293,7 +393,7 @@ theorem Same.tabs_in (S : Same u p b c) {k : Nat} (h : 2097152 ≤ k ∧ k < 209
 theorem Same.tables (S : Same u p b c) (T : KTab c.X) : KTab (tabs b.st.mem) := by
   have key : ∀ k, 2095104 ≤ k → k < 2096640 → tabs b.st.mem k = c.X k := fun k h1 h2 => by
     unfold tabs; rw [if_pos (by omega)]; exact S.ktab k h1 h2
-  exact ⟨(key _ (by omega) (by omega)).trans T.top, (key _ (by omega) (by omega)).trans T.l3, fun i hi => (key _ (by omega) (by omega)).trans (T.l2 i hi)⟩
+  exact ⟨(key _ (by omega) (by omega)).trans T.top, (key _ (by omega) (by omega)).trans T.l3, fun i hi => (key _ (by omega) (by omega)).trans (T.l2 i hi), fun i hi n => (key _ (by omega) (by omega)).trans (T.no3 i hi n), fun i hi n => (key _ (by omega) (by omega)).trans (T.no4 i hi n)⟩
 /-- the page tables in use are the kernel's own, or those whose top table is frame `r`, one of the kernel's 256, with the kernel's entry -/
 def Root (r : Nat) (p : Nat) (c : Cpu) : Prop := 4096 ≤ r ∧ r < 4352 ∧ machine c.X p c.h (r * 512 + 511) = kent
 /-- **The kernel finds itself**, through page tables that are bytes of the same memory, with the rights that `kmay` says -/
@@ -1179,7 +1279,7 @@ theorem tab_keep {m m' : Word → BitVec 8} (T : KTab (tabs m)) (h : ∀ x : Wor
   have key : ∀ q, 2095104 ≤ q → q < 2096640 → tabs m' q = tabs m q := fun q h1 h2 => by
     unfold tabs; rw [if_pos (by omega), if_pos (by omega)]
     exact rdN_congr 8 _ fun j l => h _ (by rw [W_nat (by omega)]; omega) (by rw [W_nat (by omega)]; omega)
-  exact ⟨(key _ (by omega) (by omega)).trans T.top, (key _ (by omega) (by omega)).trans T.l3, fun i hi => (key _ (by omega) (by omega)).trans (T.l2 i hi)⟩
+  exact ⟨(key _ (by omega) (by omega)).trans T.top, (key _ (by omega) (by omega)).trans T.l3, fun i hi => (key _ (by omega) (by omega)).trans (T.l2 i hi), fun i hi n => (key _ (by omega) (by omega)).trans (T.no3 i hi n), fun i hi n => (key _ (by omega) (by omega)).trans (T.no4 i hi n)⟩
 /-- compiled code writes only where it may -/
 theorem step_rom {cc : Machine.Code} {rd wr : Word → Bool} {x y : Machine.St × Word} (h : Machine.Step rd wr cc x y) {a : Word} (w : wr a = false) : y.1.mem a = x.1.mem a := by
   cases h with | go _ e => exact exec_rom e w
@@ -1773,6 +1873,7 @@ end OneCpu
 #print axioms OneCpu.compiled_go
 #print axioms OneCpu.placed0
 #print axioms OneCpu.possible
+#print axioms OneCpu.clear_act
 #print axioms OneCpu.code_locked
 #print axioms OneCpu.write_fails
 #print axioms OneCpu.fetch_fails

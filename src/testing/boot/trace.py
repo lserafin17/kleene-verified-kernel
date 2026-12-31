@@ -49,7 +49,7 @@ def trace(out, limit, rng):
             f = r[17]
             c = g.cr3()
             # the last word: the entry for the kernel in the top table that CR3 names
-            return [S[r[16]]] + r[:16] + [f >> 10 & 1, f >> 6 & 1, c] + g.mem(top - 64, 8) + g.mem(K + 8 * 131141, 18) + g.mem(V + c + 511 * 8, 1)
+            return [S[r[16]]] + r[:16] + [f >> 10 & 1 | f >> 18 & 1, f >> 6 & 1, c] + g.mem(top - 64, 8) + g.mem(K + 8 * 131141, 18) + g.mem(V + c + 511 * 8, 1)
         def put(t, v): out.write(t + " " + " ".join(map(str, v)) + "\n")
         def kernel():
             """from the first instruction of the entry code until a program runs again"""
@@ -60,6 +60,7 @@ def trace(out, limit, rng):
                 elif s[0] == 66: put("H", []); return False
                 else:
                     g.step()
+                    if s[0] == 36: g.step()             # `cld` and `clac`
                     if s[0] == 65:
                         r = g.regs(); put("U", r[:18] + [g.cr3()]); return r
         g.cmd("Z1,%x,1" % A[68]); g.cmd("c"); g.cmd("z1,%x,1" % A[68])

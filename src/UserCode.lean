@@ -75,7 +75,7 @@ structure Called (u : ULay) (s : Cpu) : Prop where
   hi : s.g 7 + 8 ≤ u.hi
   cr3 : s.cr3 = kcr3
 /-- **What the caller relies on** when it goes on in state `s`, after a call in state `s0`: it goes on at the right address, with its own stack pointer and the registers that belong to it, all that is on its stack is
-    as before, the direction flag is clear, and it finds the kernel's memory at every moment, whatever it writes to it. -/
+    as before, the direction flag and AC are clear, and it finds the kernel's memory at every moment, whatever it writes to it. -/
 structure Kept (u : ULay) (p : Nat) (s0 s : Cpu) : Prop where
   ip : s.ip = s0.stk (s0.g 7)
   sp : s.g 7 = s0.g 7 + 8

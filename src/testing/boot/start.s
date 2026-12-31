@@ -14,7 +14,7 @@ start32:
     cli
     mov $(boot_pml4 - V), %eax
     mov %eax, %cr3
-    mov $0x20, %eax            # PAE
+    mov $0x300020, %eax        # PAE, SMEP, SMAP
     mov %eax, %cr4
     mov $0xc0000080, %ecx      # EFER: long mode, no-execute; no syscall instruction
     mov $0x900, %eax
@@ -33,6 +33,7 @@ start64l:
 .globl start64
 start64:
     cld
+    clac
     lgdt gdtr(%rip)
     mov $0, %eax
     mov %eax, %ds

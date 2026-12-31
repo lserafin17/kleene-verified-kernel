@@ -42,7 +42,30 @@ def userO (M : Nat → PMem) (root va : Nat) (a : Acc) : Option Nat :=
   if canon va then (walkO M 4 root va).bind fun r => if r.u ∧ (a = .write → r.w) ∧ (a = .exec → r.x) then some r.pa else none else none
 /-- `kern` with such a walk -/
 def kernO (M : Nat → PMem) (root va : Nat) (a : Acc) : Option Nat :=
-  if canon va then (walkO M 4 root va).bind fun r => if (a = .write → r.w) ∧ (a = .exec → r.x) then some r.pa else none else none
+  if canon va then (walkO M 4 root va).bind fun r => if r.u = false ∧ (a = .write → r.w) ∧ (a = .exec → r.x) then some r.pa else none else none
+/-- **What a real processor lets the kernel do**, with WP, NXE, SMEP and SMAP, for both values of the flag AC: while it is set, SMAP doesn't count, so that the kernel can read and write the pages of programs.  (Execute them it can't in any case.) -/
+def lets (ac : Bool) (M : Nat → PMem) (root va : Nat) (a : Acc) : Option Nat :=
+  if canon va then (walkO M 4 root va).bind fun r => if (r.u = false ∨ ac = true ∧ a ≠ .exec) ∧ (a = .write → r.w) ∧ (a = .exec → r.x) then some r.pa else none else none
+/-- while AC is 0, and for executing in any case, `kernO` says exactly that ... -/
+theorem lets_is {ac : Bool} {M : Nat → PMem} {root va : Nat} {a : Acc} (h : ac = false ∨ a = .exec) : lets ac M root va a = kernO M root va a := by
+  unfold lets kernO
+  have : (ac = true ∧ a ≠ .exec) = False := eq_false fun ⟨x, y⟩ => by rcases h with h | h; rw [h] at x; cases x; exact y h
+  simp only [this, or_false]
+/-- ... and what `kernO` allows, the processor allows in any case, and it leads to the same place.  So `kernO` may be used for both values, to show that nothing fails -/
+theorem lets_all {M : Nat → PMem} {root va : Nat} {a : Acc} {pa : Nat} (h : kernO M root va a = some pa) (ac : Bool) : lets ac M root va a = some pa := by
+  unfold kernO at h; unfold lets
+  split at h
+  · rename_i c
+    rw [if_pos c]
+    cases w : walkO M 4 root va with
+    | none => rw [w] at h; cases h
+    | some r =>
+      rw [w] at h
+      have h : (if r.u = false ∧ (a = .write → r.w) ∧ (a = .exec → r.x) then some r.pa else none) = some pa := h
+      split at h
+      · next q => exact (if_pos ⟨.inl q.1, q.2⟩).trans h
+      · cases h
+  · cases h
 theorem walkO_succ (M l t va) : walkO M (l + 1) t va =
     let e := M l (t * 512 + ix va l)
     if e.testBit 0 = false then none
@@ -73,6 +96,22 @@ theorem walkO_eq {M : Nat → PMem} {N : PMem} {va : Nat} {P : Nat → Nat → P
 theorem walkO_const (M : PMem) (l t va) : walkO (fun _ => M) l t va = walk M l t va := walkO_eq (P := fun _ _ => True) (fun _ _ _ => ⟨rfl, fun _ _ => trivial⟩) l t trivial
 theorem userO_const (M : PMem) (root va a) : userO (fun _ => M) root va a = user M root va a := by unfold userO user; rw [walkO_const]
 theorem kernO_const (M : PMem) (root va a) : kernO (fun _ => M) root va a = kern M root va a := by unfold kernO kern; rw [walkO_const]
+/-- the difference is real: with AC set, a page that a program can read isn't closed to the kernel -/
+theorem lets_user {M : PMem} {root va : Nat} {a : Acc} {pa : Nat} (n : a ≠ .exec) (h : user M root va a = some pa) : lets true (fun _ => M) root va a = some pa := by
+  unfold user at h; unfold lets
+  rw [show walkO (fun _ => M) 4 root va = walk M 4 root va from walkO_const M 4 root va]
+  split at h
+  · rename_i c
+    rw [if_pos c]
+    cases w : walk M 4 root va with
+    | none => rw [w] at h; cases h
+    | some r =>
+      rw [w] at h
+      have h : (if r.u ∧ (a = .write → r.w) ∧ (a = .exec → r.x) then some r.pa else none) = some pa := h
+      split at h
+      · next q => exact (if_pos ⟨.inr ⟨rfl, n⟩, q.2⟩).trans h
+      · cases h
+  · cases h
 end X86
 
 namespace MIR.Calls.Paging.Process.Trap.Entry.Tlb
@@ -674,6 +713,9 @@ example (p : Nat) (X : PMem) : ¬ Finds (Past.any (fun _ => False) p X) (4096 * 
   rw [walk_succ, show ix (KV + 0) 3 = 511 by decide, z] at v
   split at v <;> simp [kmay] at v
 
+#print axioms X86.lets_is
+#print axioms X86.lets_all
+#print axioms X86.lets_user
 #print axioms walkO_const
 #print axioms kernel_range
 #print axioms tlb_reach

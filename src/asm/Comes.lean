@@ -147,7 +147,7 @@ theorem kern_start : ∃ t, Kern X img u N top rd wr sb C cc gate b0 0 [] [] t b
   have T : KTab (OneCpu.tabs b0.st.mem) := by
     have key : ∀ k, 2095104 ≤ k → k < 2096640 → OneCpu.tabs b0.st.mem k = X k := fun k h1 h2 => by
       unfold OneCpu.tabs; rw [if_pos (by omega)]; exact A.tables k h1 h2
-    exact ⟨(key _ (by omega) (by omega)).trans A.tab.top, (key _ (by omega) (by omega)).trans A.tab.l3, fun i hi => (key _ (by omega) (by omega)).trans (A.tab.l2 i hi)⟩
+    exact ⟨(key _ (by omega) (by omega)).trans A.tab.top, (key _ (by omega) (by omega)).trans A.tab.l3, fun i hi => (key _ (by omega) (by omega)).trans (A.tab.l2 i hi), fun i hi n => (key _ (by omega) (by omega)).trans (A.tab.no3 i hi n), fun i hi n => (key _ (by omega) (by omega)).trans (A.tab.no4 i hi n)⟩
   refine ⟨[], ⟨A.prog, A.cr3, T⟩, A.df, A.tables, rfl, rfl, fun U _ => ?_, .inl rfl, Nat.le_refl _, (List.append_nil _).symm, A.idt⟩
   unfold Way1; rw [A.ip]; exact .nil
 /-- **Compiled code calls `user` at its first instruction**; so no instruction of compiled code is there -/

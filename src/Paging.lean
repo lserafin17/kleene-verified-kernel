@@ -78,12 +78,29 @@ def uread (M : PMem) (root va : Nat) (a : Acc := .read) : Option Nat := (user M 
 /-- a program in user mode tries to write `v` to the word at `va`; a fault changes nothing -/
 def uwrite (M : PMem) (root va v : Nat) : PMem :=
   match user M root va .write with | some pa => fun k => if k = pa / 8 then v else M k | none => M
-/-- An access by the kernel itself, at privilege level 0: the user bit doesn't matter.  Assumed: `CR0.WP = 1`, so that the kernel
-    too can write only where that is allowed, and `CR4.SMEP = CR4.SMAP = 0`. -/
+/-- An access by the kernel itself, at privilege level 0.  Assumed: `CR0.WP = 1`, so that the kernel too can write only where that is allowed; and `CR4.SMEP = CR4.SMAP = 1`,
+    so that **it can't use a page that programs may use**: not execute it (SMEP), nor read or write it while the flag AC is 0 (SMAP).  Early.lean proves that the start-up code sets these bits.
+    While AC is 1 a real processor lets the kernel read and write more than this says, never less; and what is allowed here leads to the same place.  So "no step fails", with this rule, holds for both values of AC;
+    that something is refused may be concluded only while AC is 0: see `Cpu.df` in Entry.lean. -/
 def kern (M : PMem) (root va : Nat) (a : Acc) : Option Nat :=
   if canon va then
-    (walk M 4 root va).bind fun r => if (a = .write → r.w) ∧ (a = .exec → r.x) then some r.pa else none
+    (walk M 4 root va).bind fun r => if r.u = false ∧ (a = .write → r.w) ∧ (a = .exec → r.x) then some r.pa else none
   else none
+/-- **Where a program may do anything, the kernel may do nothing**, whatever the page tables are -/
+theorem user_shut {M : PMem} {root va : Nat} {a : Acc} {pa : Nat} (h : user M root va a = some pa) (acc) : kern M root va acc = none := by
+  unfold user at h; unfold kern
+  split at h
+  · rename_i c
+    rw [if_pos c]
+    cases w : walk M 4 root va with
+    | none => rfl
+    | some r =>
+      rw [w] at h
+      have h : (if r.u ∧ (a = .write → r.w) ∧ (a = .exec → r.x) then some r.pa else none) = some pa := h
+      split at h
+      · next q => exact if_neg fun e => by rw [q.1] at e; exact absurd e.1 nofun
+      · cases h
+  · cases h
 end X86
 
 namespace MIR.Calls.Paging
@@ -111,11 +128,18 @@ theorem kmay_code {a acc} (h : a < 2097152) (n : acc ≠ .write) : kmay a acc = 
 /-- the entry for large page `i`: present, accessed, dirty; and the first one is executable, the others writable -/
 def kpage (i : Nat) : Nat := if i = 0 then 225 else i * 2097152 + 9223372036854776035
 /-- **The kernel's own tables**, in the memory outside of the kernel's 256 frames: the first gigabyte of the physical memory at `KV`, in large pages, of which the first is for code
-    and can't be written, and the others are for data and can't be executed.  They are in the file.  Frame 4092 is a top table, for the time when no program runs. -/
+    and can't be written, and the others are for data and can't be executed.  They are in the file.  Frame 4092 is a top table, for the time when no program runs.  All other entries are 0, so that nothing else is mapped;
+    but nothing is said about the first entry of the top table, which the start-up code needs for its first instructions, and clears then (`NoLow`). -/
 structure KTab (X : PMem) : Prop where
   top : X (4092 * 512 + 511) = kent
   l3 : X (4094 * 512 + 510) = 4093 * 4096 + 35
   l2 : ∀ i, i < 512 → X (4093 * 512 + i) = kpage i
+  no3 : ∀ i, i < 512 → i ≠ 510 → X (4094 * 512 + i) = 0
+  no4 : ∀ i, i < 511 → i ≠ 0 → X (4092 * 512 + i) = 0
+/-- the entry for low addresses in the kernel's own top table is 0 -/
+def NoLow (X : PMem) : Prop := X (4092 * 512) = 0
+/-- **All that the kernel may reach**, by its addresses: its gigabyte at `KV`, with the rights that `kmay` says, and nothing else -/
+def reach (va : Nat) (acc : X86.Acc) : Option Nat := if KV ≤ va ∧ va < KV + 2 ^ 30 ∧ kmay (va - KV) acc = true then some (va - KV) else none
 /-- What a used frame is for: a table of level `l`, or for `l = 0` a page, of the address space whose
     top table is frame `r`.  `π` is the part of the addresses that leads there; `w`: a writable page. -/
 structure Role where
@@ -310,7 +334,7 @@ theorem kpage_large {i} (h : i < 512) : (kpage i).testBit 7 = true := by
   · exact bit_is (by simp only [Bool.toNat_true]; omega)
 theorem KTab.phys {X} (T : KTab X) (m) : KTab (phys X m) :=
   have o : ∀ {k}, k < 2097152 → Paging.phys X m k = X k := fun h => by unfold Paging.phys; rw [if_neg (by omega)]
-  ⟨(o (by omega)).trans T.top, (o (by omega)).trans T.l3, fun i hi => (o (by omega)).trans (T.l2 i hi)⟩
+  ⟨(o (by omega)).trans T.top, (o (by omega)).trans T.l3, fun i hi => (o (by omega)).trans (T.l2 i hi), fun i hi n => (o (by omega)).trans (T.no3 i hi n), fun i hi n => (o (by omega)).trans (T.no4 i hi n)⟩
 /-- what the kernel may do there, and nothing else -/
 theorem kern_iff {M root a} (T : KTab M) (e : M (root * 512 + 511) = kent) (h : a < 2 ^ 30) (acc) : kern M root (KV + a) acc = if kmay a acc then some a else none := by
   unfold kern; rw [kwalk T e h, if_pos (.inr (by unfold KV; omega))]
@@ -325,6 +349,60 @@ theorem Good.kern {own m X r a} (G : Good own m) (S : Space own r) (T : KTab X) 
 /-- ... and with the kernel's own top table, whatever is in the frames -/
 theorem KTab.kern {X a} (T : KTab X) (m) (h : a < 2 ^ 30) (acc) : kern (Paging.phys X m) 4092 (KV + a) acc = if kmay a acc then some a else none :=
   kern_iff (T.phys m) (T.phys m).top h acc
+theorem reach_of {va acc} (h : KV ≤ va ∧ va < KV + 2 ^ 30) : reach va acc = if kmay (va - KV) acc then some (va - KV) else none := by
+  unfold reach
+  by_cases k : kmay (va - KV) acc = true
+  · rw [if_pos ⟨h.1, h.2, k⟩, if_pos k]
+  · rw [if_neg fun c => k c.2.2, if_neg k]
+theorem reach_not {va acc} (h : ¬ (KV ≤ va ∧ va < KV + 2 ^ 30)) : reach va acc = none := if_neg fun c => h ⟨c.1, c.2.1⟩
+/-- the last 512 GB, where the entry is `kent`: nothing but the gigabyte at `KV` -/
+theorem kern_last {M root va} (T : KTab M) (e : M (root * 512 + 511) = kent) (h : ix va 3 = 511) (acc) : kern M root va acc = reach va acc := by
+  by_cases c : KV ≤ va ∧ va < KV + 2 ^ 30
+  · have := kern_iff T e (a := va - KV) (by omega) acc
+    rw [show KV + (va - KV) = va by omega] at this
+    rw [this, reach_of c]
+  · rw [reach_not c]
+    unfold kern
+    split
+    · rename_i cn
+      have i2 : ix va 2 ≠ 510 := by
+        unfold ix at h ⊢; unfold canon at cn; unfold KV at c
+        rw [show 2 ^ (12 + 9 * 3) = 549755813888 from rfl] at h; rw [show 2 ^ (12 + 9 * 2) = 1073741824 from rfl]
+        omega
+      rw [walk_succ, h, e]
+      simp only [show kent.testBit 0 = true by decide, show kent.testBit 7 = false by decide, show frame kent = 4094 by decide]
+      rw [walk_succ, T.no3 _ (ix_lt _ _) i2]
+      rfl
+    · rfl
+theorem reach_low {va acc} (h : ix va 3 ≠ 511) : reach va acc = none := reach_not fun c => h (by
+  unfold ix; unfold KV at c; rw [show 2 ^ (12 + 9 * 3) = 549755813888 from rfl]; omega)
+/-- **In the address space of a program the kernel reaches its own gigabyte and nothing else**, at whatever address it tries: the pages of the program are closed to it, and so is all else -/
+theorem space_only {own m X r} (G : Good own m) (S : Space own r) (T : KTab X) (va acc) : kern (Paging.phys X m) (r + 4096) va acc = reach va acc := by
+  obtain ⟨hr, w, o⟩ := S
+  by_cases h : ix va 3 = 511
+  · refine kern_last (T.phys m) ?_ h acc
+    rw [show (r + 4096) * 512 + 511 = 2097152 + (r * 512 + 511) by omega, phys_in (by omega)]; exact G.kernel r _ hr o rfl
+  · rw [reach_low h]
+    unfold kern
+    split
+    · rcases walk_good G X va 4 r r 0 w hr o (by decide) (fun _ => h) with e | ⟨g, w', _, _, e⟩
+      · rw [e]; rfl
+      · rw [e]; exact if_neg fun q => absurd q.1 nofun
+    · rfl
+/-- ... and with its own page tables too, when the start-up code has cleared their first entry -/
+theorem own_only {X} (T : KTab X) (s : NoLow X) (va acc) : kern X 4092 va acc = reach va acc := by
+  by_cases h : ix va 3 = 511
+  · exact kern_last T T.top h acc
+  · rw [reach_low h]
+    unfold kern
+    split
+    · have z : X (4092 * 512 + ix va 3) = 0 := by
+        have := ix_lt va 3
+        by_cases z : ix va 3 = 0
+        · rw [z]; exact s
+        · exact T.no4 _ (by omega) z
+      rw [walk_succ, z]; rfl
+    · rfl
 /-- **Nothing of the kernel's can be both written and executed**, whatever the address -/
 theorem kmay_wx {a} : ¬ (kmay a .write = true ∧ kmay a .exec = true) := fun ⟨h, h'⟩ => Nat.not_le.2 (of_decide_eq_true h') (of_decide_eq_true h)
 
@@ -1584,13 +1662,16 @@ example : let m := upd m2 (3 * 512) (ent 0 3 true)
 
 /-- the start-up code's tables, and nothing else in the memory -/
 def X2 (k : Nat) : Nat := if k = 4092 * 512 + 511 then kent else if k = 4094 * 512 + 510 then 4093 * 4096 + 35 else if k / 512 = 4093 then kpage (k % 512) else 0
-theorem tab2 : KTab X2 := ⟨rfl, rfl, fun i hi => by unfold X2; rw [if_neg (by omega), if_neg (by omega), if_pos (by omega)]; congr 1; omega⟩
+theorem tab2 : KTab X2 := ⟨rfl, rfl, fun i hi => by unfold X2; rw [if_neg (by omega), if_neg (by omega), if_pos (by omega)]; congr 1; omega, fun i hi n => by unfold X2; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)], fun i hi n => by unfold X2; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]⟩
+theorem shut2 : NoLow X2 := rfl
 /-- In both address spaces the kernel finds the word at 16 MB, which is the first one of its frames, and the programs don't.  It can't execute anything there, nor write to its code at 1 MB.  Without the entry in
     the top table the kernel doesn't find anything, so `Good.kern` is about that entry. -/
 example : let M := phys X2 m2
     kern M 4096 (KV + 16777216) .write = some 16777216 ∧ kern M 4101 (KV + 16777216) .exec = none ∧ kern M 4101 (KV + 1048576) .exec = some 1048576 ∧ kern M 4101 (KV + 1048576) .write = none ∧ kern M 4092 (KV + 16777216) .read = some 16777216 ∧
     user M 4096 (KV + 16777216) .read = none ∧ kern (phys X2 (upd m2 511 0)) 4096 (KV + 16777216) .read = none := by decide +kernel
 
+#print axioms space_only
+#print axioms own_only
 #print axioms prog_ok
 #print axioms Good.kern
 #print axioms KTab.kern
