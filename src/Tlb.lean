@@ -101,8 +101,8 @@ def after (p : Nat) (s : Cpu) (O : Past) (s' : Cpu) : Instr → Past
 /-- wherever the kernel looks for itself, old entries lead to the same place as the tables do now -/
 def Right (p : Nat) (O : Past) (s : Cpu) : Prop :=
   ∀ M, Uses O M → ∀ a, a < 2 ^ 30 → ∀ acc, kernO M (s.cr3 / 4096) (KV + a) acc = kern (s.mem p) (s.cr3 / 4096) (KV + a) acc
-/-- the kernel finds itself, whatever entries the processor uses -/
-def Finds (O : Past) (cr3 : Nat) : Prop := ∀ M, Uses O M → ∀ a, a < 2 ^ 30 → ∀ acc, kernO M (cr3 / 4096) (KV + a) acc = some a
+/-- the kernel finds itself, whatever entries the processor uses, and with the same rights as without them -/
+def Finds (O : Past) (cr3 : Nat) : Prop := ∀ M, Uses O M → ∀ a, a < 2 ^ 30 → ∀ acc, kernO M (cr3 / 4096) (KV + a) acc = if kmay a acc then some a else none
 /-- `v` is written to the physical address `pa`, or nothing happens if there is none -/
 def store (p : Nat) (s : Cpu) (pa : Option Nat) (v : Nat) : Cpu := match pa with
   | none => s
@@ -203,7 +203,7 @@ theorem same_user (G : Good own m) (S : Space own r) (U : ∀ l, ∃ m', M l = p
   · unfold userO user; rw [same_walk G S U k]
 /-- ... and the kernel finds itself. -/
 theorem same_kern (T : KTab X) (G : Good own m) (S : Space own r) (U : ∀ l, ∃ m', M l = phys X m' ∧ SameTabs own m m') {a} (h : a < 2 ^ 30) (acc) :
-    kernO M (r + 4096) (KV + a) acc = some a := by
+    kernO M (r + 4096) (KV + a) acc = if kmay a acc then some a else none := by
   have K := G.kern S T h acc
   obtain ⟨hr, w, o⟩ := S
   have i3 : ix (KV + a) 3 = 511 := by unfold ix KV; rw [show 2 ^ (12 + 9 * 3) = 549755813888 from rfl]; omega
@@ -227,7 +227,7 @@ theorem same_kern (T : KTab X) (G : Good own m) (S : Space own r) (U : ∀ l, �
     · obtain rfl : l = 1 := by omega
       rw [i1, e, T1.l2 _ hi, T2.l2 _ hi]
       refine ⟨rfl, fun _ n => absurd ⟨by decide, ?_⟩ n⟩
-      exact bit_is (by simp only [Bool.toNat_true]; omega)) 4 _ (.inl ⟨rfl, rfl⟩)
+      exact kpage_large hi) 4 _ (.inl ⟨rfl, rfl⟩)
   unfold kern at K
   unfold kernO; rw [k]; exact K
 end
@@ -289,7 +289,7 @@ theorem Calm.tabs {m : Mach} (C : Calm p X s O) (F : Fine p X H0 s m) (u : s.mod
     have z : machine X p (fun _ => none) (s.cr3 / 4096 * 512 + 511) = 0 := if_pos (by omega)
     unfold kern at v
     rw [walk_succ, show ix (KV + 0) 3 = 511 by decide, z] at v
-    split at v <;> simp at v
+    split at v <;> simp [kmay] at v
   · exact T
   · exact ⟨own, m, r, e, G, S, c, fun M h => ⟨m, (n M h).trans e, fun _ _ _ _ _ _ _ => rfl⟩⟩
 /-- the program's accesses -/
@@ -388,10 +388,10 @@ theorem exec_mem {y : Lay} {p pc s i s'} (t : tame i = true) (h : exec y p pc s 
   | _ => cases h; exact fin ⟨rfl, rfl, fun _ => rfl⟩
 /-- the word of the kernel's structure that an instruction uses -/
 def cell : Instr → Option Nat | .pushm c => some c | .st c _ => some c | .ld _ c => some c | _ => none
-/-- **`Right` is about all accesses of the kernel's code**: every instruction lies in the kernel's gigabyte, and so does every word on its stacks and every word of its structure that `code` or `ucode` uses.  `exec` and `uexec` look at
+/-- **`Right` is about all accesses of the kernel's code**: every instruction lies where the kernel can execute, and every word on its stacks and every word of its structure that `code` or `ucode` uses where it can read and write.  `exec` and `uexec` look at
     no other addresses. -/
-theorem kernel_range (y : Lay) : (∀ pc b, b < 16 → KV ≤ y.loc pc + b ∧ y.loc pc + b < KV + 2 ^ 30) ∧ (∀ a, y.on a = true → KV ≤ a ∧ a < KV + 2 ^ 30) ∧
-    ∀ i, i ∈ code ∨ .old i ∈ UserCode.ucode → ∀ c, cell i = some c → KV ≤ y.kv + 8 * c ∧ y.kv + 8 * c < KV + 2 ^ 30 := by
+theorem kernel_range (y : Lay) : (∀ pc b, b < 16 → KV ≤ y.loc pc + b ∧ y.loc pc + b < KV + 2097152) ∧ (∀ a, y.on a = true → KV + 2097152 ≤ a ∧ a < KV + 2 ^ 30) ∧
+    ∀ i, i ∈ code ∨ .old i ∈ UserCode.ucode → ∀ c, cell i = some c → KV + 2097152 ≤ y.kv + 8 * c ∧ y.kv + 8 * c < KV + 2 ^ 30 := by
   refine ⟨fun pc b h => ?_, fun a h => Lay.on_in h, fun i h c e => ?_⟩
   · have := y.code pc; omega
   · have k : ∀ i, i ∈ code → (match cell i with | some c => decide (c < 131159) | none => true) = true := by decide
@@ -650,7 +650,7 @@ end
 /-- the start is possible: with nothing remembered but the tables as they are -/
 example (p : Nat) (img : Nat → Nat) (h : ∀ i, i < 8192 → img i < 2 ^ 64) : ∃ t, TReach lay0 p X2 (image p img) t :=
   have ⟨Im, h0, j⟩ := image_only (p := p) h
-  ⟨⟨⟨X2, h0, fun i => if i = 7 then KV + 2097152 else 4194304, 0, 0, false, false, kcr3, fun _ => 0, .kern 68⟩, fun M => M = machine X2 p h0⟩,
+  ⟨⟨⟨X2, h0, fun i => if i = 7 then KV + 2162688 else 4194304, 0, 0, false, false, kcr3, fun _ => 0, .kern 68⟩, fun M => M = machine X2 p h0⟩,
     .start ⟨tab2, rfl, j, ⟨img, Im⟩, (by decide : 4194304 + 65536 ≤ 2 ^ 47), rfl, rfl, rfl, rfl⟩ rfl fun _ e => ⟨h0, e⟩⟩
 /-- the two address spaces of Paging.lean, after the page at 0 was taken out of the first one, and its frame, number 4, was given to the second one, for the page at 4096 -/
 def m3 : Nat → Nat := upd (upd m2 (3 * 512 + 0) 0) (8 * 512 + 1) (ent 0 4 true)
@@ -672,7 +672,7 @@ example (p : Nat) (X : PMem) : ¬ Finds (Past.any (fun _ => False) p X) (4096 * 
   have z : machine X p (fun _ => none) (4096 * 4096 / 4096 * 512 + 511) = 0 := if_pos (by omega)
   unfold kern at v
   rw [walk_succ, show ix (KV + 0) 3 = 511 by decide, z] at v
-  split at v <;> simp at v
+  split at v <;> simp [kmay] at v
 
 #print axioms walkO_const
 #print axioms kernel_range

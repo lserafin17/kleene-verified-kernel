@@ -5460,16 +5460,16 @@ theorem window_rings (R : Reached p X H0 s) {q a} (l : live p s.h q) (nr : ¬ Ru
   · exact absurd rfl h
   · exact absurd rfl h
 /-- the page tables that CR3 names while a program runs, for the kernel -/
-theorem Inv.mapped {S K} (I : Inv p H0 s S K) (T : KTab s.X) (nz : s.c ≠ 0) {a} (h : a < 2 ^ 30) (acc) : kern (machine s.X p s.h) s.c (KV + a) acc = some a := by
+theorem Inv.mapped {S K} (I : Inv p H0 s S K) (T : KTab s.X) (nz : s.c ≠ 0) {a} (h : a < 2 ^ 30) (acc) : kern (machine s.X p s.h) s.c (KV + a) acc = if kmay a acc then some a else none := by
   have hc : K.cur < 16 := by have := I.ok.cur; have := mt I.halted.2 nz; omega
   have l := I.cur_live hc
   rw [(I.running l).2 rfl, I.sys.machine, I.sys.cr3 l]
   exact I.sys.good.2.kern (I.sys.good.1.space _ l) T h acc
 /-- **The kernel is in every address space, for itself only** (`KTab`: the start-up code has written the kernel's own tables).  Whatever
     has happened: with the page tables that are in use, and with those of every other process, the kernel reaches the first gigabyte of the physical
-    memory at `KV`; and no process finds anything there. -/
-theorem kernel_mapped (R : Reached p X H0 s) (T : KTab X) : (s.c ≠ 0 → ∀ a acc, a < 2 ^ 30 → kern (machine s.X p s.h) s.c (KV + a) acc = some a) ∧
-    ∀ q, live p s.h q → (∀ a acc, a < 2 ^ 30 → kern (machine s.X p s.h) (cr3 p s.h q) (KV + a) acc = some a) ∧ ∀ va acc, KV ≤ va → va < 2 ^ 64 → sees p s q va acc = none := by
+    memory at `KV`, with the rights that `kmay` says: its code can be read and executed, all else read and written; and no process finds anything there. -/
+theorem kernel_mapped (R : Reached p X H0 s) (T : KTab X) : (s.c ≠ 0 → ∀ a acc, a < 2 ^ 30 → kern (machine s.X p s.h) s.c (KV + a) acc = if kmay a acc then some a else none) ∧
+    ∀ q, live p s.h q → (∀ a acc, a < 2 ^ 30 → kern (machine s.X p s.h) (cr3 p s.h q) (KV + a) acc = if kmay a acc then some a else none) ∧ ∀ va acc, KV ≤ va → va < 2 ^ 64 → sees p s q va acc = none := by
   obtain ⟨S, K, I, e⟩ := R.inv
   subst e
   refine ⟨fun nz a acc h => I.mapped T nz h acc, fun q l => ?_⟩
@@ -5480,6 +5480,22 @@ theorem kernel_mapped (R : Reached p X H0 s) (T : KTab X) : (s.c ≠ 0 → ∀ a
   · rw [I.sees l]
     unfold St.view uread
     rw [high_none hr (G.kernel _ _ hr o rfl) (by unfold ix; unfold KV at h1; rw [show 2 ^ (12 + 9 * 3) = 549755813888 from rfl]; omega)]; rfl
+/-- **The kernel can't execute what a program can reach.**  Wherever in the physical memory a program can read, write or execute, the kernel finds the same byte at `KV + pa`; but it can't execute anything there: neither with the page tables that are in use, nor with those of
+    any process, nor with its own.  So a jump of the kernel to a wrong address at `KV` or above never executes what a program has written; and no program reaches the kernel's code (`2097152 ≤ pa`). -/
+theorem given_not_run (R : Reached p X H0 s) (T : KTab X) {q va a pa} (l : live p s.h q) (h : user (machine s.X p s.h) (cr3 p s.h q) va a = some pa) :
+    2097152 ≤ pa ∧ (∀ acc, acc ≠ .exec → kern (machine s.X p s.h) 4092 (KV + pa) acc = some pa) ∧ kern (machine s.X p s.h) 4092 (KV + pa) .exec = none ∧
+    (s.c ≠ 0 → kern (machine s.X p s.h) s.c (KV + pa) .exec = none) ∧ ∀ q', live p s.h q' → kern (machine s.X p s.h) (cr3 p s.h q') (KV + pa) .exec = none := by
+  obtain ⟨M1, M2⟩ := kernel_mapped R T
+  obtain ⟨S, K, I, e⟩ := R.inv
+  subst e
+  have big : 2097152 ≤ pa ∧ pa < 2 ^ 30 := by
+    have l := I.live.1 l
+    rw [I.sys.machine, I.sys.cr3 l] at h
+    obtain ⟨g, w, hg, _, rfl, _⟩ := I.sys.good.2.user_own (I.sys.good.1.space q l) h
+    omega
+  have no : kmay pa .exec = false := decide_eq_false (by omega)
+  have own : ∀ acc, kern (machine s.X p s.h) 4092 (KV + pa) acc = if kmay pa acc then some pa else none := fun acc => by rw [I.sys.machine]; exact T.kern _ big.2 acc
+  refine ⟨big.1, fun acc n => by rw [own, if_pos (kmay_data big.1 n)], by rw [own, no]; rfl, fun nz => by rw [M1 nz _ _ big.2, no]; rfl, fun q' l' => by rw [(M2 q' l').1 _ _ big.2, no]; rfl⟩
 /-- **No shared memory, and nothing both writable and executable**: as in `Process.lean`, also between a program that runs and
     one that waits. -/
 theorem machine_disjoint (R : Reached p X H0 s) {q q' va va' pa pa' a a'} (l : live p s.h q) (l' : live p s.h q')
@@ -5801,6 +5817,7 @@ example : ¬ Picked (fun n => if n < 2 then 1 else 0) 0 0 := by
 #print axioms turn
 #print axioms machine_disjoint
 #print axioms kernel_mapped
+#print axioms given_not_run
 #print axioms console_ends
 #print axioms prints_asked
 #print axioms call_rests

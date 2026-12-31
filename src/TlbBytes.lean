@@ -14,7 +14,7 @@
     Part 4  then the machine does what that of `StartUp.lean` does (`tstep_is`); the start-up code
     Part 5  examples
 
-  Main theorems: tstep_is (every step is one of `StartUp.Step`), Held.current (every access leads where the tables in memory say), inside_held, along_leads.  `asm/TlbRuns.lean` uses them for the whole kernel.
+  Main theorems: tstep_is (every step is one of `StartUp.Step`), Held.current (every access leads where the tables in memory say, and the kernel has no other rights than they give it), Current.locked (no step of the kernel changes its code), inside_held, along_leads.  `asm/TlbRuns.lean` uses them for the whole kernel.
   Trusted: Part 1, on top of `StartUp.lean`.
 -/
 import StartUp
@@ -49,9 +49,9 @@ structure TFull where
 def Loads (b : Proc) : Prop := b.prog = none ∧ ∃ r n, fetch b b.ip = some (.cr3 r, n)
 /-- **The past after a step** that leaves the memory `m`: one more moment; and if the instruction has written CR3 (`L`), nothing but this moment -/
 def past (L : Prop) (O : Past) (m : PMem) : Past := fun M => M = m ∨ ¬ L ∧ O M
-/-- **Old entries don't lead the kernel astray**: wherever the page tables in memory let the kernel get at a byte, so does every combination of old entries, and to the same byte.
+/-- **Old entries don't lead the kernel astray**: every combination of old entries leads it to every byte of its gigabyte, as the page tables in memory do, with the rights that `kmay` says and no others.
     That is asked for all addresses at once: those of the next instruction, of its operands, of the stack, and of the tables that the processor reads at an interrupt -/
-def Right (b : Proc) (O : Past) : Prop := ∀ M, Uses O M → ∀ a acc, b.at a acc = true → kernO M (root b) a.toNat acc = some (a.toNat - KV)
+def Right (b : Proc) (O : Past) : Prop := ∀ M, Uses O M → ∀ a, a < 2 ^ 30 → ∀ acc, kernO M (root b) (KV + a) acc = if kmay a acc then some a else none
 /-- the memory after a program has tried to write the byte `b` at `va`, if the processor uses the entries of `M` -/
 def pokeO (M : Nat → PMem) (m : Word → BitVec 8) (root : Nat) (va : Word) (b : BitVec 8) : Word → BitVec 8 :=
   match userO M root va.toNat .write with | some pa => if pa < 2 ^ 30 then fun x => if x = W (KV + pa) then b else m x else m | none => m
@@ -60,7 +60,7 @@ inductive TStep (t : TFull) : Option TFull → Prop
   -- a step of `StartUp.lean`, with the page tables as they are now
   | step {y} : Step t.x (some y) → TStep t (some ⟨y, past (Loads t.x.p) t.old (now y.p)⟩)
   | fail : Step t.x none → TStep t none
-  -- the kernel, or the processor on its way into the kernel, could follow an old entry to another place, or fault
+  -- the kernel, or the processor on its way into the kernel, could follow an old entry to another place, or fault, or do more than it may
   | stale : ¬ Right t.x.p t.old → TStep t none
   -- a program writes a byte, wherever old entries lead it.  (What it reads is anything, in `StartUp.lean` already)
   | write {f d va v M} : Own t.x.p.port d → t.x.p.prog = some f → Uses t.old M →
@@ -77,12 +77,22 @@ theorem TLeads.imp {Q Q' : TFull → Prop} {t : TFull} (h : TLeads Q t) (i : ∀
 /-- **Whatever the processor remembers is current**: it may use the page tables as they are now; and whatever old entries it uses, the kernel gets where the page tables in memory lead it, and so does a program that runs, for every address and every kind of access -/
 structure Current (t : TFull) : Prop where
   now_ : t.old (now t.x.p)
+  /-- in memory too, the page tables give the kernel these rights and no others -/
+  rights : OneCpu.Free t.x.p
   kern : Right t.x.p t.old
   user : t.x.p.prog.isSome → ∀ M, Uses t.old M → ∀ va a, userO M (root t.x.p) va a = user (now t.x.p) (root t.x.p) va a
 
+/-- **The page tables protect the kernel's code**, whatever the processor remembers: no step of the kernel changes a byte of the first two megabytes, whatever the next instruction is.  An instruction that tries it makes the machine fail -/
+theorem Current.locked {t t' : TFull} (C : Current t) (k : t.x.p.prog = none) (g : TStep t (some t')) {a : Word} (h : KV ≤ a.toNat) (h' : a.toNat < KV + 2097152) : t'.x.p.st.mem a = t.x.p.st.mem a := by
+  generalize e : some t' = o at g
+  cases g with
+  | step g => cases e; exact StartUp.code_locked C.rights k g h h'
+  | write _ q => cases k.symm.trans q
+  | _ => cases e
+
 /-! ## Part 2. When old entries lead where the tables lead now -/
 /-- **The kernel finds itself**, wherever the four entries come from, if the kernel's own tables and its entry in the top table were there at all these moments -/
-theorem kern_old {M : Nat → PMem} {r a : Nat} (U : ∀ l, KTab (M l) ∧ M l (r * 512 + 511) = kent) (h : a < 2 ^ 30) (acc) : kernO M r (KV + a) acc = some a := by
+theorem kern_old {M : Nat → PMem} {r a : Nat} (U : ∀ l, KTab (M l) ∧ M l (r * 512 + 511) = kent) (h : a < 2 ^ 30) (acc) : kernO M r (KV + a) acc = if kmay a acc then some a else none := by
   have i3 : ix (KV + a) 3 = 511 := by unfold ix KV; rw [show 2 ^ (12 + 9 * 3) = 549755813888 from rfl]; omega
   have i2 : ix (KV + a) 2 = 510 := by unfold ix KV; rw [show 2 ^ (12 + 9 * 2) = 1073741824 from rfl]; omega
   have i1 : ix (KV + a) 1 = a / 2097152 := by unfold ix KV; rw [show 2 ^ (12 + 9 * 1) = 2097152 from rfl]; omega
@@ -100,8 +110,8 @@ theorem kern_old {M : Nat → PMem} {r a : Nat} (U : ∀ l, KTab (M l) ∧ M l (
     · obtain rfl : l = 1 := by omega
       rw [i1, T'.l2 _ hi, T.l2 _ hi]
       refine ⟨rfl, fun _ n => absurd ⟨by decide, ?_⟩ n⟩
-      exact bit_is (by simp only [Bool.toNat_true]; omega)) 4 r (.inl ⟨rfl, rfl⟩)
-  have K := kern_of T (U 0).2 h acc
+      exact kpage_large hi) 4 r (.inl ⟨rfl, rfl⟩)
+  have K := kern_iff T (U 0).2 h acc
   unfold kern at K
   unfold kernO; rw [k]; exact K
 /-- the kernel's 256 frames contain `m` -/
@@ -147,10 +157,9 @@ structure Held (b : Proc) (O : Past) : Prop where
   user : b.cr3.toNat = kcr3 ∨ ∃ own m r, Good own m ∧ Space own r ∧ root b = r + 4096 ∧ Shows m (now b) ∧ ∀ M, O M → ∃ m', Shows m' M ∧ SameTabs own m m'
 section
 variable {b b' : Proc} {O : Past} {L : Prop}
-theorem Held.right (H : Held b O) : Right b O := fun M U a acc h => by
-  obtain ⟨⟨h1, h2⟩, _⟩ := OneCpu.Proc.at_iff.1 h
-  have := kern_old (fun l => H.kern _ (U l)) (a := a.toNat - KV) (Nat.sub_lt_left_of_lt_add h1 h2) acc
-  rwa [Nat.add_sub_cancel' h1] at this
+/-- the page tables in memory are among the entries that the processor may use, and give the same rights -/
+theorem Held.free (H : Held b O) (n : O (now b)) : OneCpu.Free b := fun _ h h' acc => OneCpu.at_of (fun _ l acc => kern_iff (H.kern _ n).1 (H.kern _ n).2 l acc) h h' acc
+theorem Held.right (H : Held b O) : Right b O := fun M U a h acc => kern_old (fun l => H.kern _ (U l)) h acc
 theorem Held.users (H : Held b O) (n : b.cr3.toNat ≠ kcr3) {M : Nat → PMem} (U : Uses O M) (va a) : userO M (root b) va a = X86.user (now b) (root b) va a := by
   rcases H.user with e | ⟨own, m, r, G, S, e, Sh, K⟩
   · exact absurd e n
@@ -339,7 +348,7 @@ theorem tstep_is (H : Held t.x.p t.old) (U : t.x.p.prog.isSome → t.x.p.cr3.toN
     rw [e]
     exact ⟨_, .mk w (.write (x := t.x.uart d) (f := f) (va := va) (b := v) q), rfl⟩
 theorem step_t {y : Full} (g : Step t.x (some y)) : TStep t (some (t.to y)) := .step g
-theorem Held.current (H : Held t.x.p t.old) (U : t.x.p.prog.isSome → t.x.p.cr3.toNat ≠ kcr3) (n : t.old (now t.x.p)) : Current t := ⟨n, H.right, fun p M u va a => H.users (U p) u va a⟩
+theorem Held.current (H : Held t.x.p t.old) (U : t.x.p.prog.isSome → t.x.p.cr3.toNat ≠ kcr3) (n : t.old (now t.x.p)) : Current t := ⟨n, H.free n, H.right, fun p M u va a => H.users (U p) u va a⟩
 /-- **The start-up code on this machine**: as long as the kernel's own page tables are in use, and in memory, nothing harmful is remembered -/
 theorem along_leads {Q : Full → Prop} {x : Full} (A : StartUp.Along Q x) (k : ∀ y, Q y → Calm y.p) : ∀ {O : Past}, Held x.p O → O (now x.p) → TLeads (fun t => Q t.x ∧ Held t.x.p t.old ∧ t.old (now t.x.p)) ⟨x, O⟩ := by
   induction A with
@@ -366,14 +375,13 @@ end
 
 /-! ## Part 5. Examples -/
 /-- **An entry from the past can be harmful**: if at some moment that the processor remembers the top table that is in use now didn't have the kernel's entry, the kernel can be led astray.  So a kernel that builds the top table of a new process and loads CR3 would fail on a processor that doesn't forget then -/
-theorem not_right {b : Proc} {O : Past} {M : PMem} (V : OneCpu.Free b) (h : O M) (z : M (root b * 512 + 511) = 0) : ¬ Right b O := fun R => by
-  have a := V KV (Nat.le_refl _) (Nat.lt_add_of_pos_right (by decide)) .read
-  have := R (fun _ => M) (fun _ => h) _ .read a
+theorem not_right {b : Proc} {O : Past} {M : PMem} (h : O M) (z : M (root b * 512 + 511) = 0) : ¬ Right b O := fun R => by
+  have := R (fun _ => M) (fun _ => h) 0 (by decide) .read
   unfold kernO at this
-  rw [walkO_succ, show ix (W KV).toNat 3 = 511 by decide, z] at this
-  simp at this
+  rw [walkO_succ, show ix (KV + 0) 3 = 511 by decide, z] at this
+  simp [kmay] at this
 /-- so `stale` is a failure that this machine can have, and a theorem that no step fails speaks about the past too: here the processor remembers a moment in which memory was empty -/
-example {x : Full} (C : Calm x.p) : TStep ⟨x, fun M => M = now x.p ∨ M = fun _ => 0⟩ none := .stale (not_right C.free (.inr rfl) rfl)
+example {x : Full} : TStep ⟨x, fun M => M = now x.p ∨ M = fun _ => 0⟩ none := .stale (not_right (.inr rfl) rfl)
 /-- **Why CR3 has to be written after unmapping**, on bytes: the page tables in memory (`m3` in Tlb.lean) let the first program write nothing at 8.  A processor that remembers the tables as they were before the page was taken away lets it write into the page of another program -/
 example {mem : Word → BitVec 8} (h : tabs mem = phys (fun _ => 0) Trap.Entry.Tlb.m3) (b : BitVec 8) :
     OneCpu.poke mem 4096 (W 8) b = mem ∧ pokeO (fun _ => phys (fun _ => 0) m2) mem 4096 (W 8) b (W (KV + 16793608)) = b := by
@@ -387,3 +395,4 @@ end TlbBytes
 #print axioms TlbBytes.inside_held
 #print axioms TlbBytes.along_leads
 #print axioms TlbBytes.Held.current
+#print axioms TlbBytes.Current.locked

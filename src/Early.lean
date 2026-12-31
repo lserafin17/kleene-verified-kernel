@@ -110,10 +110,10 @@ def Front.data (F : Front) (A : Book) : List (Nat × List Nat) := [(F.gdtr, le 2
 def agree32 (F : Front) (A : Book) (t : List (List Nat)) : Bool := decide (t.length = 15) && decide (t.map List.length = F.len) &&
   (List.range 15).all fun i => decide ((if i < 13 then decode32 else decode64) ((t.getD i [])[·]?) = some ((front F A).getD i .cli, (t.getD i []).length)) && decide ((t.getD i []).length ≤ 15)
 structure Front.Fine (F : Front) (A : Book) : Prop where
-  code : KV ≤ F.code ∧ F.loc 15 + 16 ≤ ptab
+  code : KV ≤ F.code ∧ F.loc 15 + 16 ≤ KV + 2097152
   gdtr : KV ≤ F.gdtr ∧ F.gdtr + 6 ≤ ptab
   low : KV ≤ F.low ∧ F.low + 8 ≤ ptab ∧ F.low % 4096 = 0
-instance (F A) : Decidable (Front.Fine F A) := decidable_of_iff ((KV ≤ F.code ∧ F.loc 15 + 16 ≤ ptab) ∧ (KV ≤ F.gdtr ∧ F.gdtr + 6 ≤ ptab) ∧ (KV ≤ F.low ∧ F.low + 8 ≤ ptab ∧ F.low % 4096 = 0)) ⟨fun ⟨a, b, c⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨a, b, c⟩⟩
+instance (F A) : Decidable (Front.Fine F A) := decidable_of_iff ((KV ≤ F.code ∧ F.loc 15 + 16 ≤ KV + 2097152) ∧ (KV ≤ F.gdtr ∧ F.gdtr + 6 ≤ ptab) ∧ (KV ≤ F.low ∧ F.low + 8 ≤ ptab ∧ F.low % 4096 = 0)) ⟨fun ⟨a, b, c⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨a, b, c⟩⟩
 
 /-! ## Part 3. What it does -/
 theorem phys_is (a : Nat) : phys a = a - KV := rfl
@@ -125,34 +125,23 @@ theorem entry_bits {f : Nat} (h : f < 2 ^ 40) : (f * 4096 + 35).testBit 0 = true
   refine ⟨bit_is ?_, bit_is ?_, bit_is ?_, bit_is ?_, bit_is ?_, ?_⟩
   any_goals (first | simp only [Bool.toNat_true] | simp only [Bool.toNat_false]); omega
   unfold X86.frame; omega
-/-- **Low addresses are mapped to themselves**, as long as the first entry of the top table leads to the table in frame `f` -/
-theorem low_walk {M : X86.PMem} {f a : Nat} (T : KTab M) (hf : f < 2 ^ 40) (h1 : M (4092 * 512) = f * 4096 + 35) (h2 : M (f * 512) = 4093 * 4096 + 35) (h : a < 2 ^ 30) : ∃ u, X86.walk M 4 4092 a = some ⟨a, true, u, true, true⟩ := by
+/-- **Low addresses are mapped to themselves**, with the kernel's rights, as long as the first entry of the top table leads to the table in frame `f` -/
+theorem low_walk {M : X86.PMem} {f a : Nat} (T : KTab M) (hf : f < 2 ^ 40) (h1 : M (4092 * 512) = f * 4096 + 35) (h2 : M (f * 512) = 4093 * 4096 + 35) (h : a < 2 ^ 30) : ∃ u, X86.walk M 4 4092 a = some ⟨a, decide (2097152 ≤ a), u, decide (a < 2097152), true⟩ := by
   have i3 : X86.ix a 3 = 0 := by unfold X86.ix; rw [show 2 ^ (12 + 9 * 3) = 549755813888 from rfl]; omega
   have i2 : X86.ix a 2 = 0 := by unfold X86.ix; rw [show 2 ^ (12 + 9 * 2) = 1073741824 from rfl]; omega
   have i1 : X86.ix a 1 = a / 2097152 := by unfold X86.ix; rw [show 2 ^ (12 + 9 * 1) = 2097152 from rfl]; omega
-  have hi : a / 2097152 < 512 := by omega
   obtain ⟨f0, f7, f1, f63, f5, fr⟩ := entry_bits hf
   obtain ⟨g0, g7, g1, g63, g5, gr⟩ := entry_bits (f := 4093) (by decide)
   rw [walk_succ, i3, show M (4092 * 512 + 0) = _ from h1]
   simp only [f0, f7, f1, f63, f5, fr]
   rw [walk_succ, i2, show M (f * 512 + 0) = _ from h2]
   simp only [g0, g7, g1, g63, g5, gr]
-  rw [walk_succ, i1, T.l2 _ hi]
-  generalize hq : a / 2097152 = q at hi
-  have b0 : (q * 2097152 + 227).testBit 0 = true := bit_is (by simp only [Bool.toNat_true]; omega)
-  have b7 : (q * 2097152 + 227).testBit 7 = true := bit_is (by simp only [Bool.toNat_true]; omega)
-  have b1 : (q * 2097152 + 227).testBit 1 = true := bit_is (by simp only [Bool.toNat_true]; omega)
-  have b5 : (q * 2097152 + 227).testBit 5 = true := bit_is (by simp only [Bool.toNat_true]; omega)
-  have b6 : (q * 2097152 + 227).testBit 6 = true := bit_is (by simp only [Bool.toNat_true]; omega)
-  have b63 : (q * 2097152 + 227).testBit 63 = false := bit_is (by simp only [Bool.toNat_false]; omega)
-  have fr : X86.frame (q * 2097152 + 227) = q * 512 := by unfold X86.frame; omega
-  simp only [b0, b7, b1, b5, b6, b63, fr]
-  have al : ¬ (q * 512 / 2 % 2 ^ (9 * 1 - 1) ≠ 0) := by omega
-  have pa : q * 512 * 4096 / 2 ^ (12 + 9 * 1) * 2 ^ (12 + 9 * 1) + a % 2 ^ (12 + 9 * 1) = a := by rw [show 2 ^ (12 + 9 * 1) = 2097152 from rfl]; omega
-  simp [al, pa]
-theorem low_kern {M : X86.PMem} {f a : Nat} (T : KTab M) (hf : f < 2 ^ 40) (h1 : M (4092 * 512) = f * 4096 + 35) (h2 : M (f * 512) = 4093 * 4096 + 35) (h : a < 2 ^ 30) (acc) : X86.kern M 4092 a acc = some a := by
+  rw [kwalk2 T h i1 rfl]
+  simp
+theorem low_kern {M : X86.PMem} {f a : Nat} (T : KTab M) (hf : f < 2 ^ 40) (h1 : M (4092 * 512) = f * 4096 + 35) (h2 : M (f * 512) = 4093 * 4096 + 35) (h : a < 2 ^ 30) (acc) (k : kmay a acc = true) : X86.kern M 4092 a acc = some a := by
   obtain ⟨u, w⟩ := low_walk T hf h1 h2 h
-  unfold X86.kern; rw [w, if_pos (.inl (by omega))]; simp
+  unfold X86.kern; rw [w, if_pos (.inl (by omega))]
+  cases acc <;> simp_all [kmay]
 /-- **The loader has started the kernel**: 32 bits, paging off, the first instruction is next, and memory contains the code, its data and the kernel's own page tables.  Nothing is asked of EFER, CR4 or any other register -/
 structure Loaded (F : Front) (A : Book) (t : List (List Nat)) (s : State) : Prop where
   prog : s.x.p.prog = none
@@ -174,22 +163,22 @@ structure Ready (A : Book) (s0 s : State) : Prop where
   port : s.x.p.port = s0.x.p.port
 section
 variable {F : Front} {A : Book} {t : List (List Nat)} {s s0 : State} {k : Nat} {m : Word → BitVec 8}
-/-- a state at instruction `k`, whose address is `ad k`: every low address leads to itself -/
+/-- a state at instruction `k`, whose address is `ad k`: every low address leads to itself, where the kernel may use it so -/
 structure Pos (ad : Nat → Word) (k : Nat) (s0 s : State) : Prop where
   prog : s.x.p.prog = none
   ip : s.x.p.ip = ad k
   wide : s.wide = decide (13 ≤ k)
   mem : s.x.p.st.mem = s0.x.p.st.mem
   port : s.x.p.port = s0.x.p.port
-  lin : ∀ a, a < 2 ^ 30 → ∀ acc, s.lin a acc = some a
-theorem byte_at {ad : Nat → Word} (P : Pos ad k s0 s) {a : Nat} (h : a < 2 ^ 30) (acc) : s.byte a acc = some (s0.x.p.st.mem (W (KV + a))).toNat := by
+  lin : ∀ a, a < 2 ^ 30 → ∀ acc, kmay a acc = true → s.lin a acc = some a
+theorem byte_at {ad : Nat → Word} (P : Pos ad k s0 s) {a : Nat} (h : a < 2 ^ 30) (acc) (k : kmay a acc = true) : s.byte a acc = some (s0.x.p.st.mem (W (KV + a))).toNat := by
   unfold State.byte
-  rw [P.lin a h acc, Option.bind_some, if_pos h, P.mem]
+  rw [P.lin a h acc k, Option.bind_some, if_pos h, P.mem]
 theorem read_at {ad : Nat → Word} (P : Pos ad k s0 s) : ∀ (n a : Nat), a + n ≤ 2 ^ 30 → s.read n a = some (rdN s0.x.p.st.mem n (W (KV + a)))
   | 0, a, _ => rfl
   | n + 1, a, h => by
     unfold State.read rdN
-    rw [byte_at P (by omega), read_at P n (a + 1) (by omega), show W (KV + a) + 1 = W (KV + (a + 1)) from OneCpu.W_add (KV + a) 1]
+    rw [byte_at P (by omega) _ rfl, read_at P n (a + 1) (by omega), show W (KV + a) + 1 = W (KV + (a + 1)) from OneCpu.W_add (KV + a) 1]
     rfl
 theorem loc_le (F : Front) {a b : Nat} (h : a ≤ b) : F.loc a ≤ F.loc b := by
   unfold Front.loc
@@ -222,7 +211,7 @@ theorem next_is {ad : Nat → Word} (had : ∀ k, ad k = W (phys (F.loc k))) (Fi
   have co : ∀ j x, t[k][j]? = some x → s.code j = some x := fun j x ex => by
     have := (List.getElem?_eq_some_iff.1 ex).1
     unfold State.code
-    rw [if_pos (by omega), ipn, byte_at P (by omega), show KV + (phys (F.loc k) + j) = F.loc k + j by omega, L.code k _ ev j x ex]
+    rw [if_pos (by omega), ipn, byte_at P (by omega) _ (decide_eq_true (by omega)), show KV + (phys (F.loc k) + j) = F.loc k + j by omega, L.code k _ ev j x ex]
   have d : (if s.wide then decode64 else decode32) s.code = some (i, t[k].length) := by
     rw [P.wide]
     by_cases w : k < 13
@@ -263,12 +252,12 @@ theorem front_runs (Fi : F.Fine A) (Af : A.Fine) (C : agree32 F A t = true) (L :
     unfold run; rw [nx P h e, x, Option.bind_some, r]
   -- a number into a register, while paging is off
   have im : ∀ {k s} {r : Reg} {v : Nat}, Pos ad k s0 s → s.paged = false → k + 1 < 13 → Pos ad (k + 1) s0 (s.set r (W v) (ad (k + 1))) := fun {k s r v} P o h =>
-    ⟨P.prog, rfl, by rw [show (s.set r (W v) _).wide = s.wide from rfl, P.wide]; simp; omega, P.mem, P.port, fun a _ acc => lin_off (paged_of (s' := s) rfl o) a acc⟩
-  have P0 : Pos ad 0 s0 s0 := ⟨L.prog, by rw [L.ip, had]; unfold Front.loc; simp, by rw [L.narrow]; rfl, rfl, rfl, fun a _ acc => lin_off L.off a acc⟩
+    ⟨P.prog, rfl, by rw [show (s.set r (W v) _).wide = s.wide from rfl, P.wide]; simp; omega, P.mem, P.port, fun a _ acc _ => lin_off (paged_of (s' := s) rfl o) a acc⟩
+  have P0 : Pos ad 0 s0 s0 := ⟨L.prog, by rw [L.ip, had]; unfold Front.loc; simp, by rw [L.narrow]; rfl, rfl, rfl, fun a _ acc _ => lin_off L.off a acc⟩
   -- cli
   obtain ⟨s1, h1⟩ : ∃ s1, s1 = s0.goto (ad 1) := ⟨_, rfl⟩
   have o1 : s1.paged = false := paged_of (by rw [h1]; rfl) L.off
-  have P1 : Pos ad 1 s0 s1 := ⟨by rw [h1]; exact L.prog, by rw [h1]; rfl, by rw [h1]; show s0.wide = _; rw [L.narrow]; rfl, by rw [h1]; rfl, by rw [h1]; rfl, fun a _ acc => lin_off o1 a acc⟩
+  have P1 : Pos ad 1 s0 s1 := ⟨by rw [h1]; exact L.prog, by rw [h1]; rfl, by rw [h1]; show s0.wide = _; rw [L.narrow]; rfl, by rw [h1]; rfl, by rw [h1]; rfl, fun a _ acc _ => lin_off o1 a acc⟩
   -- the top table into CR3
   obtain ⟨s2, h2⟩ : ∃ s2, s2 = s1.set 0 (W vt) (ad 2) := ⟨_, rfl⟩
   have o2 : s2.paged = false := paged_of (by rw [h2]; rfl) o1
@@ -276,7 +265,7 @@ theorem front_runs (Fi : F.Fine A) (Af : A.Fine) (C : agree32 F A t = true) (L :
   have e2 : s2.low 0 = 16760832 := by rw [h2, low_set (by omega), if_pos rfl]; omega
   obtain ⟨s3, h3⟩ : ∃ s3, s3 = ({ s2 with x := { s2.x with p := { s2.x.p with ip := ad 3, cr3 := W (s2.low 0) } } } : State) := ⟨_, rfl⟩
   have o3 : s3.paged = false := paged_of (by rw [h3]) o2
-  have P3 : Pos ad 3 s0 s3 := ⟨by rw [h3]; exact P2.prog, by rw [h3], by rw [h3]; exact P2.wide, by rw [h3]; exact P2.mem, by rw [h3]; exact P2.port, fun a _ acc => lin_off o3 a acc⟩
+  have P3 : Pos ad 3 s0 s3 := ⟨by rw [h3]; exact P2.prog, by rw [h3], by rw [h3]; exact P2.wide, by rw [h3]; exact P2.mem, by rw [h3]; exact P2.port, fun a _ acc _ => lin_off o3 a acc⟩
   have r3 : s3.x.p.cr3 = W 16760832 := by rw [h3]; exact congrArg W e2
   -- PAE
   obtain ⟨s4, h4⟩ : ∃ s4, s4 = s3.set 0 (W 0x20) (ad 4) := ⟨_, rfl⟩
@@ -285,7 +274,7 @@ theorem front_runs (Fi : F.Fine A) (Af : A.Fine) (C : agree32 F A t = true) (L :
   have e4 : s4.low 0 = 0x20 := by rw [h4, low_set (by decide), if_pos rfl]
   obtain ⟨s5, h5⟩ : ∃ s5, s5 = ({ s4.goto (ad 5) with cr4 := 0x20 } : State) := ⟨_, rfl⟩
   have o5 : s5.paged = false := paged_of (by rw [h5]; rfl) o4
-  have P5 : Pos ad 5 s0 s5 := ⟨by rw [h5]; exact P4.prog, by rw [h5]; rfl, by rw [h5]; exact P4.wide, by rw [h5]; exact P4.mem, by rw [h5]; exact P4.port, fun a _ acc => lin_off o5 a acc⟩
+  have P5 : Pos ad 5 s0 s5 := ⟨by rw [h5]; exact P4.prog, by rw [h5]; rfl, by rw [h5]; exact P4.wide, by rw [h5]; exact P4.mem, by rw [h5]; exact P4.port, fun a _ acc _ => lin_off o5 a acc⟩
   -- EFER
   obtain ⟨s6, h6⟩ : ∃ s6, s6 = s5.set 2 (W 0xc0000080) (ad 6) := ⟨_, rfl⟩
   have o6 : s6.paged = false := paged_of (by rw [h6]; rfl) o5
@@ -303,7 +292,7 @@ theorem front_runs (Fi : F.Fine A) (Af : A.Fine) (C : agree32 F A t = true) (L :
     · rw [h8, low_set (by decide), if_neg (by decide), h7, low_set (by decide), if_pos rfl]
   obtain ⟨s9, h9⟩ : ∃ s9, s9 = ({ s8.goto (ad 9) with efer := 0x900 } : State) := ⟨_, rfl⟩
   have o9 : s9.paged = false := paged_of (by rw [h9]; rfl) o8
-  have P9 : Pos ad 9 s0 s9 := ⟨by rw [h9]; exact P8.prog, by rw [h9]; rfl, by rw [h9]; exact P8.wide, by rw [h9]; exact P8.mem, by rw [h9]; exact P8.port, fun a _ acc => lin_off o9 a acc⟩
+  have P9 : Pos ad 9 s0 s9 := ⟨by rw [h9]; exact P8.prog, by rw [h9]; rfl, by rw [h9]; exact P8.wide, by rw [h9]; exact P8.mem, by rw [h9]; exact P8.port, fun a _ acc _ => lin_off o9 a acc⟩
   -- paging
   obtain ⟨s10, h10⟩ : ∃ s10, s10 = s9.set 0 (W 0x80010005) (ad 10) := ⟨_, rfl⟩
   have o10 : s10.paged = false := paged_of (by rw [h10]; rfl) o9
@@ -322,10 +311,10 @@ theorem front_runs (Fi : F.Fine A) (Af : A.Fine) (C : agree32 F A t = true) (L :
     unfold OneCpu.tabs
     rw [if_pos (by omega), show KV + 8 * ((a - KV)/8) = a + 0 by omega]
     exact StartUp.has_num (k := 0) h (fun j lj => by rw [Nat.zero_add]; exact StartUp.le_at 8 v j lj) h4
-  have li : ∀ s : State, s.long → s.paged = true → s.x.p.st.mem = s0.x.p.st.mem → s.x.p.cr3 = W 16760832 → ∀ a, a < 2 ^ 30 → ∀ acc, s.lin a acc = some a := fun s l p m r a h acc => by
+  have li : ∀ s : State, s.long → s.paged = true → s.x.p.st.mem = s0.x.p.st.mem → s.x.p.cr3 = W 16760832 → ∀ a, a < 2 ^ 30 → ∀ acc, kmay a acc = true → s.lin a acc = some a := fun s l p m r a h acc k => by
     unfold State.lin
     rw [p, if_pos rfl, if_pos l, m, r, show (W 16760832).toNat / 4096 = 4092 by decide]
-    refine low_kern (f := (phys F.low) / 4096) L.tab (by omega) ?_ ?_ h acc
+    refine low_kern (f := (phys F.low) / 4096) L.tab (by omega) ?_ ?_ h acc k
     · have := tb ptab (phys F.low + 35) (by omega) (by omega) (by omega) (by omega) d3
       rw [show (ptab - KV) / 8 = 4092 * 512 by omega] at this
       rw [this]; omega

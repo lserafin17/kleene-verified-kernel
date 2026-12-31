@@ -16,15 +16,15 @@ def ofPic (X : X86.PMem) (y : Lay) (v : Array Nat) : Cpu :=
   ⟨X, heap (v.extract 28 46) v[19]! v[46]!, fn (v.extract 1 17), 0, 0, v[17]! == 1, v[18]! == 1, v[19]!, fun a => v[20 + (a - (y.top - 64)) / 8]!, .kern v[0]!⟩
 /-- the layout that the linker has chosen, if it is as `Lay` demands -/
 def lay (kv top : Nat) (loc : Array Nat) : Option Lay :=
-  let f := fun pc => let a := loc.getD pc 0; if KV ≤ a ∧ a + 16 ≤ KV + 4092 * 4096 then a else KV
-  if h : kv + 32 = KV + 4096 * 4096 ∧ KV + 65536 ≤ top ∧ top ≤ KV + 4092 * 4096 ∧ top % 16 = 0 ∧ (List.range 71).all (fun pc => f pc = loc.getD pc 0) then
-    some ⟨kv, top, 65536, 60000, f, h.1, h.2.1, h.2.2.1, fun pc => by simp only [f]; split <;> omega, h.2.2.2.1, by decide, by omega⟩
+  let f := fun pc => let a := loc.getD pc 0; if KV ≤ a ∧ a + 16 ≤ KV + 2097152 then a else KV
+  if h : kv + 32 = KV + 4096 * 4096 ∧ KV + 2097152 + 65536 ≤ top ∧ top ≤ KV + 4092 * 4096 ∧ top % 16 = 0 ∧ (List.range 71).all (fun pc => f pc = loc.getD pc 0) then
+    some ⟨kv, top, 65536, 60000, f, h.1, h.2.1, h.2.2.1, fun pc => by simp only [f]; split <;> komega, h.2.2.2.1, by decide, by komega⟩
   else none
 /-- the kernel's own tables, as QEMU has them in its memory -/
 def tables (v : Array Nat) : X86.PMem := fun k =>
   if k = 4092 * 512 + 511 then v[2]! else if k = 4094 * 512 + 510 then v[3]! else if k / 512 = 4093 then v[4 + k % 512]! else 0
 /-- `KTab`, computed -/
-def isKTab (X : X86.PMem) : Bool := X (4092 * 512 + 511) = kent && X (4094 * 512 + 510) = 4093 * 4096 + 35 && (List.range 512).all fun i => X (4093 * 512 + i) = i * 2097152 + 227
+def isKTab (X : X86.PMem) : Bool := X (4092 * 512 + 511) = kent && X (4094 * 512 + 510) = 4093 * 4096 + 35 && (List.range 512).all fun i => X (4093 * 512 + i) = kpage i
 partial def main : IO UInt32 := do
   let inp ← IO.getStdin
   let mut y := lay0

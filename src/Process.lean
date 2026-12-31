@@ -2505,10 +2505,10 @@ theorem system_disjoint (R : Reached p X H0 s) {q q' va va' pa pa' a a'} (l : li
   rintro rfl rfl
   exact G.wx (T.space q l) (T.space q' l') h h'
 /-- **The kernel is in every address space, for itself only.**  If the start-up code has written the kernel's own tables (`KTab`), then with the page
-    tables of any process the kernel reaches the first gigabyte of the physical memory at `KV`, for reading, writing and
-    executing; and the process itself finds nothing there. -/
+    tables of any process the kernel reaches the first gigabyte of the physical memory at `KV`, with the rights that `kmay` says: it can read all of it,
+    execute only its code, and write only what isn't code; and the process itself finds nothing there. -/
 theorem system_kernel (R : Reached p X H0 s) (T : KTab X) {q} (l : live p s.2 q) :
-    (∀ a acc, a < 2 ^ 30 → kern (machine s.1 p s.2) (cr3 p s.2 q) (KV + a) acc = some a) ∧ ∀ va acc, KV ≤ va → va < 2 ^ 64 → view p s q va acc = none := by
+    (∀ a acc, a < 2 ^ 30 → kern (machine s.1 p s.2) (cr3 p s.2 q) (KV + a) acc = if kmay a acc then some a else none) ∧ ∀ va acc, KV ≤ va → va < 2 ^ 64 → view p s q va acc = none := by
   obtain ⟨S, rfl, K⟩ := R.sys
   have l := K.live.1 l
   obtain ⟨⟨hr, w, o⟩, G⟩ := And.intro (K.good.1.space q l) K.good.2

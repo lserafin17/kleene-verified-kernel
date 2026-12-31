@@ -232,7 +232,7 @@ theorem reads_of {cs : List (Nat × Nat)} {r0 r1 : Nat} {l : List (Linked.Place 
     obtain ⟨g3, g4⟩ := rg _ n1
     rw [le_len] at g4
     have hz := has_same (H _ n1) s g3 (by rw [le_len]; exact g4) (by omega)
-    refine ⟨OneCpu.rdN_of 8 k.1 k.2 n2 fun j lj => BitVec.eq_of_toNat_eq ?_, V.may (by omega) (by omega) .read⟩
+    refine ⟨OneCpu.rdN_of 8 k.1 k.2 n2 fun j lj => BitVec.eq_of_toNat_eq ?_, V.read (by omega) (by omega)⟩
     rw [hz j _ (le_at 8 k.2 j lj), BitVec.toNat_ofNat]
 /-- each piece ends before the next one begins -/
 def chain : List (Nat × List Nat) → Bool

@@ -45,16 +45,16 @@ structure Spots where
   hi : Nat
   atop : Nat
   aroom : Nat
-/-- a piece of code of the kernel's own: `n` instructions, below the page tables -/
-def Own (t : Place) (n : Nat) : Prop := t.2.length = n ∧ t.2.all (fun n => decide (0 < n)) = true ∧ KV ≤ t.1 ∧ t.top + 16 ≤ KV + 4092 * 4096
+/-- a piece of code of the kernel's own: `n` instructions, where the kernel can execute -/
+def Own (t : Place) (n : Nat) : Prop := t.2.length = n ∧ t.2.all (fun n => decide (0 < n)) = true ∧ KV ≤ t.1 ∧ t.top + 16 ≤ KV + 2097152
 instance (t n) : Decidable (Own t n) := by unfold Own; infer_instance
 /-- **What is asked of the addresses**, by themselves: all of it is computed -/
 structure Spots.Fine (S : Spots) (N : Nat) : Prop where
   us : Own S.us 79
   ps : Own S.ps 22
   ss : Own S.ss 2
-  int : KV + 96 ≤ S.int ∧ S.int ≤ S.atop ∧ S.int % 16 = 0 ∧ S.atop - S.aroom ≤ S.int - 96
-  all : KV + S.aroom ≤ S.atop ∧ S.atop ≤ KV + 4092 * 4096 ∧ S.atop % 16 = 0 ∧ 96 ≤ S.aroom
+  int : KV + 2097152 + 96 ≤ S.int ∧ S.int ≤ S.atop ∧ S.int % 16 = 0 ∧ S.atop - S.aroom ≤ S.int - 96
+  all : KV + 2097152 + S.aroom ≤ S.atop ∧ S.atop ≤ KV + 4092 * 4096 ∧ S.atop % 16 = 0 ∧ 96 ≤ S.aroom
   own : S.atop - S.aroom ≤ S.lo ∧ S.hi ≤ S.atop ∧ S.lo + N + 16 ≤ S.hi ∧ S.hi % 8 = 0
   ksp : S.atop - S.aroom ≤ S.ksp ∧ S.ksp + 8 ≤ S.atop ∧ S.ksp % 8 = 0
   sep : (S.int ≤ S.lo ∨ S.hi ≤ S.int - 96) ∧ (S.int ≤ S.ksp ∨ S.ksp + 8 ≤ S.int - 96) ∧ (S.ksp + 8 ≤ S.lo ∨ S.hi ≤ S.ksp)
@@ -62,18 +62,18 @@ structure Spots.Fine (S : Spots) (N : Nat) : Prop where
   free : Linked.free (S.us :: S.ps :: S.ss :: S.T) (S.ss.at 2) = true
   table : Linked.sepAll S.T = true ∧ Linked.clear S.T S.hi N = true ∧ (S.T.all fun t => decide (KV ≤ t.1) && decide (t.top + 16 ≤ KV + 2 ^ 30)) = true
 instance (S : Spots) (N) : Decidable (S.Fine N) :=
-  decidable_of_iff (Own S.us 79 ∧ Own S.ps 22 ∧ Own S.ss 2 ∧ (KV + 96 ≤ S.int ∧ S.int ≤ S.atop ∧ S.int % 16 = 0 ∧ S.atop - S.aroom ≤ S.int - 96) ∧ (KV + S.aroom ≤ S.atop ∧ S.atop ≤ KV + 4092 * 4096 ∧ S.atop % 16 = 0 ∧ 96 ≤ S.aroom) ∧
+  decidable_of_iff (Own S.us 79 ∧ Own S.ps 22 ∧ Own S.ss 2 ∧ (KV + 2097152 + 96 ≤ S.int ∧ S.int ≤ S.atop ∧ S.int % 16 = 0 ∧ S.atop - S.aroom ≤ S.int - 96) ∧ (KV + 2097152 + S.aroom ≤ S.atop ∧ S.atop ≤ KV + 4092 * 4096 ∧ S.atop % 16 = 0 ∧ 96 ≤ S.aroom) ∧
     (S.atop - S.aroom ≤ S.lo ∧ S.hi ≤ S.atop ∧ S.lo + N + 16 ≤ S.hi ∧ S.hi % 8 = 0) ∧ (S.atop - S.aroom ≤ S.ksp ∧ S.ksp + 8 ≤ S.atop ∧ S.ksp % 8 = 0) ∧
     ((S.int ≤ S.lo ∨ S.hi ≤ S.int - 96) ∧ (S.int ≤ S.ksp ∨ S.ksp + 8 ≤ S.int - 96) ∧ (S.ksp + 8 ≤ S.lo ∨ S.hi ≤ S.ksp)) ∧
     Linked.sepAll (S.us :: S.ps :: S.ss :: S.T.filter fun t => !t.2.isEmpty) = true ∧ Linked.free (S.us :: S.ps :: S.ss :: S.T) (S.ss.at 2) = true ∧ Linked.sepAll S.T = true ∧ Linked.clear S.T S.hi N = true ∧ (S.T.all fun t => decide (KV ≤ t.1) && decide (t.top + 16 ≤ KV + 2 ^ 30)) = true)
     ⟨fun ⟨a, b, c, d, e, f, g, h, i, j, k⟩ => ⟨a, b, c, d, e, f, g, h, i, j, k⟩, fun ⟨a, b, c, d, e, f, g, h, i, j, k⟩ => ⟨a, b, c, d, e, f, g, h, i, j, k⟩⟩
-theorem Own.at {t : Place} {n : Nat} (h : Own t n) (pc : Nat) : KV ≤ t.at pc ∧ t.at pc + 16 ≤ KV + 4092 * 4096 := by
+theorem Own.at {t : Place} {n : Nat} (h : Own t n) (pc : Nat) : KV ≤ t.at pc ∧ t.at pc + 16 ≤ KV + 2097152 := by
   obtain ⟨_, _, h1, h2⟩ := h
   have := Linked.take_sum t.2 pc
   unfold Place.at; unfold Place.top at h2; omega
 /-- the layout of `user`'s code and of the stacks -/
 def Spots.u (S : Spots) {N : Nat} (ok : S.Fine N) : ULay where
-  int := ⟨kvA, S.int, 96, 0, S.us.at, rfl, ok.int.1, Nat.le_trans ok.int.2.1 ok.all.2.1, ok.us.at, ok.int.2.2.1, by decide, Nat.le_trans (Nat.le_add_left _ _) ok.int.1⟩
+  int := ⟨kvA, S.int, 96, 0, S.us.at, rfl, by have := ok.int.1; omega, Nat.le_trans ok.int.2.1 ok.all.2.1, ok.us.at, ok.int.2.2.1, by decide, Nat.le_trans (Nat.le_add_left _ _) ok.int.1⟩
   all := ⟨kvA, S.atop, S.aroom, 0, S.us.at, rfl, ok.all.1, ok.all.2.1, ok.us.at, ok.all.2.2.1, by have := ok.all.2.2.2; omega, Nat.le_trans (Nat.le_add_left _ _) ok.all.1⟩
   kv := rfl
   ksp := S.ksp
@@ -98,9 +98,10 @@ def Spots.whole (S : Spots) {N : Nat} (ok : S.Fine N) (p : X86.Asm.program) : Li
 def Spots.code (S : Spots) {N : Nat} (ok : S.Fine N) (p : X86.Asm.program) : XCode := Linked.codeOf (S.whole ok p)
 /-- the program ends behind the `call` -/
 def Spots.stop (S : Spots) : End := ⟨W (S.ss.at 2)⟩
-/-- the calls of external functions go where these are, and `heart`, which is number `h`, is the kernel's structure -/
+/-- the calls of external functions go where these are, and `heart`, which is number `h`, is the kernel's structure; and compiled functions are where the kernel can execute -/
 def Spots.gatesOK (S : Spots) (h : Nat) (p : X86.Asm.program) : Bool := (p.prog_defs.zip S.T).all fun x => (decide (posToNat x.1.1 ≠ h) || decide (x.2.1 = kvA)) && match x.1.2 with
   | .Gfun (.External ef) => if ef = userF then decide (x.2.1 = S.us.at entry) else if ef = putF then decide (x.2.1 = S.ps.at (Call.put 0).start) else if ef = getF then decide (x.2.1 = S.ps.at Call.get.start) else decide (x.2.1 = S.ps.at Call.rest.start)
+  | .Gfun (.Internal _) => decide (x.2.top + 16 ≤ KV + 2097152)
   | _ => true
 /-- **What the start-up code leaves**, just before its last two instructions: these come next, in the kernel; the direction flag is clear, and CR3 names the kernel's own page tables, which are in memory;
     and the kernel's structure contains zeros and, in its last 8192 words, the image of the first program.  Nothing is asked of the registers, rsp included, and of other memory -/
@@ -246,15 +247,27 @@ theorem linked_waits_at (ok : S.Fine N) (fa : @Fair S.stop p) (Ck : Checks cf N 
     rw [show Place.at S.ss 0 = S.ss.1 by unfold Place.at; simp] at a0
     rw [W_nat (by omega), W_nat (by omega)]; omega
   · unfold OneCpu.tabs; rw [if_pos (by omega)]
-  · have := of_decide_eq_true h; omega
-  · have := of_decide_eq_true h; omega
+  · have := of_decide_eq_true h; komega
+  · have := of_decide_eq_true h; komega
   · cases c : Loads.code p sb (Linked.base S.T) (Linked.off S.T) (Linked.adr S.T) a with
     | none => exact absurd c h
     | some x =>
       obtain ⟨fb, j, a3, l, ne⟩ := Loads.code_at ld P c
-      have := all1 (fn ne)
-      unfold Linked.room at l; unfold Place.top at this
-      rw [a3, W_nat (by unfold Linked.base; omega)]; unfold Linked.base; omega
+      have a1 := all1 (fn ne)
+      have : (Linked.tb S.T fb).top + 16 ≤ KV + 2097152 := by
+        have q := ne
+        unfold Loads.body at q
+        split at q
+        · next f hf =>
+          obtain ⟨id, _, _, m⟩ := gt (Linked.fun_def hf)
+          have q := List.all_eq_true.1 G _ m
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at q
+          exact q.2
+        · exact absurd rfl q
+      unfold Linked.room at l; unfold Place.top at this a1
+      have b1 : (Linked.base S.T fb + j) + 16 ≤ KV + 2097152 := Nat.le_trans (by unfold Linked.base; omega) this
+      have b2 : KV ≤ Linked.base S.T fb + j := Nat.le_trans a1.1 (Nat.le_add_right _ _)
+      rw [a3, W_nat (Nat.lt_of_le_of_lt (Nat.le_trans (Nat.le_add_right _ 16) b1) (by decide))]; exact ⟨b2, b1⟩
   · -- compiled code
     obtain ⟨fb, j, a3, l⟩ := Loads.code_no h
     have ne := Loads.flat_body l

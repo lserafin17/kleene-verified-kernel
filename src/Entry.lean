@@ -25,6 +25,8 @@ set_option linter.deprecated false
 namespace MIR.Calls.Paging.Process.Trap.Entry
 open MIR X86
 
+/-- `omega` for addresses that are compared with two multiples of a page above `KV`: with the number `KV` behind a variable, which it doesn't compute with -/
+macro "komega" : tactic => `(tactic| ((try generalize KV = K at *); omega))
 /-! ## Part 1. The machine code -/
 /-- The instructions that are needed.  `r` is the number of a general register (0 to 15 in the order of `frame`: rax, rbx, rcx,
     rdx, rsi, rdi, rbp, rsp, r8 to r15), `c` a word of the kernel's structure, `l` a place in the list of instructions. -/
@@ -87,7 +89,7 @@ structure Cpu where
   mode : Mode
 /-- where things are: the address of the kernel's structure, the top of the kernel's stack (which the processor knows from the
     task state segment), its size, and how much of it compiled code needs, all in bytes; and the address of each instruction.  All this is
-    at `KV` and above, the frames are at 16 MB of the physical memory, and the rest is below the kernel's own tables. -/
+    at `KV` and above: the code in the first two megabytes, which can't be written, the stack behind them, where nothing can be executed, and below the kernel's own tables, and the frames at 16 MB. -/
 structure Lay where
   kv : Nat
   top : Nat
@@ -95,9 +97,9 @@ structure Lay where
   need : Nat
   loc : Nat → Nat
   frames : kv + 32 = KV + 4096 * 4096
-  low : KV + room ≤ top
+  low : KV + 2097152 + room ≤ top
   high : top ≤ KV + 4092 * 4096
-  code : ∀ pc, KV ≤ loc pc ∧ loc pc + 16 ≤ KV + 4092 * 4096
+  code : ∀ pc, KV ≤ loc pc ∧ loc pc + 16 ≤ KV + 2097152
   align : top % 16 = 0
   fits : need + 96 ≤ room
   below : room ≤ top
@@ -160,9 +162,9 @@ def deliver (y : Lay) (s : Cpu) (e : Event) (cs ss err : Nat) : Cpu :=
   { s with g := upd s.g 7 (if b then y.top - 48 else y.top - 40), stk := if b then upd k (y.top - 48) err else k, df := s.fl.testBit 10, zf := s.fl.testBit 6, mode := .kern (idt v).1 }
 
 /-! ## Part 3. Steps of the machine -/
-/-- **The kernel finds itself**: with these page tables it reaches the first gigabyte of the physical memory at `KV`, in every way.  Its code, stack and structure are there,
-    and the tables that the processor needs for an interrupt. -/
-def Sees (p : Nat) (X : PMem) (h : Heap Val) (cr3 : Nat) : Prop := ∀ a, a < 2 ^ 30 → ∀ acc, kern (machine X p h) (cr3 / 4096) (KV + a) acc = some a
+/-- **The kernel finds itself**: with these page tables it reaches the first gigabyte of the physical memory at `KV`, with the rights that `kmay` says, no less and no more: it can't write to its code, nor execute anything else.
+    Its code, stack and structure are there, and the tables that the processor needs for an interrupt. -/
+def Sees (p : Nat) (X : PMem) (h : Heap Val) (cr3 : Nat) : Prop := ∀ a, a < 2 ^ 30 → ∀ acc, kern (machine X p h) (cr3 / 4096) (KV + a) acc = if kmay a acc then some a else none
 /-- The kernel's code calls a compiled function correctly: the first argument is the kernel's structure, the stack is aligned
     and has enough room, and the direction flag is clear; and the function finds the kernel's memory **at every moment, whatever it writes to that
     memory**, page tables of programs included. -/
@@ -238,14 +240,19 @@ inductive Leads (y : Lay) (p : Nat) (Q : Cpu → Prop) : Cpu → Prop
 section
 variable {y : Lay} {p : Nat} {Q : Cpu → Prop}
 theorem KStep.kern {s o} (h : KStep y p s o) : ∃ l, s.mode = .kern l := by cases h <;> exact ⟨_, ‹_›⟩
-theorem Sees.at {s : Cpu} (V : Sees p s.X s.h s.cr3) {va} (a) (l : KV ≤ va) (h : va < KV + 2 ^ 30) : s.at p va a = true := by
+theorem Sees.at {s : Cpu} (V : Sees p s.X s.h s.cr3) {va} (a) (l : KV + 2097152 ≤ va) (h : va < KV + 2 ^ 30) (n : a ≠ .exec := by nofun) : s.at p va a = true := by
   unfold Cpu.at
   have := V (va - KV) (by omega) a
-  rw [show KV + (va - KV) = va by omega] at this
+  rw [show KV + (va - KV) = va by omega, if_pos (kmay_data (by omega) n)] at this
+  rw [this]; exact beq_self_eq_true _
+theorem Sees.at_code {s : Cpu} (V : Sees p s.X s.h s.cr3) {va} (a) (l : KV ≤ va) (h : va < KV + 2097152) (n : a ≠ .write := by nofun) : s.at p va a = true := by
+  unfold Cpu.at
+  have := V (va - KV) (by omega) a
+  rw [show KV + (va - KV) = va by omega, if_pos (kmay_code (by omega) n)] at this
   rw [this]; exact beq_self_eq_true _
 theorem Sees.fetch {s : Cpu} (V : Sees p s.X s.h s.cr3) (pc) : ∀ b, b < 16 → s.at p (y.loc pc + b) .exec = true := fun b h => by
   have := y.code pc
-  exact V.at _ (by omega) (by omega)
+  exact V.at_code _ (by omega) (by omega)
 /-- memory is the machine's outside of the kernel's frames, whatever is in the kernel's structure -/
 theorem machine_phys (X : PMem) (p h) : ∃ m, machine X p h = phys X m := by
   refine ⟨fun j => num h (p + 4 + j), funext fun k => ?_⟩
@@ -258,10 +265,10 @@ theorem own_sees {X : PMem} (T : KTab X) (h : Heap Val) : Sees p X h kcr3 := fun
   rw [e]; exact T.kern m l acc
 /-- **The two views of the frames agree.**  Word `k` of the frames is at word `4 + k` of the kernel's structure, where compiled code finds it; and that address leads to the
     physical word `2097152 + k`, where `machine`, and so the processor when it translates addresses, finds it. -/
-theorem Sees.frame_word {X : PMem} {h : Heap Val} {cr3 k : Nat} (V : Sees p X h cr3) (y : Lay) (hk : k < 131072) (acc) :
+theorem Sees.frame_word {X : PMem} {h : Heap Val} {cr3 k : Nat} (V : Sees p X h cr3) (y : Lay) (hk : k < 131072) (acc) (n : acc ≠ .exec) :
     kern (machine X p h) (cr3 / 4096) (y.kv + 8 * (4 + k)) acc = some (8 * (2097152 + k)) := by
   have := y.frames
-  rw [show y.kv + 8 * (4 + k) = KV + 8 * (2097152 + k) by omega]; exact V _ (by omega) acc
+  rw [show y.kv + 8 * (4 + k) = KV + 8 * (2097152 + k) by omega]; exact (V _ (by omega) acc).trans (if_pos (kmay_data (by omega) n))
 /-- `frame` isn't part of any page table -/
 theorem machine_fr {X : PMem} {h : Heap Val} {i n : Nat} : machine X p (hset h (p + fr i) (.int (Int.ofNat n))) = machine X p h := funext fun k => by
   by_cases c : 2097152 ≤ k ∧ k < 2097152 + 131072
@@ -269,14 +276,16 @@ theorem machine_fr {X : PMem} {h : Heap Val} {i n : Nat} : machine X p (hset h (
   · rw [machine_out c, machine_out c]
 theorem Sees.set {X : PMem} {h : Heap Val} {cr3 i n : Nat} (V : Sees p X h cr3) : Sees p X (hset h (p + fr i) (.int (Int.ofNat n))) cr3 := by
   unfold Sees; rw [machine_fr]; exact V
-theorem at_five {s : Cpu} (V : Sees p s.X s.h s.cr3) {a} (h1 : KV ≤ a) (h2 : a + 40 ≤ KV + 2 ^ 30) : (List.range 5).all (fun i => s.at p (a + 8 * i) .read) = true :=
+theorem at_five {s : Cpu} (V : Sees p s.X s.h s.cr3) {a} (h1 : KV + 2097152 ≤ a) (h2 : a + 40 ≤ KV + 2 ^ 30) : (List.range 5).all (fun i => s.at p (a + 8 * i) .read) = true :=
   List.all_eq_true.2 fun i hi => by have := List.mem_range.1 hi; exact V.at _ (by omega) (by omega)
 theorem and_third {A B C D : Prop} (h : A ∧ B ∧ D) (c : C) : A ∧ B ∧ C ∧ D := ⟨h.1, h.2.1, c, h.2.2⟩
-theorem Lay.fr_in (y : Lay) {i} (hi : i < 18) : KV ≤ y.kv + 8 * fr i ∧ y.kv + 8 * fr i < KV + 2 ^ 30 := by
+theorem Lay.fr_in (y : Lay) {i} (hi : i < 18) : KV + 2097152 ≤ y.kv + 8 * fr i ∧ y.kv + 8 * fr i < KV + 2 ^ 30 := by
   have := y.frames; unfold fr; omega
-theorem Lay.on_in {y : Lay} {a} (h : y.on a = true) : KV ≤ a ∧ a < KV + 2 ^ 30 := by
+theorem Lay.on_in {y : Lay} {a} (h : y.on a = true) : KV + 2097152 ≤ a ∧ a < KV + 2 ^ 30 := by
   have := y.low; have := y.high
   unfold Lay.on at h; rw [decide_eq_true_eq] at h; omega
+theorem Lay.low96 (y : Lay) {b : Nat} (T : y.top = b + 96) : KV + 2097152 ≤ b := by
+  have := y.low; have := y.fits; komega
 theorem Leads.one {s pc i} (V : Sees p s.X s.h s.cr3) (m : s.mode = .kern pc) (c : code[pc]? = some i) (b : i.simple = true)
     (h : ∃ s', exec y p pc s i = some s' ∧ Leads y p Q s') : Leads y p Q s := by
   obtain ⟨s', e, l⟩ := h
@@ -503,7 +512,8 @@ theorem leave_run {X : PMem} {h : Heap Val} {g stk f : Nat → Nat} {ip fl cr3 c
     refine .one V rfl rfl rfl ⟨_, if_pos (and_third ?_ (at_five ?_ ?_ ?_)), ?_⟩
     rotate_left
     · exact V
-    · show KV ≤ _; simp only [upd_at, reduceIte, Nat.reduceEqDiff, a1]; have := y.low; have := y.fits; omega
+    · refine Nat.le_trans (m := b + 56) (Nat.le_trans (y.low96 T) (Nat.le_add_right _ _)) (Nat.le_of_eq ?_)
+      simp only [upd_at, reduceIte, Nat.reduceEqDiff, a1]
     · refine Nat.le_trans (Nat.le_of_eq (m := b + 56 + 40) ?_) ?_
       · simp only [upd_at, reduceIte, Nat.reduceEqDiff, a1]
       · have := y.high; omega
@@ -1179,10 +1189,10 @@ end
 
 /-! ## Part 7. Examples -/
 /-- the start is possible: there is a place for everything, and a machine that starts -/
-def lay0 : Lay := ⟨KV + 16777184, KV + 2097152, 65536, 60000, fun pc => KV + 1048576 + 16 * (pc % 100), rfl, by decide, by decide, fun pc => by omega, by decide, by decide, by decide⟩
+def lay0 : Lay := ⟨KV + 16777184, KV + 2162688, 65536, 60000, fun pc => KV + 1572864 + 16 * (pc % 100), rfl, by decide, by decide, fun pc => by omega, by decide, by decide, by decide⟩
 example (p : Nat) (img : Nat → Nat) (h : ∀ i, i < 8192 → img i < 2 ^ 64) : ∃ s, Starts lay0 p X2 (image p img) s :=
   have ⟨Im, h0, j⟩ := image_only (p := p) h
-  ⟨⟨X2, h0, fun i => if i = 7 then KV + 2097152 else 4194304, 0, 0, false, false, kcr3, fun _ => 0, .kern 68⟩, tab2, rfl, j, ⟨img, Im⟩, (by decide : 4194304 + 65536 ≤ 2 ^ 47), rfl, rfl, rfl, rfl⟩
+  ⟨⟨X2, h0, fun i => if i = 7 then KV + 2162688 else 4194304, 0, 0, false, false, kcr3, fun _ => 0, .kern 68⟩, tab2, rfl, j, ⟨img, Im⟩, (by decide : 4194304 + 65536 ≤ 2 ^ 47), rfl, rfl, rfl, rfl⟩
 /-- **Why CR3 is changed before the call.**  With the page tables of a program, whose top table is one of the kernel's frames, no state is ready for a call: compiled code that
     fills this frame with zeros loses its own memory. -/
 example (y : Lay) (p : Nat) (s : Cpu) (h : 4096 ≤ s.cr3 / 4096 ∧ s.cr3 / 4096 < 4352) : ¬ Ready y p s := fun r => by
@@ -1190,7 +1200,7 @@ example (y : Lay) (p : Nat) (s : Cpu) (h : 4096 ≤ s.cr3 / 4096 ∧ s.cr3 / 409
   have z : machine s.X p (fun _ => none) (s.cr3 / 4096 * 512 + 511) = 0 := if_pos (by omega)
   unfold kern at v
   rw [walk_succ, show ix (KV + 0) 3 = 511 by decide, z] at v
-  split at v <;> simp at v
+  split at v <;> simp [kmay] at v
 /-- and a program whose page tables don't contain the kernel makes the machine fail -/
 example (y : Lay) (s : Cpu) (u : s.mode = .user) (h : s.cr3 = 4096 * 4096) (z : s.h = fun _ => none) (p : Nat) : Go y p s none := .lost u fun v => by
   have v := v 0 (by decide) .read
@@ -1198,7 +1208,7 @@ example (y : Lay) (s : Cpu) (u : s.mode = .user) (h : s.cr3 = 4096 * 4096) (z : 
   have z : machine s.X p (fun _ => none) (4096 * 4096 / 4096 * 512 + 511) = 0 := if_pos (by omega)
   unfold kern at v
   rw [walk_succ, show ix (KV + 0) 3 = 511 by decide, z] at v
-  split at v <;> simp at v
+  split at v <;> simp [kmay] at v
 /-- the timer's vector, used by a program itself, is an error and not the timer, and nobody can pretend that something was typed (`int 36`); and so is every other one but 128 -/
 example : (Event.int 32).why = 2 ∧ (idt (Event.int 32).vec.1).1 = 10 ∧ (Event.int 36).why = 2 := by decide
 /-- flags with privileges for input and output, or with interrupts disabled, are not legal -/

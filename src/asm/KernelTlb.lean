@@ -4,6 +4,7 @@
 
   `kernel_remembers`: what `kernel_loaded` in KernelStarts.lean says, for a processor that at each access may use, at each level of the walk through the page tables, whatever the entry has contained at any moment since CR3 was last written.
   `tlb_starts`: the same from `start64` on, whatever the processor remembers then, if the kernel's own page tables were there at all these moments.  `Opt...`: the same with CompCert's optimizations.
+  `WorksT.guarded`: at every moment the page tables let the kernel execute only its code, and write only to what isn't code, so that no step of the kernel can change its code.
   `WorksT.finds`: a program finds in its memory what `Trap.lean` says, wherever the processor has the translation from.
 
   What stays outside: see KernelStarts.lean; and that writing CR3 makes the processor forget all translations, if CR4 has neither PGE nor PCIDE (`long` says so).
@@ -63,7 +64,16 @@ theorem WorksT.finds [End] {X : X86.PMem} {img : Nat → Nat} {u : Trap.Entry.Us
   rw [← V.sees ru va acc]
   unfold Trap.Entry.Tlb.finds
   rw [c.user (by rw [h]; rfl) M U va acc]; rfl
+/-- **The page tables guard the kernel's code**, at every moment of such a run.  The kernel has the rights that `kmay` says and no others: it can read its whole gigabyte, write only behind the first two megabytes, and execute only in them; and the same with any old entries that the processor may use.
+    So no step of the kernel changes a byte of the first two megabytes, where all of its code is, whatever the next instruction would be.  (That the kernel never tries it is what `WorksT` says: no step fails.  All this is about the kernel's own part of the addresses.  At those of a program, while its page tables are in use, a processor without SMEP and SMAP would let the kernel do what the program may do; the machine fails there too, `Proc.at`) -/
+theorem WorksT.guarded [End] {X : X86.PMem} {img : Nat → Nat} {u : Trap.Entry.UserCode.ULay} {y : Trap.Entry.Port.PLay} {t0 t : TFull} {n : Nat} (Wo : WorksT X img u y t0) (R : RunsT u t0 n t) (big : n < 2 ^ 64) :
+    (∀ a, KV ≤ a → a < KV + 2 ^ 30 → ∀ acc, t.x.p.at (OneCpu.W a) acc = kmay (a - KV) acc) ∧
+    (∀ M, Trap.Entry.Tlb.Uses t.old M → ∀ a, a < 2 ^ 30 → ∀ acc, X86.kernO M (TlbBytes.root t.x.p) (KV + a) acc = if kmay a acc then some a else none) ∧
+    (t.x.p.prog = none → ∀ t', TlbBytes.TStep t (some t') → ∀ a : Machine.Word, KV ≤ a.toNat → a.toNat < KV + 2097152 → t'.x.p.st.mem a = t.x.p.st.mem a) :=
+  have c := (Wo n t R big).2.2.2.2
+  ⟨c.rights, c.kern, fun k _ g _ h h' => c.locked k g h h'⟩
 end KernelRuns
 #print axioms KernelRuns.kernel_remembers
 #print axioms KernelRuns.Opt.kernel_remembers
 #print axioms KernelRuns.WorksT.finds
+#print axioms KernelRuns.WorksT.guarded

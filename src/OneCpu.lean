@@ -15,6 +15,7 @@
 
   Main theorems.  `user_run`, `Inside.safe`: whatever happens in a call of `user`, no step fails, there is a next one, and what the bytes show is a state of `UserCode.lean` with the same history, so that all theorems there and in `Trap.lean` hold for it.  `user_ends`, `user_interrupted`: it gets to a program, and back after an interrupt.
   `Back.caller`, `Back.rest`: when it returns, compiled code finds rsp, its registers, the page tables, and every byte that isn't in the kernel's structure, `user`'s own, or in its part of the stack; that was an assumption before (`Rest` in asm/KernelUser.lean).
+  `code_locked`, `write_fails`, `fetch_fails`: the page tables let the kernel execute only the first two megabytes and write only behind them, so no instruction of the kernel changes its code, whatever it is.
   `io_run`, `Doing.safe`, `io_returns`: the same for `putc`, `getc` and `rest`.  `compiled_go`: where compiled code has a next step in the model of `Machine.lean`, this machine makes it, through the kernel's page tables, and nothing else can happen.  `possible`: all hypotheses can be met.
   Trusted: Part 2, on top of `Machine.lean`; `idt`, `legal` in Entry.lean, `walk` in Paging.lean, and the port in Port.lean.  Not covered: that the processor may remember translations (`TlbBytes.lean` adds that, on top of `StartUp.lean`).
 -/
@@ -149,8 +150,8 @@ inductive Act (u : ULay) (code : XCode) : Proc → Option Proc → Prop
   | comp {s f g ip f'} : s.prog = some f → legal f'.toNat = true → Act u code s (some { s with st := { s.st with g := g }, ip := ip, prog := some f' })
   | write {s f va b} : s.prog = some f → Act u code s (some { s with st := { s.st with mem := poke s.st.mem (s.cr3.toNat / 4096) va b } })
   | event {s f e cs ss err} : s.prog = some f → e.ok → Act u code s (some (s.deliver u f e cs ss err))
-  -- a program runs, and the processor couldn't enter the kernel
-  | dark {s f} : s.prog = some f → ¬ (∀ a, a < 2 ^ 30 → ∀ acc, kern (tabs s.st.mem) (s.cr3.toNat / 4096) (KV + a) acc = some a) → Act u code s none
+  -- a program runs, and the processor couldn't enter the kernel, or the kernel would have other rights than `kmay` says
+  | dark {s f} : s.prog = some f → ¬ (∀ a, a < 2 ^ 30 → ∀ acc, kern (tabs s.st.mem) (s.cr3.toNat / 4096) (KV + a) acc = if kmay a acc then some a else none) → Act u code s none
 /-- **A step of the machine.**  Before it, the port may have done something on its own -/
 inductive Go (u : ULay) (code : XCode) (s : Proc) : Option Proc → Prop
   | mk {d o} : Own s.port d → Act u code { s with port := d } o → Go u code s o
@@ -205,13 +206,13 @@ theorem kv_num : KV = 18446744071562067968 := rfl
 structure Geo (u : ULay) : Prop where
   kv : u.int.kv = KV + 16777184
   hi : u.all.top ≤ KV + 16760832
-  lo : KV ≤ u.all.top - u.all.room
+  lo : KV + 2097152 ≤ u.all.top - u.all.room
   fit : u.all.room ≤ u.all.top
   al : u.int.top % 16 = 0
   i96 : 96 ≤ u.int.top
 theorem geo (u : ULay) : Geo u := by
   have a := u.int.frames; have b := u.all.high; have c := u.all.low; have d := u.all.below; have e := u.int.align; have f := u.int.fits; have g := u.int.below
-  exact ⟨by omega, by omega, by omega, d, e, by omega⟩
+  exact ⟨by komega, by komega, by komega, d, e, by komega⟩
 theorem on_iff {u : ULay} {q : Nat} : u.all.on q = true ↔ u.all.top - u.all.room ≤ q ∧ q + 8 ≤ u.all.top ∧ q % 8 = 0 := by unfold Lay.on; rw [decide_eq_true_eq]
 section
 variable {u : ULay} {p : Nat} {b : Proc} {c : Cpu}
@@ -257,19 +258,24 @@ theorem Same.tables (S : Same u p b c) (T : KTab c.X) : KTab (tabs b.st.mem) := 
   exact ⟨(key _ (by omega) (by omega)).trans T.top, (key _ (by omega) (by omega)).trans T.l3, fun i hi => (key _ (by omega) (by omega)).trans (T.l2 i hi)⟩
 /-- the page tables in use are the kernel's own, or those whose top table is frame `r`, one of the kernel's 256, with the kernel's entry -/
 def Root (r : Nat) (p : Nat) (c : Cpu) : Prop := 4096 ≤ r ∧ r < 4352 ∧ machine c.X p c.h (r * 512 + 511) = kent
-/-- **The kernel finds itself**, through page tables that are bytes of the same memory -/
-theorem Same.sees (S : Same u p b c) (T : KTab c.X) {r} (Ro : Root r p c) (e : c.cr3 = kcr3 ∨ c.cr3 = r * 4096) : ∀ a, a < 2 ^ 30 → ∀ acc, kern (tabs b.st.mem) (b.cr3.toNat / 4096) (KV + a) acc = some a := fun a l acc => by
-  refine kern_of (S.tables T) ?_ l acc
+/-- **The kernel finds itself**, through page tables that are bytes of the same memory, with the rights that `kmay` says -/
+theorem Same.sees (S : Same u p b c) (T : KTab c.X) {r} (Ro : Root r p c) (e : c.cr3 = kcr3 ∨ c.cr3 = r * 4096) : ∀ a, a < 2 ^ 30 → ∀ acc, kern (tabs b.st.mem) (b.cr3.toNat / 4096) (KV + a) acc = if kmay a acc then some a else none := fun a l acc => by
+  refine kern_iff (S.tables T) ?_ l acc
   rw [S.cr3]
   rcases e with e | e
   · rw [e]; exact (S.tables T).top
   · rw [e, Nat.mul_div_cancel _ (by decide), S.tabs_in (by have := Ro.1; have := Ro.2.1; omega)]; exact Ro.2.2
-theorem at_of (V : ∀ a, a < 2 ^ 30 → ∀ acc, kern (tabs b.st.mem) (b.cr3.toNat / 4096) (KV + a) acc = some a) {a} (h : KV ≤ a) (h' : a < KV + 2 ^ 30) (acc) : b.at (W a) acc = true := by
+theorem at_of (V : ∀ a, a < 2 ^ 30 → ∀ acc, kern (tabs b.st.mem) (b.cr3.toNat / 4096) (KV + a) acc = if kmay a acc then some a else none) {a} (h : KV ≤ a) (h' : a < KV + 2 ^ 30) (acc) : b.at (W a) acc = kmay (a - KV) acc := by
   have k := kv_num
-  rw [Proc.at_iff, W_nat (by omega)]
   have := V (a - KV) (by omega) acc
   rw [show KV + (a - KV) = a by omega] at this
-  exact ⟨⟨h, h'⟩, this⟩
+  cases q : kmay (a - KV) acc with
+  | true => rw [q, if_pos rfl] at this; rw [Proc.at_iff, W_nat (by omega)]; exact ⟨⟨h, h'⟩, this⟩
+  | false =>
+    rw [q, if_neg nofun] at this
+    cases e : b.at (W a) acc with
+    | false => rfl
+    | true => rw [Proc.at_iff, W_nat (by omega), this] at e; cases e.2
 end
 
 /-! ## Part 4. Every instruction
@@ -335,11 +341,14 @@ theorem Where.next (w : Where u s0 c pc) (n : usual pc) (l : pc + 1 < 79) (sp : 
     by_cases h : pc < 39 ∨ 58 ≤ pc
     · rw [if_pos h, if_pos (by omega)]
     · rw [if_neg h, if_neg (by omega)]
-/-- every address of the kernel can be used in every way -/
-def Free (b : Proc) : Prop := ∀ a, KV ≤ a → a < KV + 2 ^ 30 → ∀ acc, b.at (W a) acc = true
-theorem Free.may (V : Free b) {a n : Nat} (h : KV ≤ a) (h' : a + n ≤ KV + 2 ^ 30) (acc) : may (fun a => b.at a acc) n (W a) = true := may_W n a fun j l => V _ (by omega) (by omega) acc
-theorem Free.rd (V : Free b) {a n : Nat} (h : KV ≤ a) (h' : a + n ≤ KV + 2 ^ 30) {any : Flags} : Machine.may (b.env any).rd n (W a) = true := V.may h h' .read
-theorem Free.wr (V : Free b) {a n : Nat} (h : KV ≤ a) (h' : a + n ≤ KV + 2 ^ 30) {any : Flags} : Machine.may (b.env any).wr n (W a) = true := V.may h h' .write
+/-- every address of the kernel can be used as `kmay` says, and in no other way -/
+def Free (b : Proc) : Prop := ∀ a, KV ≤ a → a < KV + 2 ^ 30 → ∀ acc, b.at (W a) acc = kmay (a - KV) acc
+theorem Free.fetch (V : Free b) {a : Nat} (h : KV ≤ a) (h' : a < KV + 2097152) : b.at (W a) .exec = true := (V a h (by komega) .exec).trans (kmay_code (by komega) nofun)
+theorem Free.read (V : Free b) {a n : Nat} (h : KV ≤ a) (h' : a + n ≤ KV + 2 ^ 30) : may (fun a => b.at a .read) n (W a) = true := may_W n a fun j l => V _ (by omega) (by omega) .read
+theorem Free.write (V : Free b) {a n : Nat} (h : KV + 2097152 ≤ a) (h' : a + n ≤ KV + 2 ^ 30) : may (fun a => b.at a .write) n (W a) = true :=
+  may_W n a fun j l => (V _ (by komega) (by komega) .write).trans (kmay_data (by komega) nofun)
+theorem Free.rd (V : Free b) {a n : Nat} (h : KV ≤ a) (h' : a + n ≤ KV + 2 ^ 30) {any : Flags} : Machine.may (b.env any).rd n (W a) = true := V.read h h'
+theorem Free.wr (V : Free b) {a n : Nat} (h : KV + 2097152 ≤ a) (h' : a + n ≤ KV + 2 ^ 30) {any : Flags} : Machine.may (b.env any).wr n (W a) = true := V.write h h'
 /-- a push, on both sides -/
 theorem push_ok (S : Same u p b c) (V : Free b) {v : Nat} (l : v < 2 ^ 64) (o : u.all.on (c.g 7 - 8) = true) (any : Flags) (n : Word) {d ip fl df zf md po pr i} :
     (if may (b.env any).wr 8 (b.st.g Machine.rsp - 8) then some ({ b.st.put Machine.rsp (b.st.g Machine.rsp - 8) with mem := wrN b.st.mem 8 (b.st.g Machine.rsp - 8) v }, n) else none) =
@@ -355,7 +364,7 @@ theorem push_ok (S : Same u p b c) (V : Free b) {v : Nat} (l : v < 2 ^ 64) (o : 
     show (2 ^ 64 - 8 + (b.st.g 7).toNat) % 2 ^ 64 = _
     omega)
   rw [q]
-  exact ⟨if_pos (V.may (acc := .write) (by omega) (by omega)), (S.put 7 (W (c.g 7 - 8)) (W_nat (by omega))).push o l⟩
+  exact ⟨if_pos (V.write (by omega) (by omega)), (S.put 7 (W (c.g 7 - 8)) (W_nat (by omega))).push o l⟩
 theorem Stay.refl {sp m} : Stay u sp m m := fun _ _ => rfl
 theorem Stay.trans {sp m m' m''} (h : Stay u sp m m') (g : Stay u sp m' m'') : Stay u sp m m'' := fun x o => (g x o).trans (h x o)
 /-- eight bytes in one of the four places -/
@@ -420,7 +429,7 @@ theorem load_ok (V : Free b) {a : Nat} (h : KV ≤ a) (h' : a + 8 ≤ KV + 2 ^ 3
   rw [abs_at, if_pos (V.rd h h')]
   show some (b.st.put r (Machine.extend false (BitVec.ofNat 64 (rdN b.st.mem 8 (W a)))), n) = _
   unfold Machine.extend; rw [if_neg (by decide), BitVec.setWidth_eq]
-theorem store_ok (V : Free b) {a : Nat} (h : KV ≤ a) (h' : a + 8 ≤ KV + 2 ^ 30) (r : Reg) (any : Flags) (n : Word) :
+theorem store_ok (V : Free b) {a : Nat} (h : KV + 2097152 ≤ a) (h' : a + 8 ≤ KV + 2 ^ 30) (r : Reg) (any : Flags) (n : Word) :
     Machine.exec (b.env any) n (.store .q (abs a) r) b.st = some ({ b.st with mem := wrN b.st.mem 8 (W a) (b.st.g r).toNat }, n) := by
   show (if may _ 8 ((abs a).at b.st) then _ else _) = _
   rw [abs_at, if_pos (V.wr h h')]
@@ -473,7 +482,7 @@ theorem step_ok (S : Same u p b c) (V : Free b) (C : Called u s0) (r4 : s0.g 4 <
         refine push_next (i := .old (.pushm q)) (o' := .pushm (abs (u.int.kv + 8 * q))) S V C w md Th (v := v) (by rw [← wn]; exact wd_lt _ _) n1 n3 l1 (dn _ l1) nofun ?_ e
         show _ = if may (b.env any).rd 8 ((abs (u.int.kv + 8 * q)).at b.st) = true then (if may (b.env any).wr 8 (b.st.g Machine.rsp - 8) = true then
           some ({ b.st.put Machine.rsp (b.st.g Machine.rsp - 8) with mem := wrN b.st.mem 8 (b.st.g Machine.rsp - 8) (rdN b.st.mem 8 ((abs (u.int.kv + 8 * q)).at b.st)) }, W (u.int.loc (pc + 1))) else none) else none
-        rw [abs_at, if_pos (V.rd (by omega) (by omega)), show rdN b.st.mem 8 (W (u.int.kv + 8 * q)) = v from wn]
+        rw [abs_at, if_pos (V.rd (by komega) (by komega)), show rdN b.st.mem 8 (W (u.int.kv + 8 * q)) = v from wn]
     | pop r =>
       cases T
       obtain ⟨n1, n2, n3, n4⟩ := of_decide_eq_true F
@@ -490,7 +499,7 @@ theorem step_ok (S : Same u p b c) (V : Free b) (C : Called u s0) (r4 : s0.g 4 <
       rw [R_val n2] at S2
       refine ⟨⟨(b.st.put 7 (W (c.g 7) + 8)).put (R r) (W (wd b.st.mem (c.g 7))), b.df, b.cr3, W (u.int.loc (pc + 1)), b.prog, b.port⟩, ?_, ⟨⟨S2.regs, S.words, S.stack, S.ktab, S.cr3⟩, .refl, rfl, rfl, rfl, nofun, fun _ => ⟨⟨Th.1, rfl, Th.2⟩, ?_⟩⟩⟩
       · show (if may _ 8 (b.st.g Machine.rsp) then some ((b.st.put Machine.rsp (b.st.g Machine.rsp + 8)).put _ (BitVec.ofNat 64 (rdN b.st.mem 8 (b.st.g Machine.rsp))), _) else none).map _ = _
-        rw [e7, if_pos (V.rd (by omega) (by omega))]; rfl
+        rw [e7, if_pos (V.rd (by komega) (by komega))]; rfl
       · refine w.next n1 l1 ?_ (fun _ => rfl) rfl fun h1 h2 => ?_
         · show upd (upd c.g 7 (c.g 7 + 8)) r _ 7 + _ = _
           rw [upd7 n3, MIR.Calls.upd_same]; omega
@@ -527,7 +536,7 @@ theorem step_ok (S : Same u p b c) (V : Free b) (C : Called u s0) (r4 : s0.g 4 <
         have wn := (S.words q (by omega)).trans (word_num x)
         refine ⟨_, ?_, put_next (i := .old (.ld r q)) (fl := b.st.fl) (x := W (wd b.st.mem (u.int.kv + 8 * q))) S Th nofun n3 (by rw [W_nat (wd_lt _ _), wn]) ?_⟩
         · show (Machine.exec _ _ (.load .q false (R r) (abs (u.int.kv + 8 * q))) _).map _ = _
-          rw [load_ok V (by omega) (by omega)]; rfl
+          rw [load_ok V (by komega) (by komega)]; rfl
         · exact w.next n1 l1 (by rw [n5]; exact congrArg (· + _) (upd7 n4)) (fun _ => rfl) rfl fun h1 h2 => MIR.Calls.upd_ne _ _ fun h => D3 h1 h2 (by rw [h]; rfl)
     | cld =>
       cases T; cases e
@@ -586,7 +595,7 @@ theorem step_ok (S : Same u p b c) (V : Free b) (C : Called u s0) (r4 : s0.g 4 <
         rw [e7, W_add]; exact S.stack _ (on_iff.2 ⟨by omega, by omega, by omega⟩)
       have lt : ∀ i, rdN b.st.mem 8 (b.st.g 7 + W (8 * i)) < 2 ^ 64 := fun i => rdN_lt _ 8 _
       have S1 := S.put 7 (W (rdN b.st.mem 8 (b.st.g 7 + W (8 * 3)))) (n := c.stk (c.g 7 + 24)) (by rw [W_nat (lt 3), rw 3 (by decide)]) (i := 0) (d := true) (po := b.port) (pr := none) (ip := 0) (fl := 0) (df := true) (zf := true) (md := .user)
-      refine ⟨_, if_pos ⟨by rw [e7]; exact V.may (by omega) (by omega) .read, Nat.lt_of_le_of_lt (Nat.le_of_eq (rw 0 (by decide))) a4, (rw 1 (by decide)).trans a5, (congrArg legal (rw 2 (by decide))).trans a6, (rw 4 (by decide)).trans a7⟩,
+      refine ⟨_, if_pos ⟨by rw [e7]; exact V.read (by komega) (by komega), Nat.lt_of_le_of_lt (Nat.le_of_eq (rw 0 (by decide))) a4, (rw 1 (by decide)).trans a5, (congrArg legal (rw 2 (by decide))).trans a6, (rw 4 (by decide)).trans a7⟩,
         ⟨⟨S1.regs, S.words, S.stack, S.ktab, S.cr3⟩, .refl, rfl, rfl, rfl, nofun, fun _ => ⟨⟨_, rfl, by rw [W_nat (lt 2), rw 2 (by decide)], (W_nat (lt 0)).trans (rw 0 (by decide))⟩, w.cr3⟩⟩⟩
     | _ => cases T
   | pushr r =>
@@ -614,7 +623,7 @@ theorem step_ok (S : Same u p b c) (V : Free b) (C : Called u s0) (r4 : s0.g 4 <
     have S1 := S.push (q := u.ksp) (v := c.g 7) u.ksp_in (by rw [← x]; exact (b.st.g _).isLt)
     refine ⟨⟨{ b.st with mem := wrN b.st.mem 8 (W u.ksp) (c.g 7) }, b.df, b.cr3, W (u.int.loc 55), b.prog, b.port⟩, ?_, ⟨⟨S1.regs, S1.words, S1.stack, S1.ktab, S1.cr3⟩, .wr (by omega) (by omega), rfl, rfl, rfl, nofun, fun _ => ⟨⟨Th.1, rfl, Th.2⟩, ?_⟩⟩⟩
     · show (Machine.exec _ _ (.store .q (abs u.ksp) 7) _).map _ = _
-      rw [store_ok V (by omega) (by omega), x]; rfl
+      rw [store_ok V (by komega) (by komega), x]; rfl
     · exact ⟨by decide, w.sp, by omega, w.cr3, fun _ _ => w.r4 (by decide) (by decide), by omega, by omega, by omega⟩
   | ldsp =>
     cases T
@@ -625,7 +634,7 @@ theorem step_ok (S : Same u p b c) (V : Free b) (C : Called u s0) (r4 : s0.g 4 <
     cases e
     refine ⟨_, ?_, put_next (i := .ldsp) (pc := 40) (r := 7) (n := c.stk u.ksp) (fl := b.st.fl) (x := W (wd b.st.mem u.ksp)) S Th nofun (by decide) (by rw [W_nat (wd_lt _ _)]; exact S.stack _ u.ksp_in) ?_⟩
     · show (Machine.exec _ _ (.load .q false 7 (abs u.ksp)) _).map _ = _
-      rw [load_ok V (by omega) (by omega)]; rfl
+      rw [load_ok V (by komega) (by komega)]; rfl
     · exact ⟨by decide, by show upd c.g 7 (c.stk u.ksp) 7 + 48 = _; rw [MIR.Calls.upd_same]; exact w.ksp (by decide), by omega, w.cr3, by omega, by omega, by omega, by omega⟩
   | ret =>
     cases T
@@ -639,7 +648,7 @@ theorem step_ok (S : Same u p b c) (V : Free b) (C : Called u s0) (r4 : s0.g 4 <
     have S1 := S.put 7 (W (c.g 7) + 8) (n := c.g 7 + 8) (by rw [show (8 : Word) = W 8 from rfl, W_add, W_nat (by omega)]) (i := 0) (d := true) (po := b.port) (pr := none) (ip := 0) (fl := 0) (df := true) (zf := true) (md := .user)
     refine ⟨⟨b.st.put 7 (W (c.g 7) + 8), b.df, b.cr3, W (wd b.st.mem (c.g 7)), b.prog, b.port⟩, ?_, ⟨⟨S1.regs, S.words, S.stack, S.ktab, S.cr3⟩, .refl, rfl, rfl, rfl, fun _ => ⟨Th.1, Th.2, by rw [W_nat (wd_lt _ _)]; exact S.stack _ h.1⟩, fun h => absurd rfl h⟩⟩
     show (if may _ 8 (b.st.g Machine.rsp) then some (b.st.put Machine.rsp (b.st.g Machine.rsp + 8), BitVec.ofNat 64 (rdN b.st.mem 8 (b.st.g Machine.rsp))) else none).map _ = _
-    rw [e7, if_pos (V.rd (by omega) (by omega))]; rfl
+    rw [e7, if_pos (V.rd (by komega) (by komega))]; rfl
 end
 
 /-! ### Programs, and the way into the kernel -/
@@ -809,7 +818,7 @@ theorem Inside.start (H : Hist u p X H0 pc m0 l io (.code s0 s0)) (S : Same u p 
 theorem Inside.port (I : Inside u p X H0 pc m0 l io s0 mem0 b c) (d : Uart) : Inside u p X H0 pc m0 l io s0 mem0 { b with port := d } c :=
   ⟨I.hist, ⟨I.same.regs, I.same.words, I.same.stack, I.same.ktab, I.same.cr3⟩, I.there, I.X, I.root, I.pos, I.stay⟩
 /-- the kernel can be reached all the time -/
-theorem Inside.sees (I : Inside u p X H0 pc m0 l io s0 mem0 b c) : ∀ a, a < 2 ^ 30 → ∀ acc, kern (tabs b.st.mem) (b.cr3.toNat / 4096) (KV + a) acc = some a := by
+theorem Inside.sees (I : Inside u p X H0 pc m0 l io s0 mem0 b c) : ∀ a, a < 2 ^ 30 → ∀ acc, kern (tabs b.st.mem) (b.cr3.toNat / 4096) (KV + a) acc = if kmay a acc then some a else none := by
   have T := (call_known I.hist).2.1
   refine I.same.sees (I.X ▸ T) I.root ?_
   have := I.pos
@@ -885,7 +894,7 @@ theorem Inside.act (P : Placed u code) (I : Inside u p X H0 pc m0 l io s0 mem0 b
     | blind _ n =>
       refine absurd (fun j hj => ?_) n
       have := u.int.code q; have k := kv_num
-      rw [t2, W_add]; exact V _ (by omega) (by omega) .exec
+      rw [t2, W_add]; exact V.fetch (by omega) (by omega)
     | comp h => cases t1.symm.trans h
     | write h => cases t1.symm.trans h
     | event h => cases t1.symm.trans h
@@ -1103,18 +1112,18 @@ theorem exec_rom (h : Machine.exec E n o s = some x) {a : Word} (w : E.wr a = fa
 end
 /-- the instructions of compiled code are in the machine's code -/
 def Carries (code : XCode) (cc : Machine.Code) : Prop := ∀ a o n, cc a = some (o, n) → code a = some (.op o, n)
-/-- **What compiled code may use**: only the kernel's gigabyte; its instructions are there; and it may not write to the kernel's own page tables, frames 4092 to 4094 -/
+/-- **What compiled code may use**: only the kernel's gigabyte; its instructions are in the first two megabytes, and it may not write there, nor to the kernel's own page tables, frames 4092 to 4094 -/
 structure Rights (rd wr : Word → Bool) (cc : Machine.Code) : Prop where
   rd : ∀ a, rd a = true → KV ≤ a.toNat ∧ a.toNat < KV + 2 ^ 30
-  wr : ∀ a, wr a = true → KV ≤ a.toNat ∧ a.toNat < KV + 2 ^ 30 ∧ (a.toNat < KV + 16760832 ∨ KV + 16773120 ≤ a.toNat)
-  code : ∀ a, cc a ≠ none → KV ≤ a.toNat ∧ a.toNat + 16 ≤ KV + 2 ^ 30
+  wr : ∀ a, wr a = true → KV + 2097152 ≤ a.toNat ∧ a.toNat < KV + 2 ^ 30 ∧ (a.toNat < KV + 16760832 ∨ KV + 16773120 ≤ a.toNat)
+  code : ∀ a, cc a ≠ none → KV ≤ a.toNat ∧ a.toNat + 16 ≤ KV + 2097152
 /-- the processor as compiled code has it: in the kernel, with the kernel's own page tables -/
 structure Calm (b : Proc) : Prop where
   prog : b.prog = none
   cr3 : b.cr3.toNat = kcr3
   tab : KTab (tabs b.st.mem)
-theorem Calm.free {b} (C : Calm b) : Free b := fun a h h' acc => at_of (fun a l acc => kern_of C.tab (by rw [C.cr3]; exact C.tab.top) l acc) h h' acc
-theorem Free.at {b} (V : Free b) {a : Word} (h : KV ≤ a.toNat ∧ a.toNat < KV + 2 ^ 30) (acc) : b.at a acc = true := by have := V _ h.1 h.2 acc; rwa [W_to] at this
+theorem Calm.free {b} (C : Calm b) : Free b := fun a h h' acc => at_of (fun a l acc => kern_iff C.tab (by rw [C.cr3]; exact C.tab.top) l acc) h h' acc
+theorem Free.at {b} (V : Free b) {a : Word} (h : KV ≤ a.toNat ∧ a.toNat < KV + 2 ^ 30) (acc) : b.at a acc = kmay (a.toNat - KV) acc := by have := V _ h.1 h.2 acc; rwa [W_to] at this
 /-- the kernel's own tables, if nothing writes to them -/
 theorem tab_keep {m m' : Word → BitVec 8} (T : KTab (tabs m)) (h : ∀ x : Word, KV + 16760832 ≤ x.toNat → x.toNat < KV + 16773120 → m' x = m x) : KTab (tabs m') := by
   have k := kv_num
@@ -1125,6 +1134,50 @@ theorem tab_keep {m m' : Word → BitVec 8} (T : KTab (tabs m)) (h : ∀ x : Wor
 /-- compiled code writes only where it may -/
 theorem step_rom {cc : Machine.Code} {rd wr : Word → Bool} {x y : Machine.St × Word} (h : Machine.Step rd wr cc x y) {a : Word} (w : wr a = false) : y.1.mem a = x.1.mem a := by
   cases h with | go _ e => exact exec_rom e w
+/-- **The page tables protect the kernel's code**: as long as they are as `Calm` and `Inside.sees` say, no instruction of the kernel can change a byte of the first two megabytes, whatever code runs; the machine fails if one tries that -/
+theorem code_locked {u : ULay} {code : XCode} {s s' : Proc} (V : Free s) (k : s.prog = none) (g : Act u code s (some s')) {x : Word} (h : KV ≤ x.toNat) (h' : x.toNat < KV + 2097152) : s'.st.mem x = s.st.mem x := by
+  have ro : s.at x .write = false := by
+    have := V _ h (by komega) .write
+    rw [W_to] at this; rw [this]; exact decide_eq_false (by omega)
+  generalize e : some s' = o at g
+  cases g with
+  | plain any _ _ _ =>
+    rename_i i n _ _ _
+    cases i with
+    | op o =>
+      obtain ⟨y, e1, e2⟩ := Option.map_eq_some_iff.1 e.symm
+      subst e2; exact exec_rom e1 ro
+    | cld => cases e; rfl
+    | cr3 r => have e : _ = if _ then _ else _ := e; split at e <;> cases e; rfl
+    | iretq => have e : _ = if _ then _ else _ := e; split at e <;> cases e; rfl
+    | inb => cases e
+    | outb => cases e
+  | status => cases e; rfl
+  | fetch => cases e; rfl
+  | send => cases e; rfl
+  | arm => cases e; rfl
+  | comp h => cases k.symm.trans h
+  | write h => cases k.symm.trans h
+  | event h => cases k.symm.trans h
+  | _ => cases e
+/-- so these rights are used: the machine fails if the next instruction would write to the code, even if it is one that compiled code or `user` has elsewhere ... -/
+theorem write_fails {u : ULay} {code : XCode} {s : Proc} (V : Free s) (k : s.prog = none) {a : Nat} {r : Reg} {n : Word} (c : code s.ip = some (.op (.store .q (abs a) r), n)) (h : KV ≤ a) (h' : a < KV + 2097152) : Act u code s none := by
+  have ro : s.at (W a) .write = false := (V a h (by komega) .write).trans (decide_eq_false (by komega))
+  have g : Act u code s _ := .plain (u := u) ⟨true, true, true, true⟩ k c rfl
+  have e : s.exec ⟨true, true, true, true⟩ n (.op (.store .q (abs a) r)) = none := by
+    show Option.map _ (if may _ 8 ((abs a).at s.st) then _ else _) = _
+    rw [abs_at, if_neg]
+    · rfl
+    · show ¬ (s.at (W a) .write && _) = true
+      rw [ro]; nofun
+  rwa [e] at g
+/-- ... and if the next instruction lies among the data -/
+theorem fetch_fails {u : ULay} {code : XCode} {s : Proc} (V : Free s) (k : s.prog = none) (h : KV + 2097152 ≤ s.ip.toNat) (h' : s.ip.toNat < KV + 2 ^ 30) : Act u code s none := .blind k fun q => by
+  have q := q 0 (by decide)
+  have := V _ (by komega) h' .exec
+  rw [W_to] at this
+  rw [show s.ip + W 0 = s.ip by simp, this] at q
+  exact absurd (of_decide_eq_true q) (by omega)
 /-- the three frames with the kernel's own page tables contain `X` -/
 def Tables (X : PMem) (m : Word → BitVec 8) : Prop := ∀ k, 2095104 ≤ k → k < 2096640 → wd m (KV + 8 * k) = X k
 theorem Tables.keep {X : PMem} {m m' : Word → BitVec 8} (T : Tables X m) (h : ∀ x : Word, KV + 16760832 ≤ x.toNat → x.toNat < KV + 16773120 → m' x = m x) : Tables X m' := fun q h1 h2 => by
@@ -1147,7 +1200,7 @@ theorem compiled_go {u : ULay} {code : XCode} {cc : Machine.Code} {rd wr : Word 
     have V : Free { b with port := d } := Calm.free ⟨C.prog, C.cr3, C.tab⟩
     refine ⟨x, ?_, e⟩
     show (Machine.exec _ n o b.st).map _ = _
-    rw [exec_mono (E := ⟨rd, wr, any⟩) (E' := Proc.env { b with port := d } any) (fun a h => V.at (F.rd a h) .read) (fun a h => V.at ⟨(F.wr a h).1, (F.wr a h).2.1⟩ .write) rfl e]; rfl
+    rw [exec_mono (E := ⟨rd, wr, any⟩) (E' := Proc.env { b with port := d } any) (fun a h => V.at (F.rd a h) .read) (fun a h => (V.at ⟨by have := (F.wr a h).1; komega, (F.wr a h).2.1⟩ .write).trans (kmay_data (by have := (F.wr a h).1; komega) nofun)) rfl e]; rfl
   constructor
   · obtain ⟨x, e, _⟩ := ex b.port ⟨true, true, true, true⟩
     have g : Act u code b _ := .plain ⟨true, true, true, true⟩ C.prog co rfl
@@ -1177,7 +1230,7 @@ theorem compiled_go {u : ULay} {code : XCode} {cc : Machine.Code} {rd wr : Word 
       have k := kv_num
       have V : Free { b with port := d } := Calm.free ⟨C.prog, C.cr3, C.tab⟩
       show Proc.at _ (b.ip + W j) _ = true
-      rw [← W_to b.ip, W_add]; exact V _ (by omega) (by omega) .exec
+      rw [← W_to b.ip, W_add]; exact V.fetch (by omega) (by omega)
     | comp h => cases C.prog.symm.trans h
     | write h => cases C.prog.symm.trans h
     | event h => cases C.prog.symm.trans h
@@ -1311,7 +1364,7 @@ theorem Doing.act {u' : ULay} (P : PlacedIo y code) (T : KTab s0.X) (cr : s0.cr3
       have S1 := S.put 7 (W (c.g 7) + 8) (n := c.g 7 + 8) (by rw [show (8 : Word) = W 8 from rfl, W_add, W_nat (by omega)]) (i := 0) (d := true) (po := b.port) (pr := none) (ip := 0) (fl := 0) (df := true) (zf := true) (md := .user)
       refine ⟨⟨b.st.put 7 (W (c.g 7) + 8), b.df, b.cr3, W (wd b.st.mem (c.g 7)), b.prog, b.port⟩, ?_, .inr ⟨_, g, R4 _ _ g, ⟨S1.regs, S.words, S.stack, S.ktab, S.cr3⟩, I.prog, I.df, ?_, I.mem⟩⟩
       · show (if may _ 8 (b.st.g Machine.rsp) then some (b.st.put Machine.rsp (b.st.g Machine.rsp + 8), BitVec.ofNat 64 (rdN b.st.mem 8 (b.st.g Machine.rsp))) else none).map _ = _
-        rw [e7, if_pos (V.rd (by omega) (by omega))]; rfl
+        rw [e7, if_pos (V.rd (by komega) (by komega))]; rfl
       · exact (W_nat (wd_lt _ _)).trans (S.stack _ ro.1)
   | @status n x _ co' e s =>
     cases i <;> cases co.symm.trans co'
@@ -1348,7 +1401,7 @@ theorem Doing.act {u' : ULay} (P : PlacedIo y code) (T : KTab s0.X) (cr : s0.cr3
   | blind _ n =>
     refine absurd (fun j hj => ?_) n
     have := y.code q
-    rw [t2, W_add]; exact V _ (by omega) (by omega) .exec
+    rw [t2, W_add]; exact V.fetch (by omega) (by omega)
   | comp h => cases I.prog.symm.trans h
   | write h => cases I.prog.symm.trans h
   | event h => cases I.prog.symm.trans h
@@ -1509,20 +1562,24 @@ theorem placed0 : Placed UserCode.ulay0 code0 ∧ PlacedIo Port.play0 code0 := b
     have l : q < 22 := (List.getElem?_eq_some_iff.1 hi).1
     have f : ∀ q, q < 22 → (List.range 79).find? (fun r => W (UserCode.ulay0.int.loc r) == W (Port.play0.loc q)) = none ∧ (List.range 22).find? (fun r => W (Port.play0.loc r) == W (Port.play0.loc q)) = some q := by decide +kernel
     unfold code0; rw [(f q l).1, (f q l).2]; dsimp only; rw [hi]; rfl
+theorem X2_lt (k : Nat) : X2 k < 2 ^ 64 := by
+  unfold X2; split; decide; split; decide; split
+  · unfold kpage; split <;> omega
+  · decide
 /-- **The hypotheses of the theorems can be met**, for every image of the first program: a place for the code, and a state on bytes in which `user` is called for the first time -/
 theorem possible (p : Nat) (img : Nat → Nat) (h : ∀ i, i < 8192 → img i < 2 ^ 64) : ∃ m s b, Inside UserCode.ulay0 p X2 (Trap.image p img) 4194304 m [] [] s b.st.mem b s := by
   obtain ⟨Im, h0, j⟩ := Trap.image_only (p := p) h
   obtain ⟨_, ⟨m, B⟩, _⟩ := Trap.boot_safe (X := X2) j Im (pc := 4194304) (by decide)
-  have C : Called UserCode.ulay0 ⟨X2, m.h, fun i => if i = 7 then KV + 2097152 + 65536 else m.c, 0, 0, false, false, kcr3, fun _ => 0, .kern UserCode.entry⟩ :=
-    ⟨rfl, (by decide : (KV + 2097152 + 65536) % 8 = 0), (by decide : KV + 2097152 + 16 + 88 ≤ KV + 2097152 + 65536), (by decide : KV + 2097152 + 65536 + 8 ≤ KV + 2097152 + 65552), rfl⟩
+  have C : Called UserCode.ulay0 ⟨X2, m.h, fun i => if i = 7 then KV + 2162688 + 65536 else m.c, 0, 0, false, false, kcr3, fun _ => 0, .kern UserCode.entry⟩ :=
+    ⟨rfl, (by decide : (KV + 2162688 + 65536) % 8 = 0), (by decide : KV + 2162688 + 16 + 88 ≤ KV + 2162688 + 65536), (by decide : KV + 2162688 + 65536 + 8 ≤ KV + 2162688 + 65552), rfl⟩
   have Bg : Begins UserCode.ulay0 p X2 (Trap.image p img) 4194304 m _ := ⟨tab2, by decide, B, C, rfl, rfl, rfl⟩
   have Rd := Bg.ready
   have rt := reached_root Rd.1.reached Rd.2
-  obtain ⟨b, S, b1, b2, b3, _⟩ := exists_same UserCode.ulay0 p ⟨X2, m.h, fun i => if i = 7 then KV + 2097152 + 65536 else m.c, 0, 0, false, false, kcr3, fun _ => 0, .kern UserCode.entry⟩ (fun r _ => by show (if r = 7 then _ else m.c) < _; split; decide; omega) (fun i hi => by
+  obtain ⟨b, S, b1, b2, b3, _⟩ := exists_same UserCode.ulay0 p ⟨X2, m.h, fun i => if i = 7 then KV + 2162688 + 65536 else m.c, 0, 0, false, false, kcr3, fun _ => 0, .kern UserCode.entry⟩ (fun r _ => by show (if r = 7 then _ else m.c) < _; split; decide; omega) (fun i hi => by
       obtain ⟨n, e, l⟩ := UserCode.reached_fits Rd.1.reached i hi
       have : num m.h (p + i) = n := by unfold num; rw [e]; rfl
       exact Nat.lt_of_le_of_lt (Nat.le_of_eq this) l) (fun _ => (by decide : 0 < 2 ^ 64)) (fun k => by
-      show X2 k < _; unfold X2; split; decide; split; decide; split <;> omega) (by decide : kcr3 < 2 ^ 64) (W (UserCode.ulay0.int.loc UserCode.entry)) ⟨true, none, []⟩
+      exact X2_lt k) (by decide : kcr3 < 2 ^ 64) (W (UserCode.ulay0.int.loc UserCode.entry)) ⟨true, none, []⟩
   exact ⟨m, _, b, .start (.start Bg) S rfl b1 b2 b3⟩
 end OneCpu
 #print axioms OneCpu.user_run
@@ -1538,3 +1595,6 @@ end OneCpu
 #print axioms OneCpu.compiled_go
 #print axioms OneCpu.placed0
 #print axioms OneCpu.possible
+#print axioms OneCpu.code_locked
+#print axioms OneCpu.write_fails
+#print axioms OneCpu.fetch_fails

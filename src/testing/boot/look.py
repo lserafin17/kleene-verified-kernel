@@ -34,7 +34,8 @@ def entry(g, q, e, y, img):
     if f("EIP" if "EIP=" in t else "RIP") != s["start32"] - V: return ["not at start32"]
     if f("CR0") >> 31 or "CS32" not in t or f("EFL" if "EFL=" in t else "RFL") >> 9 & 1: bad.append("paging, mode or interrupts at the entry")
     lo, hi = s["start32"], s["IDT"] + 4096
-    if q.mem(lo - V, hi - lo) != e.bytes(lo, hi - lo): bad.append("the file isn't in memory")
+    pieces = [(v, min(v + n, hi) - v) for v, _, n, _ in e.seg if lo <= v < hi]       # the code, and the data behind the first two megabytes
+    if len(pieces) != 2 or any(q.mem(v - V, n) != e.bytes(v, n) for v, n in pieces): bad.append("the file isn't in memory")
     if q.mem(4092 * 4096, 12288) != e.bytes(s["boot_pml4"], 12288): bad.append("the page tables aren't those of the file")
     if q.mem(16777184, 1117240) != bytes(1051704) + img: bad.append("the structure at the entry")
     for i, a in enumerate(y["boot"][1:]):
@@ -60,7 +61,7 @@ def look(opt, ps, e, y):
         if rfl >> 10 & 1: bad.append("direction flag")
         if cr3 != 4092 * 4096: bad.append("CR3")
         t = struct.unpack("<1536Q", q.mem(4092 * 4096, 3 * 4096))
-        if t[511] != 4094 * 4096 + 35 or t[1024 + 510] != 4093 * 4096 + 35 or any(t[512 + i] != i * 2097152 + 227 for i in range(512)): bad.append("page tables")
+        if t[511] != 4094 * 4096 + 35 or t[1024 + 510] != 4093 * 4096 + 35 or any(t[512 + i] != places.kpage(i) for i in range(512)): bad.append("page tables")
         if any(t[:511]): bad.append("other entries of the top table")       # not asked for
         # parameters of the theorems (`idt`, `int`): the interrupt table leads to the instructions that UserStub.lean names, on the stack for interrupts
         t = q.hmp("info registers"); idt, tr = (int(t[t.index(n) + len(n):].split()[i], 16) for n, i in (("IDT=", 0), ("TR =", 1)))

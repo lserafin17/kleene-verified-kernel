@@ -55,7 +55,7 @@ structure WaitsAt [End] (X : X86.PMem) (u : ULay) (y : PLay) (code : XCode) (p :
   ip : b.ip = a
   lea : code a = some (.op (.lea .q rsp ⟨none, none, W top⟩), a1)
   call : code a1 = some (.op (.call (C sb Ptrofs.zero)), End.stop)
-  near : (KV ≤ a.toNat ∧ a.toNat + 16 ≤ KV + 2 ^ 30) ∧ KV ≤ a1.toNat ∧ a1.toNat + 16 ≤ KV + 2 ^ 30
+  near : (KV ≤ a.toNat ∧ a.toNat + 16 ≤ KV + 2097152) ∧ KV ≤ a1.toNat ∧ a1.toNat + 16 ≤ KV + 2097152
   prog : b.prog = none
   df : b.df = false
   cr3 : b.cr3.toNat = Trap.Entry.kcr3
@@ -126,7 +126,7 @@ end
 
 /-! ## There is such a state -/
 /-- where the start-up code is, in this example: `lea` has 7 bytes and `call` 5 -/
-def at1 : Nat := KV + 2 ^ 25
+def at1 : Nat := KV + 1835008
 theorem can_wait {cf : Config.CompilerConfig} {N : Nat} {img : Nat → Nat} {p : X86.Asm.program} (e : End) (ee : e.stop = W (at1 + 12)) (fa : Fair p) (Ck : Checks cf N img p) (ld : Loads.loadable p = true) (sm : small p = true) (hN : N ≤ 4096) :
     ∃ code b, Waits_ X2 ulay0 play0 code p N b ∧ b.port = ⟨true, none, []⟩ := by
   obtain ⟨sb, hs⟩ := Loads.main_there ld
@@ -145,12 +145,12 @@ theorem can_wait {cf : Config.CompilerConfig} {N : Nat} {img : Nat → Nat} {p :
       · by_cases h2 : a = W (at1 + 7)
         · exact .inr h2
         · exact absurd (by show Option.map _ (two _ _ _ _ _ a) = none; unfold two; rw [if_neg h1, if_neg h2]; rfl) h
-    have : KV + 2 ^ 24 ≤ a.toNat ∧ a.toNat < KV + 2 ^ 28 := by
+    have : KV + 1581056 ≤ a.toNat := by
       rcases this with rfl | rfl
       · rw [n0]; unfold at1; omega
       · rw [n1]; unfold at1; omega
-    exact ⟨code0_no (.inr this.1), .inl this.2⟩) (by show Option.map _ (two _ _ _ _ _ e.stop) = none; unfold two; rw [ee, if_neg d2, if_neg d3]; rfl)
-    (code0_no (.inr (by rw [ee, n2]; unfold at1; omega))) (.inl (by rw [ee, n2]; unfold at1; omega)) fa Ck ld sm hN
+    exact ⟨code0_no (.inr this), .inr (by omega)⟩) (by show Option.map _ (two _ _ _ _ _ e.stop) = none; unfold two; rw [ee, if_neg d2, if_neg d3]; rfl)
+    (code0_no (.inr (by rw [ee, n2]; unfold at1; omega))) (.inr (by rw [ee, n2]; unfold at1; omega)) fa Ck ld sm hN
   obtain rfl : sb' = sb := Option.some.inj (A.ready.main.symm.trans hs)
   have C0 : C sb' Ptrofs.zero = W (baseK p sb') := A.ip.symm.trans ip
   refine ⟨code, { b with ip := W at1 }, ⟨_, rd, wr, sb', sym, ent, C, cc, gate, m0, adr0, W at1, W (at1 + 7), ⟨A.ready.main, A.ready.mem0, A.ready.loaded, A.ready.memory, A.ready.gates, rfl, ce _ _ (by show Option.map _ (two _ _ _ _ _ (W at1)) = _; unfold two; rw [if_pos rfl]; rfl), ?_,

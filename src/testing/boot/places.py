@@ -8,6 +8,7 @@ python3 places.py bytes 50000 7   compares the decoder (Decode.lean) with `objdu
 import os, random, re, struct, subprocess, sys
 V = 0xffffffff80000000
 KV = 0xffffffff80000000
+def kpage(i): return i * 2097152 + 227 + 2 ** 63 if i else 225      # as in Paging.lean
 def sh(*a, **k): return subprocess.run(a, check=True, capture_output=True, text=True, **k).stdout
 class Elf:
     def __init__(s, f):
@@ -166,7 +167,7 @@ def compare():
             if u != t or z != x: bad += 1; print(f"{a:x}: {t} | {u}; next {x:x} | {z:x}")
         # where the loader puts the file, where it starts it, and the kernel's own page tables
         t = struct.unpack("<1536Q", e.bytes(y["boot_pml4"], 12288)); n4 = e.d.index(struct.pack("<III4s", 4, 8, 18, b"Xen\0"))
-        ok = e.low and struct.unpack_from("<Q", e.d, n4 + 16)[0] == p0 and y["boot_pml4"] == V + 0xffc000 and t[511] == 4094 * 4096 + 35 and t[1024 + 510] == 4093 * 4096 + 35 and all(t[512 + i] == i * 2097152 + 227 for i in range(512))
+        ok = e.low and struct.unpack_from("<Q", e.d, n4 + 16)[0] == p0 and y["boot_pml4"] == V + 0xffc000 and t[511] == 4094 * 4096 + 35 and t[1024 + 510] == 4093 * 4096 + 35 and all(t[512 + i] == kpage(i) for i in range(512))
         bad += not ok; print(f"optimized: {opt}; {b} instructions of the start-up code compared; addresses for the loader, and page tables: {ok}")
         # what is in the file between the first function of compiled code and the last one, and not in the list
         fs = [y for f, y in e.sym.items() if re.match(r"f\d+$", f) and y in got and f not in ("f66", "f67", "f68", "f69")]

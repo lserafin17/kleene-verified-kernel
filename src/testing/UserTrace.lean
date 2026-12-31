@@ -17,14 +17,14 @@ def ofPic (X : X86.PMem) (u : ULay) (sp : Nat) (v : Array Nat) : Cpu :=
   ⟨X, heap (v.extract 46 64) v[19]! v[64]!, fn (v.extract 1 17), 0, 0, v[17]! == 1, v[18]! == 1, v[19]!, fun a => match ps.findIdx? (· == a) with | some i => v[20 + i]! | none => 0, .kern v[0]!⟩
 /-- the layout that the linker has chosen, if it is as `ULay` demands -/
 def lay (kv top ksp lo hi : Nat) (loc : Array Nat) : Option ULay :=
-  let f := fun pc => let a := loc.getD pc 0; if KV ≤ a ∧ a + 16 ≤ KV + 4092 * 4096 then a else KV
-  if h : kv + 32 = KV + 4096 * 4096 ∧ KV + 65536 ≤ top ∧ top ≤ KV + 4092 * 4096 ∧ top % 16 = 0 ∧ (List.range 79).all (fun pc => f pc = loc.getD pc 0) then
-    let i : Lay := ⟨kv, top, 65536, 60000, f, h.1, h.2.1, h.2.2.1, fun pc => by simp only [f]; split <;> omega, h.2.2.2.1, by decide, by omega⟩
-    -- the stretch with everything in it: from KV to the end of the last of the three
+  let f := fun pc => let a := loc.getD pc 0; if KV ≤ a ∧ a + 16 ≤ KV + 2097152 then a else KV
+  if h : kv + 32 = KV + 4096 * 4096 ∧ KV + 2097152 + 65536 ≤ top ∧ top ≤ KV + 4092 * 4096 ∧ top % 16 = 0 ∧ (List.range 79).all (fun pc => f pc = loc.getD pc 0) then
+    let i : Lay := ⟨kv, top, 65536, 60000, f, h.1, h.2.1, h.2.2.1, fun pc => by simp only [f]; split <;> komega, h.2.2.2.1, by decide, by komega⟩
+    -- the stretch with everything in it: from the end of the first two megabytes to the end of the last of the three
     let e := max (max top hi) (ksp + 8)
     let t := e + (16 - e % 16) % 16
-    if g : KV + 65536 ≤ t ∧ t ≤ KV + 4092 * 4096 ∧ t % 16 = 0 then
-      let a : Lay := ⟨kv, t, t - KV, 60000, f, h.1, by omega, g.2.1, i.code, g.2.2, by omega, by omega⟩
+    if g : KV + 2097152 + 65536 ≤ t ∧ t ≤ KV + 4092 * 4096 ∧ t % 16 = 0 then
+      let a : Lay := ⟨kv, t, t - (KV + 2097152), 60000, f, h.1, by komega, g.2.1, i.code, g.2.2, by komega, by komega⟩
       if k : (a.top - a.room ≤ i.top - 96 ∧ i.top ≤ a.top) ∧ (a.top - a.room ≤ lo ∧ hi ≤ a.top) ∧ a.on ksp = true ∧ (i.top ≤ lo ∨ hi ≤ i.top - 96) ∧ (i.top ≤ ksp ∨ ksp + 8 ≤ i.top - 96) ∧ (ksp + 8 ≤ lo ∨ hi ≤ ksp) then
         some ⟨i, a, rfl, ksp, lo, hi, k.1, k.2.1, k.2.2.1, k.2.2.2.1, k.2.2.2.2.1, k.2.2.2.2.2⟩
       else none
@@ -32,7 +32,7 @@ def lay (kv top ksp lo hi : Nat) (loc : Array Nat) : Option ULay :=
   else none
 def tables (v : Array Nat) : X86.PMem := fun k =>
   if k = 4092 * 512 + 511 then v[5]! else if k = 4094 * 512 + 510 then v[6]! else if k / 512 = 4093 then v[7 + k % 512]! else 0
-def isKTab (X : X86.PMem) : Bool := X (4092 * 512 + 511) = kent && X (4094 * 512 + 510) = 4093 * 4096 + 35 && (List.range 512).all fun i => X (4093 * 512 + i) = i * 2097152 + 227
+def isKTab (X : X86.PMem) : Bool := X (4092 * 512 + 511) = kent && X (4094 * 512 + 510) = 4093 * 4096 + 35 && (List.range 512).all fun i => X (4093 * 512 + i) = kpage i
 def main : IO UInt32 := do
   let inp ← IO.getStdin
   let mut u := ulay0

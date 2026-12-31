@@ -440,7 +440,8 @@ theorem leave_run {s : Cpu} (C : Called u s) {f : Nat → Nat} (KT : KTab s.X) (
   refine .one V rfl rfl nofun ⟨_, if_pos (and_third ?_ (at_five ?_ ?_ ?_)), ?_⟩
   rotate_left
   · exact V
-  · show KV ≤ _; simp only [upd_at, reduceIte, Nat.reduceEqDiff, a1]; exact i1.1
+  · refine Nat.le_trans i1.1 (Nat.le_of_eq ?_)
+    simp only [upd_at, reduceIte, Nat.reduceEqDiff, a1]
   · refine Nat.le_trans (Nat.le_of_eq (m := b + 0 + 40) ?_) ?_
     · simp only [upd_at, reduceIte, Nat.reduceEqDiff, a1]
     · have : u.all.on (b + 88) = true := O 88 (by decide) (by decide)
@@ -807,11 +808,11 @@ end
 /-- a layout: the processor's stack, `KSP` above it, and then the caller's stack -/
 def ulay0 : ULay where
   int := lay0
-  all := { lay0 with top := KV + 2097152 + 65552, room := 131088, low := by decide, high := by decide, align := by decide, fits := by decide, below := by decide }
+  all := { lay0 with top := KV + 2162688 + 65552, room := 131088, low := by decide, high := by decide, align := by decide, fits := by decide, below := by decide }
   kv := rfl
-  ksp := KV + 2097152
-  lo := KV + 2097152 + 16
-  hi := KV + 2097152 + 65552
+  ksp := KV + 2162688
+  lo := KV + 2162688 + 16
+  hi := KV + 2162688 + 65552
   int_in := by decide
   own_in := by decide
   ksp_in := by decide
@@ -820,8 +821,8 @@ def ulay0 : ULay where
   own_ksp := by decide
 /-- a call is possible, from any memory and with any `c` -/
 theorem called0 (X : PMem) (h : Heap Val) (c : Nat) : ∃ s, Called ulay0 s ∧ s.X = X ∧ s.h = h ∧ s.g 4 = c :=
-  ⟨⟨X, h, fun i => if i = 7 then KV + 2097152 + 65536 else c, 0, 0, false, false, kcr3, fun _ => 0, .kern entry⟩,
-    ⟨rfl, (by decide : (KV + 2097152 + 65536) % 8 = 0), (by decide : KV + 2097152 + 16 + 88 ≤ KV + 2097152 + 65536), (by decide : KV + 2097152 + 65536 + 8 ≤ KV + 2097152 + 65552), rfl⟩, rfl, rfl, rfl⟩
+  ⟨⟨X, h, fun i => if i = 7 then KV + 2162688 + 65536 else c, 0, 0, false, false, kcr3, fun _ => 0, .kern entry⟩,
+    ⟨rfl, (by decide : (KV + 2162688 + 65536) % 8 = 0), (by decide : KV + 2162688 + 16 + 88 ≤ KV + 2162688 + 65536), (by decide : KV + 2162688 + 65536 + 8 ≤ KV + 2162688 + 65552), rfl⟩, rfl, rfl, rfl⟩
 /-- **The start is possible**, for every image: the hypotheses of the theorems can be met -/
 example (p : Nat) (img : Nat → Nat) (h : ∀ i, i < 8192 → img i < 2 ^ 64) : ∃ m s, Begins ulay0 p X2 (image p img) 4194304 m s :=
   have ⟨Im, h0, j⟩ := image_only (p := p) h

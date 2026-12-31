@@ -12,7 +12,8 @@ processes, page tables, messages, a scheduler, programs that sleep, a console an
   (`src/Trap.lean`), then as Clight (`src/clight/KernelMain.lean`), as assembly made by CompCert4Lean's verified compiler
   (`src/asm/KernelAsm.lean`), and as the bytes in the linked file, from the first instruction that a loader starts, on a
   model of the processor (`src/asm/KernelStarts.lean`), also if this processor remembers address translations and uses
-  old ones (`src/asm/KernelTlb.lean`);
+  old ones (`src/asm/KernelTlb.lean`); in its own part of the addresses the page tables let the kernel execute only its
+  code, and write only to what isn't code, and it is proved that it never tries anything else;
 - for that file and that processor it is also proved what a program notices of all this: nothing of an interrupt, and it
   runs again when programs have got the processor 16 times, at the latest (`src/asm/KernelNotices.lean`);
 - trusted are, among other things: the translation from rustc's MIR (`src/mir2lean.py`), the models of the processor, of

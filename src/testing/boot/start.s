@@ -97,9 +97,10 @@ boot_pml4: .quad low_pdpt - V + 0x23
     .fill 510, 8, 0
     .quad kpdpt - V + 0x23
 kpd:
-.set i, 0
-.rept 512
-    .quad i * 0x200000 + 0xe3
+    .quad 0xe1                               # the first two megabytes, with the code: readable and executable
+.set i, 1
+.rept 511
+    .quad i * 0x200000 + 0xe3 + (1 << 63)    # all else: readable and writable, not executable
 .set i, i + 1
 .endr
 kpdpt: .fill 510, 8, 0

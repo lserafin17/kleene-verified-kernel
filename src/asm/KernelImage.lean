@@ -68,7 +68,7 @@ theorem start_there (S : Spots) {img : Nat → Nat} (hi : ∀ i, i < 8192 → im
   have lt : ∀ j, G j < 2 ^ 64 := fun j => by
     rw [eG]
     split
-    · show X2 _ < _; unfold X2; split; decide; split; decide; split <;> omega
+    · exact OneCpu.X2_lt _
     split
     · exact hi _ (by omega)
     · decide

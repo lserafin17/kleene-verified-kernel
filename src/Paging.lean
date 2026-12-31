@@ -10,7 +10,8 @@
     Part 7  what this says about executions and about the machine's memory
     Part 8  the assumptions can be met, and isolation can fail
 
-  Every address space also has the kernel in it, for itself only, in the last 512 GB (`Good.kern`, `high_none`).
+  Every address space also has the kernel in it, for itself only, in the last 512 GB (`Good.kern`, `high_none`).  It can write
+  only what it can't execute (`kmay`): its code is in the first two megabytes, everything else behind them.
 
   Main theorems: map_correct, new_space_correct, Mapped.usable, Good.isolation, Good.confined, Good.disjoint, Good.wx,
   and what a page costs, exactly: Mapped.cost, Mapped.enough, Good.need_eq, Good.need_near.
@@ -102,12 +103,19 @@ def ent : Nat → Nat → Bool → Nat
 def kent : Nat := 4094 * 4096 + 35
 /-- where the kernel is mapped: at -2 GB -/
 def KV : Nat := 18446744071562067968
-/-- **The kernel's own tables**, in the memory outside of the kernel's 256 frames: the first gigabyte of the physical memory at `KV`, in large pages.
-    The start-up code writes them.  Frame 4092 is a top table, for the time when no program runs. -/
+/-- **What the kernel may do** at the physical address `a`, which it has at `KV + a`: read everywhere; execute only in the first two megabytes, where its code is; and write only behind them.
+    So nothing there can be both written and executed. -/
+def kmay (a : Nat) : X86.Acc → Bool | .read => true | .write => decide (2097152 ≤ a) | .exec => decide (a < 2097152)
+theorem kmay_data {a acc} (h : 2097152 ≤ a) (n : acc ≠ .exec) : kmay a acc = true := by cases acc; rfl; exact decide_eq_true h; exact absurd rfl n
+theorem kmay_code {a acc} (h : a < 2097152) (n : acc ≠ .write) : kmay a acc = true := by cases acc; rfl; exact absurd rfl n; exact decide_eq_true h
+/-- the entry for large page `i`: present, accessed, dirty; and the first one is executable, the others writable -/
+def kpage (i : Nat) : Nat := if i = 0 then 225 else i * 2097152 + 9223372036854776035
+/-- **The kernel's own tables**, in the memory outside of the kernel's 256 frames: the first gigabyte of the physical memory at `KV`, in large pages, of which the first is for code
+    and can't be written, and the others are for data and can't be executed.  They are in the file.  Frame 4092 is a top table, for the time when no program runs. -/
 structure KTab (X : PMem) : Prop where
   top : X (4092 * 512 + 511) = kent
   l3 : X (4094 * 512 + 510) = 4093 * 4096 + 35
-  l2 : ∀ i, i < 512 → X (4093 * 512 + i) = i * 2097152 + 227
+  l2 : ∀ i, i < 512 → X (4093 * 512 + i) = kpage i
 /-- What a used frame is for: a table of level `l`, or for `l = 0` a page, of the address space whose
     top table is frame `r`.  `π` is the part of the addresses that leads there; `w`: a writable page. -/
 structure Role where
@@ -255,12 +263,38 @@ theorem high_none {X m r va a} (hr : r < 256) (k : m (r * 512 + 511) = kent) (h 
   split
   · cases walk (phys X m) 3 (frame kent) va <;> simp
   · rfl
+/-- the last level: the large page in which `a` is, for any address `va` that has the same lowest 30 bits -/
+theorem kwalk2 {M va a} (T : KTab M) (h : a < 2 ^ 30) (i1 : ix va 1 = a / 2097152) (lo : va % 2097152 = a % 2097152) : walk M 2 4093 va = some ⟨a, decide (2097152 ≤ a), false, decide (a < 2097152), true⟩ := by
+  have hi : a / 2097152 < 512 := by omega
+  rw [walk_succ, i1, T.l2 _ hi]
+  by_cases z : a < 2097152
+  · have q : a / 2097152 = 0 := by omega
+    have pa : va % 2 ^ (12 + 9 * 1) = a := by rw [show 2 ^ (12 + 9 * 1) = 2097152 from rfl]; omega
+    rw [q, show kpage 0 = 225 from rfl]
+    simp only [show (225 : Nat).testBit 0 = true by decide, show (225 : Nat).testBit 7 = true by decide, show (225 : Nat).testBit 1 = false by decide, show (225 : Nat).testBit 2 = false by decide,
+      show (225 : Nat).testBit 5 = true by decide, show (225 : Nat).testBit 6 = true by decide, show (225 : Nat).testBit 63 = false by decide, show frame 225 = 0 by decide, pa]
+    simp [z, Nat.not_le.2 z]
+  · generalize hq : a / 2097152 = q at hi
+    have nz : q ≠ 0 := by omega
+    rw [show kpage q = q * 2097152 + 9223372036854776035 from if_neg nz]
+    have b0 : (q * 2097152 + 9223372036854776035).testBit 0 = true := bit_is (by simp only [Bool.toNat_true]; omega)
+    have b7 : (q * 2097152 + 9223372036854776035).testBit 7 = true := bit_is (by simp only [Bool.toNat_true]; omega)
+    have b1 : (q * 2097152 + 9223372036854776035).testBit 1 = true := bit_is (by simp only [Bool.toNat_true]; omega)
+    have b2 : (q * 2097152 + 9223372036854776035).testBit 2 = false := bit_is (by simp only [Bool.toNat_false]; omega)
+    have b5 : (q * 2097152 + 9223372036854776035).testBit 5 = true := bit_is (by simp only [Bool.toNat_true]; omega)
+    have b6 : (q * 2097152 + 9223372036854776035).testBit 6 = true := bit_is (by simp only [Bool.toNat_true]; omega)
+    have b63 : (q * 2097152 + 9223372036854776035).testBit 63 = true := bit_is (by simp only [Bool.toNat_true]; omega)
+    have fr : frame (q * 2097152 + 9223372036854776035) = q * 512 := by unfold frame; omega
+    simp only [b0, b7, b1, b2, b5, b6, b63, fr]
+    have al : ¬ (q * 512 / 2 % 2 ^ (9 * 1 - 1) ≠ 0) := by omega
+    have pa : q * 512 * 4096 / 2 ^ (12 + 9 * 1) * 2 ^ (12 + 9 * 1) + va % 2 ^ (12 + 9 * 1) = a := by
+      rw [show 2 ^ (12 + 9 * 1) = 2097152 from rfl]; omega
+    simp [al, pa, z, Nat.not_lt.1 z]
 /-- **The kernel finds itself** at `KV`, in every address space whose top table has the kernel's entry -/
-theorem kwalk {M root a} (T : KTab M) (e : M (root * 512 + 511) = kent) (h : a < 2 ^ 30) : walk M 4 root (KV + a) = some ⟨a, true, false, true, true⟩ := by
+theorem kwalk {M root a} (T : KTab M) (e : M (root * 512 + 511) = kent) (h : a < 2 ^ 30) : walk M 4 root (KV + a) = some ⟨a, decide (2097152 ≤ a), false, decide (a < 2097152), true⟩ := by
   have i3 : ix (KV + a) 3 = 511 := by unfold ix KV; rw [show 2 ^ (12 + 9 * 3) = 549755813888 from rfl]; omega
   have i2 : ix (KV + a) 2 = 510 := by unfold ix KV; rw [show 2 ^ (12 + 9 * 2) = 1073741824 from rfl]; omega
   have i1 : ix (KV + a) 1 = a / 2097152 := by unfold ix KV; rw [show 2 ^ (12 + 9 * 1) = 2097152 from rfl]; omega
-  have hi : a / 2097152 < 512 := by omega
   rw [walk_succ, i3, e]
   simp only [show kent.testBit 0 = true by decide, show kent.testBit 7 = false by decide, show kent.testBit 2 = false by decide, show kent.testBit 1 = true by decide,
     show kent.testBit 63 = false by decide, show kent.testBit 5 = true by decide, show frame kent = 4094 by decide]
@@ -268,34 +302,31 @@ theorem kwalk {M root a} (T : KTab M) (e : M (root * 512 + 511) = kent) (h : a <
   simp only [show (4093 * 4096 + 35).testBit 0 = true by decide, show (4093 * 4096 + 35).testBit 7 = false by decide, show (4093 * 4096 + 35).testBit 2 = false by decide,
     show (4093 * 4096 + 35).testBit 1 = true by decide, show (4093 * 4096 + 35).testBit 63 = false by decide, show (4093 * 4096 + 35).testBit 5 = true by decide,
     show frame (4093 * 4096 + 35) = 4093 by decide]
-  rw [walk_succ, i1, T.l2 _ hi]
-  generalize hq : a / 2097152 = q at hi
-  have b0 : (q * 2097152 + 227).testBit 0 = true := bit_is (by simp only [Bool.toNat_true]; omega)
-  have b7 : (q * 2097152 + 227).testBit 7 = true := bit_is (by simp only [Bool.toNat_true]; omega)
-  have b1 : (q * 2097152 + 227).testBit 1 = true := bit_is (by simp only [Bool.toNat_true]; omega)
-  have b2 : (q * 2097152 + 227).testBit 2 = false := bit_is (by simp only [Bool.toNat_false]; omega)
-  have b5 : (q * 2097152 + 227).testBit 5 = true := bit_is (by simp only [Bool.toNat_true]; omega)
-  have b6 : (q * 2097152 + 227).testBit 6 = true := bit_is (by simp only [Bool.toNat_true]; omega)
-  have b63 : (q * 2097152 + 227).testBit 63 = false := bit_is (by simp only [Bool.toNat_false]; omega)
-  have fr : frame (q * 2097152 + 227) = q * 512 := by unfold frame; omega
-  simp only [b0, b7, b1, b2, b5, b6, b63, fr]
-  have al : ¬ (q * 512 / 2 % 2 ^ (9 * 1 - 1) ≠ 0) := by omega
-  have pa : q * 512 * 4096 / 2 ^ (12 + 9 * 1) * 2 ^ (12 + 9 * 1) + (KV + a) % 2 ^ (12 + 9 * 1) = a := by
-    unfold KV; rw [show 2 ^ (12 + 9 * 1) = 2097152 from rfl]; omega
-  simp [al, pa]
+  rw [kwalk2 T h i1 (by unfold KV; omega)]
+  simp
+theorem kpage_large {i} (h : i < 512) : (kpage i).testBit 7 = true := by
+  unfold kpage; split
+  · decide
+  · exact bit_is (by simp only [Bool.toNat_true]; omega)
 theorem KTab.phys {X} (T : KTab X) (m) : KTab (phys X m) :=
   have o : ∀ {k}, k < 2097152 → Paging.phys X m k = X k := fun h => by unfold Paging.phys; rw [if_neg (by omega)]
   ⟨(o (by omega)).trans T.top, (o (by omega)).trans T.l3, fun i hi => (o (by omega)).trans (T.l2 i hi)⟩
-theorem kern_of {M root a} (T : KTab M) (e : M (root * 512 + 511) = kent) (h : a < 2 ^ 30) (acc) : kern M root (KV + a) acc = some a := by
-  unfold kern; rw [kwalk T e h, if_pos (.inr (by unfold KV; omega))]; simp
-/-- **The kernel is mapped in every address space**: whatever kind of access, at the same place -/
-theorem Good.kern {own m X r a} (G : Good own m) (S : Space own r) (T : KTab X) (h : a < 2 ^ 30) (acc) : kern (Paging.phys X m) (r + 4096) (KV + a) acc = some a := by
+/-- what the kernel may do there, and nothing else -/
+theorem kern_iff {M root a} (T : KTab M) (e : M (root * 512 + 511) = kent) (h : a < 2 ^ 30) (acc) : kern M root (KV + a) acc = if kmay a acc then some a else none := by
+  unfold kern; rw [kwalk T e h, if_pos (.inr (by unfold KV; omega))]
+  cases acc <;> simp [kmay]
+theorem kern_of {M root a} (T : KTab M) (e : M (root * 512 + 511) = kent) (h : a < 2 ^ 30) (acc) (k : kmay a acc = true) : kern M root (KV + a) acc = some a := by
+  rw [kern_iff T e h, if_pos k]
+/-- **The kernel is mapped in every address space**, at the same place, and with the same rights: it reaches its code for reading and executing, all else for reading and writing, and nothing in any other way -/
+theorem Good.kern {own m X r a} (G : Good own m) (S : Space own r) (T : KTab X) (h : a < 2 ^ 30) (acc) : kern (Paging.phys X m) (r + 4096) (KV + a) acc = if kmay a acc then some a else none := by
   obtain ⟨hr, w, o⟩ := S
-  refine kern_of (T.phys m) ?_ h acc
+  refine kern_iff (T.phys m) ?_ h acc
   rw [show (r + 4096) * 512 + 511 = 2097152 + (r * 512 + 511) by omega, phys_in (by omega)]; exact G.kernel r _ hr o rfl
 /-- ... and with the kernel's own top table, whatever is in the frames -/
-theorem KTab.kern {X a} (T : KTab X) (m) (h : a < 2 ^ 30) (acc) : kern (Paging.phys X m) 4092 (KV + a) acc = some a :=
-  kern_of (T.phys m) (T.phys m).top h acc
+theorem KTab.kern {X a} (T : KTab X) (m) (h : a < 2 ^ 30) (acc) : kern (Paging.phys X m) 4092 (KV + a) acc = if kmay a acc then some a else none :=
+  kern_iff (T.phys m) (T.phys m).top h acc
+/-- **Nothing of the kernel's can be both written and executed**, whatever the address -/
+theorem kmay_wx {a} : ¬ (kmay a .write = true ∧ kmay a .exec = true) := fun ⟨h, h'⟩ => Nat.not_le.2 (of_decide_eq_true h') (of_decide_eq_true h)
 
 /-! ### Adding one frame to the tables -/
 /-- frame `f` filled with zeros -/
@@ -1552,12 +1583,12 @@ example : let m := upd m2 (3 * 512) (ent 0 3 true)
     uread M 4096 8 = some 6 := by decide +kernel
 
 /-- the start-up code's tables, and nothing else in the memory -/
-def X2 (k : Nat) : Nat := if k = 4092 * 512 + 511 then kent else if k = 4094 * 512 + 510 then 4093 * 4096 + 35 else if k / 512 = 4093 then k % 512 * 2097152 + 227 else 0
-theorem tab2 : KTab X2 := ⟨rfl, rfl, fun i hi => by unfold X2; rw [if_neg (by omega), if_neg (by omega), if_pos (by omega)]; congr 2; omega⟩
-/-- In both address spaces the kernel finds the word at 16 MB, which is the first one of its frames, and the programs don't.  Without the entry in
-    the top table the kernel doesn't find it either, so `Good.kern` is about that entry. -/
+def X2 (k : Nat) : Nat := if k = 4092 * 512 + 511 then kent else if k = 4094 * 512 + 510 then 4093 * 4096 + 35 else if k / 512 = 4093 then kpage (k % 512) else 0
+theorem tab2 : KTab X2 := ⟨rfl, rfl, fun i hi => by unfold X2; rw [if_neg (by omega), if_neg (by omega), if_pos (by omega)]; congr 1; omega⟩
+/-- In both address spaces the kernel finds the word at 16 MB, which is the first one of its frames, and the programs don't.  It can't execute anything there, nor write to its code at 1 MB.  Without the entry in
+    the top table the kernel doesn't find anything, so `Good.kern` is about that entry. -/
 example : let M := phys X2 m2
-    kern M 4096 (KV + 16777216) .write = some 16777216 ∧ kern M 4101 (KV + 16777216) .exec = some 16777216 ∧ kern M 4092 (KV + 16777216) .read = some 16777216 ∧
+    kern M 4096 (KV + 16777216) .write = some 16777216 ∧ kern M 4101 (KV + 16777216) .exec = none ∧ kern M 4101 (KV + 1048576) .exec = some 1048576 ∧ kern M 4101 (KV + 1048576) .write = none ∧ kern M 4092 (KV + 16777216) .read = some 16777216 ∧
     user M 4096 (KV + 16777216) .read = none ∧ kern (phys X2 (upd m2 511 0)) 4096 (KV + 16777216) .read = none := by decide +kernel
 
 #print axioms prog_ok

@@ -64,7 +64,7 @@ def onWire : Io → Option Io | .out c => some (.out (c % 256)) | .inp x => if x
 /-- where the instructions are, in the part of the kernel's memory that `Lay` allows -/
 structure PLay where
   loc : Nat → Nat
-  code : ∀ pc, KV ≤ loc pc ∧ loc pc + 16 ≤ KV + 4092 * 4096
+  code : ∀ pc, KV ≤ loc pc ∧ loc pc + 16 ≤ KV + 2097152
 /-- where the machine is: at an instruction, or back in the caller, at the address `ip` -/
 inductive At | code (s : Cpu) | back (s : Cpu)
 /-- the low byte of a register is replaced -/
@@ -212,7 +212,7 @@ theorem io_step (V : Sees p s.X s.h s.cr3) (o : u.all.on (s0.g 7) = true) (B : B
   obtain ⟨a1, a2, a3, a4, a5, a6, pc, m, P⟩ := B
   have fet : ∀ b, b < 16 → s.at p (y.loc pc + b) .exec = true := fun b h => by
     have := y.code pc; have kv : KV = 18446744071562067968 := rfl
-    exact V.at _ (by omega) (by omega)
+    exact V.at_code _ (by omega) (by omega)
   have e7 := a6 7 (by decide) (by decide)
   have rd : u.all.on (s.g 7) = true ∧ s.at p (s.g 7) .read = true := by rw [e7]; exact ⟨o, V.at _ (Lay.on_in o).1 (Lay.on_in o).2⟩
   have r5 := a6 5 (by decide) (by decide)
@@ -552,10 +552,10 @@ example (y : PLay) (u : ULay) (p : Nat) (s : Cpu) (m : s.mode = .kern 6) (e : s.
 /-- ... and why `getc` has to -/
 example (y : PLay) (u : ULay) (p : Nat) (s : Cpu) (m : s.mode = .kern 15) (e : s.g 3 = dataPort) : PStep y u p s ⟨true, none, []⟩ none := .early m rfl (by rw [e]; rfl) rfl
 /-- a place for the code -/
-def play0 : PLay := ⟨fun pc => KV + 1052672 + 16 * (pc % 100), fun pc => by have kv : KV = 18446744071562067968 := rfl; omega⟩
+def play0 : PLay := ⟨fun pc => KV + 1576960 + 16 * (pc % 100), fun pc => by have kv : KV = 18446744071562067968 := rfl; omega⟩
 /-- the hypotheses of the theorems can be met: a call from the stack of `ulay0` -/
 example (h : Heap Val) (k : Call) (c : Nat) (d : Uart) : ∃ s0, s0.mode = .kern k.start ∧ s0.g 5 = c ∧ Sees 0 s0.X s0.h s0.cr3 ∧ ulay0.all.on (s0.g 7) = true ∧ Busy s0 d.wire k s0 d :=
-  ⟨⟨X2, h, fun i => if i = 7 then KV + 2097152 + 65536 else c, 0, 0, false, false, kcr3, fun _ => 0, .kern k.start⟩, rfl, rfl, own_sees tab2 h, (by decide +kernel : ulay0.all.on (KV + 2097152 + 65536) = true), .start rfl⟩
+  ⟨⟨X2, h, fun i => if i = 7 then KV + 2162688 + 65536 else c, 0, 0, false, false, kcr3, fun _ => 0, .kern k.start⟩, rfl, rfl, own_sees tab2 h, (by decide +kernel : ulay0.all.on (KV + 2162688 + 65536) = true), .start rfl⟩
 #print axioms io_step
 #print axioms Done.kept
 #print axioms io_ends
