@@ -9,6 +9,7 @@ python3 solo.py pipe [RUNS]     two compiled Rust programs in a pipe, as in Pipe
 python3 solo.py ttytrace [RUNS]   the same program in single steps, as with `trace`
 python3 solo.py turns [RUNS]    the program of Parrot.lean and the line editor: counts each entry of `user`, each interrupt and each call of the program, in QEMU's log: what `EchoesInTime` and `EditsInTime` in asm/KernelInTime.lean say about the number of entries must be true, wherever the devices do what these theorems ask of them
 python3 solo.py heard [RUNS]    the same two programs: what is typed must be fetched, as asm/KernelHeard.lean says.  QEMU's log shows each time that the kernel looks at the port or takes a character: one that is there when the program asks must be the answer, one that is there stays until it is taken, and between two characters `user` is entered at most as often as `EchoesTyped` and `EditsTyped` allow
+python3 solo.py crowd [RUNS]    the same two programs, each started by another one, as one of up to 16 processes, among programs that compute for ever and programs that call random services with random arguments: what `Unstarved` and `TtyAmong` in asm/KernelAmong.lean say about the number of entries must be true.  QEMU's log shows who runs, by CR3
 """
 import os, random, re, socket, struct, subprocess, sys, time
 import programs, run
@@ -442,7 +443,130 @@ def heard(n):
         print("heard", "parrot" if echo else "tty " + prog, "kernel optimized:", opt, "timer", div, "typed with pauses" if slow else "from a file", len(come), "of", len(text), "characters;", looks, "looks,", asks, "questions,", given, "with a character there; at most", wait, "entries until the answer, for", row + 1, "and", longest, "between two characters, for", bound,
               "ok" if ok else f"WRONG: {wrong} answers, {lost} lost, {over} typed over, {len(out)} of {len(want(text))} came back", flush=True)
     print(f"{4 * n} runs, {bad} wrong, {total} characters"); return bad
+PARENT = """mov $0x400000, %%edi
+mov $0x401000, %%esi
+mov $0, %%eax
+int $128
+mov $%d, %%ebp
+more: mov $0x402000, %%esi
+mov $0, %%eax
+int $128
+dec %%rbp
+jne more
+mov $%d, %%ebp
+test %%rbp, %%rbp
+je done
+hogs: mov $0x403000, %%esi
+mov $0, %%eax
+int $128
+dec %%rbp
+jne hogs
+done: mov $%d, %%eax
+int $128
+self: jmp self
+"""
+# services 0 to 5 and 9 to 15 with random arguments: most are refused, but it takes all the memory and all the numbers of processes that it can get, sends messages to everybody, and sleeps now and then.  Not 6, so that no number is used again, and not 7 and 8, so that all characters are for the program that is looked at
+HOG = """mov $0x9e3779b9, %ebx
+next: imul $1103515245, %rbx, %rbx
+add $12345, %rbx
+mov %rbx, %rax
+shr $20, %rax
+and $15, %eax
+lea -6(%rax), %rcx
+cmp $3, %rcx
+jb next
+mov %rbx, %rdi
+shr $24, %rdi
+and $15, %edi
+cmp $3, %rax
+je call
+shl $12, %rdi
+add $0x400000, %rdi
+call: mov %rbx, %rsi
+shr $28, %rsi
+and $15, %esi
+shl $12, %rsi
+add $0x400000, %rsi
+mov %rbx, %rdx
+shr $32, %rdx
+and $3, %edx
+int $128
+jmp next
+"""
+def crowd(n):
+    """no program can keep another one from getting on.  In QEMU's log: each entry of `user`, and each interrupt, call and exception of a program, with its CR3"""
+    bad = total = 0; code = known("bytes", "Parrot.lean", SRC); f = lambda x, l: int(re.search(r"\b" + x + r" *=(\w+)", l)[1], 16)
+    page = lambda src: programs.assemble(src + "\n").ljust(4096, b"\0")
+    for i in range(4 * n):
+        rng = random.Random(2000 + i); echo = i % 2 == 0; opt = ["true", "false"][i // 2 % 2]; prog = ["true", "false"][i // 4 % 2]; div = [40, 2000, 100, 15, 60][(i // 4 + i) % 5]
+        spin, hogs, end = [(14, 0, 6), (1, 13, 6), (7, 7, 99), (1, 1, 99), (5, 1, 10)][i // 2 % 5]
+        prog_ = code.ljust(4096, b"\0") if echo else open(f"tty_{prog}.bin", "rb").read().ljust(4096, b"\0")
+        image = page(PARENT % (spin, hogs, end)) + prog_ + page("self: jmp self") + page(HOG)
+        got = 0x400000 + (7 if echo else 38); want = (lambda x: x) if echo else (lambda x: cook(x)[-1])
+        slow = i % 4 in (1, 2); build(image, div, opt); m = 40 if slow else 60 if div == 2000 else 200; text = rng.randbytes(m) if echo else lines(rng, m)[:m - 1] + b"\n"; open("serial.in", "wb").write(text)
+        extra = ["-d", "int,exec,cpu,nochain", "-D", "turns.log", "-dfilter", "0x%x+1,0x%x+1" % (run.sym("ustub_48") + V, got)]; t = time.time()
+        if slow:                                                              # typed with pauses, so that the program sleeps and is woken
+            q = Q(extra); q.line.settimeout(0.02); out = b""
+            for k in range(len(text)):
+                q.line.send(text[k:k + 1]); time.sleep(rng.choice([0.005, 0.02, 0.05]))
+            while time.time() - t < 60 and len(out) < len(want(text)):
+                try: out += q.line.recv(65536)
+                except (TimeoutError, socket.timeout): pass
+            time.sleep(0.2); q.line.close(); q.close()
+        else:
+            q = run.Q(extra)
+            while time.time() - t < 60 and os.path.getsize("serial.out") < len(want(text)): time.sleep(0.05)
+            time.sleep(0.2); q.close(); out = open("serial.out", "rb").read()
+        blocks = [(re.match(r"\s*\d+: v=(\w+) e=\w+ i=(\d) cpl=(\d) IP=\w+:(\w+)", b), b) for b in re.split(r"(?m)^(?=Trace |\s*\d+: v=)", open("turns.log", errors="replace").read()) if re.search(r"CR3=\w+ CR4=\w+", b)]
+        me = next(f("CR3", b) for m, b in blocks if m and m[1] == "80" and m[2] == "1" and f("RAX", b) == 8); who = set()
+        ev = []; come = gone = b""; at = pend = None        # events: what, who, and what has come in for the program and what it has written until then
+        for m, b in blocks:
+            if m:
+                v, soft, cpl, ip = int(m[1], 16), m[2] == "1", m[3], int(m[4], 16)
+                if cpl == "0": ev.append(("H", None, come, gone)); continue
+                c = f("CR3", b); who.add(c); kind = "P" if v == 36 and not soft else "I"
+                if c != me: ev.append((kind if not soft and v > 31 else "O", c, come, gone)); continue
+                if pend and ip == at: come += bytes([f("RDI", b)]) if f("RDI", b) < 256 else b""; pend = False
+                if soft:
+                    a = f("RAX", b); assert v == 128 and a in (1, 7, 8, 10), (v, a)
+                    ev.append(({8: "A", 10: "S"}.get(a, "C"), c, come, gone)); pend = a == 8; gone += bytes([f("RDI", b) & 255]) if a == 7 else b""
+                else: ev.append(("N" if ip == at else kind, c, come, gone))      # N: before it has executed an instruction
+                at = ip + 2 * soft
+            elif b.startswith("Trace"):
+                if "%016x" % got in b.split("\n")[0]:
+                    if f("CR3", b) == me and pend: come += bytes([f("RDI", b)]) if f("RDI", b) < 256 else b""; pend = False
+                elif not ev or ev[-1][0] != "U": ev.append(("U", None, come, gone))      # QEMU sometimes begins the same block twice; between two entries there is always an interrupt or a call
+        k = most = d = row = wrong = checked = longest = turns = gap = 0; typed_ = 0
+        for e in ev:                                                          # interrupts between two calls, and in a row
+            if e[1] != me: continue
+            if e[0] in "INP": k += 1; most = max(most, k); d = d + 1 if e[0] == "N" else 1; row = max(row, d)
+            else: k = d = 0
+        due = None                                                            # entries since it has been interrupted, or has called, or since something was typed while it slept
+        runs = [None] * len(ev); nxt = None                                   # what the program does next, if this entry leads to it
+        for j in range(len(ev) - 1, -1, -1):
+            if ev[j][0] == "U": runs[j] = nxt
+            else: nxt = ev[j] if ev[j][1] == me else None
+        why = []; open_ = []                                                  # moments at which it runs, not yet at its next question
+        for j, e in enumerate(ev):
+            if e[0] == "U":
+                if due is not None: due += 1
+                open_ = [(x, a + 1) for x, a in open_]
+                if runs[j]:
+                    if due is not None: gap = max(gap, due); wrong += due > 16; turns += 1; why += [(j, "gap", due)] * (due > 16)
+                    due = None; open_.append((most * 16 + (len(want(runs[j][2])) - len(runs[j][3]) + 2) * (most + 1) * 16 if not echo else 6 * (row + 1) * 16, 0))
+            elif e[0] == "H": wrong += due is not None                        # nobody halts while it waits
+            elif e[1] == me:
+                if e[0] in "AS":
+                    wrong += e[3] != want(e[2]); why += [(j, "text")] * (e[3] != want(e[2]))
+                    for x, a in open_: checked += 1; longest = max(longest, a); wrong += a > x; why += [(j, "bound", a, x)] * (a > x)
+                    open_ = []
+                due = None if e[0] == "S" else 0
+            elif e[0] == "P" and due is None: due = 0; typed_ += 1            # it sleeps, and the port interrupts another program
+        ok = not wrong and come == text and out == want(text) and checked > 0 and len(who) >= 3; bad += not ok; total += len(come)
+        print("crowd", "parrot" if echo else "tty " + prog, "kernel optimized:", opt, "timer", div, f"{spin} compute, {hogs} call;", "typed with pauses;" if slow else "from a file;", len(who), "programs seen;", len(come), "characters;", turns, "turns, at most", gap, "entries until the next one;", typed_, "times woken; at most", most, "interrupts between two calls,", row, "in a row;", checked, "moments, at most", longest, "entries until it asks",
+              "ok" if ok else f"WRONG: {wrong} {why[:4]}, {len(out)} of {len(want(text))} came back", flush=True)
+    print(f"{4 * n} runs, {bad} wrong, {total} characters"); return bad
 if __name__ == "__main__":
     k = int(sys.argv[2]) if len(sys.argv) > 2 else 5
     ttytrace = lambda k: trace(k, lambda rng, i: open(f"tty_{['true', 'false'][i // 2 % 2]}.bin", "rb").read(), lambda rng: lines(rng, 400)[:400])
-    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "pipe": pipe, "ttytrace": ttytrace, "turns": turns, "heard": heard}[sys.argv[1]](k) > 0)
+    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "pipe": pipe, "ttytrace": ttytrace, "turns": turns, "heard": heard, "crowd": crowd}[sys.argv[1]](k) > 0)
