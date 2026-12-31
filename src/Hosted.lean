@@ -25,9 +25,9 @@
              int  $128
              ret
 
-  Nothing is known here about a compiler.  `Hosts` says what is asked of the compiled code behind these bytes: from every state that it can be in (`B`), with a list `T` of the calls so far, every way leads to a call, and after a call with any answer it is in such a state again.  So it has to be a program that never ends: there is nothing to which it could return.
+  Nothing is known here about a compiler.  `Body` says what is asked of the compiled code, wherever it is, and `Hosts` that it is behind these bytes: from every state that it can be in (`B`), with a list `T` of the calls so far, every way leads to a call, and after a call with any answer it is in such a state again.  So it has to be a program that never ends: there is nothing to which it could return.
   `Hosts.inv`: then, whatever the kernel answers, the whole program is always on its way to its next system call.  So it is safe (`Hosts.safe`), and what it has written and read are the calls of the compiled code (`Hosts.calls`); when it asks for a character, there is no call that hasn't been carried out (`Hosts.asks`).  It never computes for ever without a system call (`Hosts.speaks`), and whatever is typed, there is a run on which it is read (`Hosts.can`).
-  `asm/Compiled.lean` proves `Hosts` for programs that the verified compiler has made.
+  `asm/Guest.lean` proves `Hosts` for programs that the verified compiler has made.  `Piped.lean` has other bytes around such a program, which make a pipe of two of them.
 -/
 import Parrot
 set_option linter.unusedVariables false
@@ -147,22 +147,23 @@ end
 inductive Ask | got (c : Nat) | put (n : Nat)
 def gots (T : List Ask) : List Nat := T.filterMap fun | .got c => some c | _ => none
 def puts (T : List Ask) : List Nat := T.filterMap fun | .put n => some (n % 256) | _ => none
-/-- the registers but rax and rdi, and memory, are the same -/
+/-- the registers that a function leaves as they are: rbx, rbp, r12 to r15 -/
+def saved : List Reg := [1, 6, 12, 13, 14, 15]
+/-- **These registers, rsp and the page of data and stack are the same**; anything else may differ -/
 structure Near (a b : St) : Prop where
-  g : ∀ r, r ≠ 0 → r ≠ 5 → a.g r = b.g r
-  mem : a.mem = b.mem
+  sp : a.g Machine.rsp = b.g Machine.rsp
+  g : ∀ r ∈ saved, a.g r = b.g r
+  mem : ∀ x : Word, x.toNat / 4096 = dat / 4096 → a.mem x = b.mem x
 /-- the address to which `ret` goes -/
 def backTo (s : St) : Word := BitVec.ofNat 64 (rdN s.mem 8 (s.g Machine.rsp))
-/-- a function that was called in the state `s` has returned in the state `s'`, with `v` in rax: rsp is 8 bytes higher, and besides rax only rdi and the flags may have changed -/
+/-- a function that was called in the state `s` has returned in the state `s'`, with `v` in rax: rsp is 8 bytes higher, and the registers `saved` and the page of data and stack are as they were; the other registers, the flags and other memory may have changed -/
 structure Returned (s s' : St) (v : Word) : Prop where
   ax : s'.g 0 = v
   sp : s'.g Machine.rsp = s.g Machine.rsp + 8
-  g : ∀ r, r ≠ 0 → r ≠ 5 → r ≠ Machine.rsp → s'.g r = s.g r
-  mem : s'.mem = s.mem
-/-- **The compiled code behind `crt`**, `l` being all of it: it reads and writes only where `rd` and `wr` say, in the page of its data and its stack; `B T z`: it can be in the state `z`, after the calls `T` -/
-structure Hosts (l : List Nat) (rd wr : Word → Bool) (B : List Ask → St × Word → Prop) : Prop where
-  begins : Begins l
-  len : l.length ≤ 65536
+  g : ∀ r ∈ saved, s'.g r = s.g r
+  mem : ∀ x : Word, x.toNat / 4096 = dat / 4096 → s'.mem x = s.mem x
+/-- **Compiled code in the bytes `l`**, whatever else is there: it reads and writes only where `rd` and `wr` say, in the page of its data and its stack; `B T z`: it can be in the state `z`, after the calls `T` -/
+structure Body (l : List Nat) (rd wr : Word → Bool) (B : List Ask → St × Word → Prop) : Prop where
   rd_ : ∀ a, rd a = true → a.toNat / 4096 = dat / 4096
   wr_ : ∀ a, wr a = true → a.toNat / 4096 = dat / 4096
   /-- it can begin when the page is full of zeros, with rsp at its last word -/
@@ -171,6 +172,10 @@ structure Hosts (l : List Nat) (rd wr : Word → Bool) (B : List Ask → St × W
   go : ∀ {T z}, B T z → Ways rd wr (codeL l) (fun y => B T y ∧ (y.2 = W getA ∨ y.2 = W putA) ∧ may rd 8 (y.1.g Machine.rsp) = true) z
   got : ∀ {T s s'} {c : Nat}, B T (s, W getA) → c < 256 → Returned s s' (W c) → B (T ++ [.got c]) (s', backTo s)
   put : ∀ {T s s'}, B T (s, W putA) → Returned s s' 0 → B (T ++ [.put ((s.g 5).toNat % 2 ^ 32)]) (s', backTo s)
+/-- **The compiled code behind `crt`**, `l` being all of it -/
+structure Hosts (l : List Nat) (rd wr : Word → Bool) (B : List Ask → St × Word → Prop) : Prop extends Body l rd wr B where
+  begins : Begins l
+  len : l.length ≤ 65536
 
 /-! ## The program is always on its way to its next system call -/
 /-- before the page is there: it asks for it -/
@@ -227,12 +232,19 @@ theorem to_ask {rd wr : Word → Bool} (h : Begins l) (s : St) : Ways rd wr (cod
   obtain ⟨⟨c0, c1, c2, _⟩, _⟩ := crt_code h
   exact .one c0 fun _ => ⟨_, rfl, .one c1 fun _ => ⟨_, rfl, .one c2 fun _ => ⟨_, rfl, .here ⟨rfl, rfl, rfl, rfl⟩⟩⟩⟩
 /-- **From every state of the compiled code** to its next system call -/
+theorem saved_ne {r : Reg} (h : r ∈ saved) : r ≠ 0 ∧ r ≠ 5 ∧ r ≠ Machine.rsp := by revert r; decide
+/-- a register that a function may use has another value -/
+theorem Near.put {a b : St} {n : Nat} (N : Near a b) (r : Reg) (v : BitVec n) (h : r = 0 ∨ r = 5) : Near (a.put r v) b :=
+  ⟨(if_neg (by rcases h with rfl | rfl <;> decide)).trans N.sp, fun q m => (if_neg (by rcases h with rfl | rfl; exact (saved_ne m).1; exact (saved_ne m).2.1)).trans (N.g q m), N.mem⟩
+/-- so do the flags -/
+theorem Near.fl {a b : St} (N : Near a b) (f : Flags) : Near { a with fl := f } b := ⟨N.sp, N.g, N.mem⟩
+theorem Near.refl (s : St) : Near s s := ⟨rfl, fun _ _ => rfl, fun _ _ => rfl⟩
 theorem Hosts.fwd (H : Hosts l rd wr B) {rd' wr' : Word → Bool} (hr : ∀ a, rd a = true → rd' a = true) (hw : ∀ a, wr a = true → wr' a = true) {T z} (b : B T z) : Ways rd' wr' (codeL l) (At rd B T) z := by
   obtain ⟨_, ⟨c2, _⟩, c3, _⟩ := crt_code H.begins
   refine ((H.go b).more hr hw).imp fun ⟨s, a⟩ ⟨b, h, m⟩ => ?_
   rcases h with rfl | rfl
-  · exact .one c2 fun _ => ⟨_, rfl, .here (.inl ⟨s, b, m, ⟨fun r n _ => if_neg n, rfl⟩, .inl ⟨rfl, rfl⟩⟩)⟩
-  · exact .one c3 fun _ => ⟨_, rfl, .here (.inr ⟨s, b, m, ⟨fun r n _ => if_neg n, rfl⟩, rfl, rfl, rfl⟩)⟩
+  · exact .one c2 fun _ => ⟨_, rfl, .here (.inl ⟨s, b, m, (Near.refl s).put 0 _ (.inl rfl), .inl ⟨rfl, rfl⟩⟩)⟩
+  · exact .one c3 fun _ => ⟨_, rfl, .here (.inr ⟨s, b, m, (Near.refl s).put 0 _ (.inl rfl), rfl, rfl, rfl⟩)⟩
 theorem Begins.call {s : View} (h : Begins l) (C : Solo.Code s base l) {k : Nat} (e : s.ip = W (base + k)) (e0 : crt[k]? = some 0xcd) (e1 : crt[k + 1]? = some 0x80) : s.calls := C.calls e (h.at e0) (h.at e1)
 theorem ip2 {s : View} {k : Nat} (e : s.ip = W (base + k)) : s.ip + 2 = W (base + (k + 2)) := by rw [e]; exact OneCpu.W_add _ 2
 theorem test_zero (a : Word) (h : a.toNat < 2 ^ 32) : (a.setWidth 32 &&& a.setWidth 32 == 0#32) = decide (a = 0) := by
@@ -260,17 +272,26 @@ theorem Hosts.begin (H : Hosts l rd wr B) (s : St) (ax : s.g 0 = 0) (z : ∀ a :
   refine .one c5 fun _ => ⟨_, rfl, .one c6 fun _ => ⟨_, rfl, H.fwd (paged_more H s0).1 (paged_more H s0).2 (H.init _ ?_ fun j h => z _ ?_)⟩⟩
   · exact (show ((W (top - 8)).setWidth 32).setWidth 64 = W (top - 8) by decide)
   · rw [OneCpu.W_nat (by unfold dat; omega)]; unfold dat; omega
+/-- a number in the page of data and stack -/
+theorem rd_near {a b : St} (N : Near a b) (h : ∀ x, rd x = true → x.toNat / 4096 = dat / 4096) : ∀ {n : Nat} {x : Word}, may rd n x = true → rdN a.mem n x = rdN b.mem n x := fun {n} => by
+  induction n with
+  | zero => exact fun _ => rfl
+  | succ n ih =>
+    intro x m
+    unfold may at m; rw [Bool.and_eq_true] at m
+    unfold rdN; rw [N.mem x (h x m.1), ih m.2]
 /-- the function has returned: what `ret` does -/
 theorem Hosts.ret (H : Hosts l rd wr B) {k n : Nat} {st s : St} {T : List Ask} {v : Word} (c : codeL l (W (base + k)) = some (.ret, W (base + n))) (ax : st.g 0 = v) (N : Near st s) (m : may rd 8 (s.g Machine.rsp) = true)
     (b : ∀ s', Returned s s' v → B T (s', backTo s)) : Ways (paged s0).rd (paged s0).wr (codeL l) (At rd B T) (st, W (base + k)) := by
-  have sp : st.g Machine.rsp = s.g Machine.rsp := N.g _ (by decide) (by decide)
-  refine .one c fun _ => ⟨(st.put Machine.rsp (st.g Machine.rsp + 8), backTo s), ?_, H.fwd (paged_more H s0).1 (paged_more H s0).2 (b _ ⟨?_, ?_, fun r n0 n5 n7 => ?_, N.mem⟩)⟩
+  have sp : st.g Machine.rsp = s.g Machine.rsp := N.sp
+  refine .one c fun _ => ⟨(st.put Machine.rsp (st.g Machine.rsp + 8), backTo s), ?_, H.fwd (paged_more H s0).1 (paged_more H s0).2 (b _ ⟨?_, ?_, fun r n => ?_, N.mem⟩)⟩
   · dsimp only [exec]
     rw [if_pos (by rw [sp]; exact may_more (paged_more H s0).1 m)]
-    unfold backTo; rw [N.mem, sp]
+    unfold backTo; rw [sp]
+    exact congrArg (fun x => some (_, BitVec.ofNat 64 x)) (rd_near N H.rd_ m)
   · rw [g_put, if_neg (by decide)]; exact ax
   · rw [g_put, if_pos rfl, BitVec.setWidth_eq, sp]
-  · rw [g_put, if_neg n7]; exact N.g r n0 n5
+  · rw [g_put, if_neg (saved_ne n).2.2]; exact N.g r n
 /-- **The invariant holds for ever** -/
 theorem Inv.step (H : Hosts l rd wr B) (P : Placed l s0) {es e : List Io} {s s' : View} (I : Inv l rd B s0 es s) (g : Step s e s') : Inv l rd B s0 (es ++ e) s' := by
   obtain ⟨C, I⟩ := I
@@ -329,7 +350,7 @@ theorem Inv.step (H : Hosts l rd wr B) (P : Placed l s0) {es e : List Io} {s s' 
         | page _ r => exact absurd r (two g0 (by decide) 1 (by decide) (by decide))
         | full _ r => exact absurd r (two g0 (by decide) 1 (by decide) (by decide))
         | inp x _ _ =>
-          have N' : Near ((s.back 0).st.put 5 x) z := ⟨fun r n0 n5 => by rw [g_put, if_neg n5]; exact (if_neg n0).trans (N.g r n0 n5), N.mem⟩
+          have N' : Near ((s.back 0).st.put 5 x) z := (N.put 0 (0 : Word) (.inl rfl)).put 5 x (.inr rfl)
           have x5 : ((s.back 0).st.put 5 x).g 5 = x := BitVec.setWidth_eq x
           by_cases lt : x.toNat < 256
           · refine ⟨keep rfl rfl, .inr ⟨T ++ [.got x.toNat], R, ?_, ?_, ?_⟩⟩
@@ -344,10 +365,9 @@ theorem Inv.step (H : Hosts l rd wr B) (P : Placed l s0) {es e : List Io} {s s' 
                 rw [x5] at this
                 show ¬ Machine.Cond.a.holds (Machine.subFlags ((((s.back 0).st.put 5 x).g 5).setWidth 64) ((255 : Word).setWidth 64)) = true
                 rw [BitVec.setWidth_eq, BitVec.setWidth_eq, x5, this]; omega)]
-              refine .one e3 fun _ => ⟨_, rfl, H.ret (s := z) (v := W x.toNat) e4 ?_ ⟨fun r n0 n5 => ?_, N.mem⟩ m fun s' h => H.got b lt h⟩
+              refine .one e3 fun _ => ⟨_, rfl, H.ret (s := z) (v := W x.toNat) e4 ?_ ((N'.fl _).put 0 _ (.inl rfl)) m fun s' h => H.got b lt h⟩
               · show ((((s.back 0).st.put 5 x).g 5).setWidth 64).setWidth 64 = _
                 rw [x5, BitVec.setWidth_eq, BitVec.setWidth_eq, OneCpu.W_to]
-              · rw [g_put, if_neg n0]; exact N'.g r n0 n5
           · refine ⟨keep rfl rfl, .inr ⟨T, R, ?_, ?_, ?_⟩⟩
             · rw [read_app, r1, show read [.inp x.toNat] = [] from List.filterMap_cons_none (if_neg lt), List.append_nil]
             · rw [written_app, r2]; exact List.append_nil _
@@ -360,7 +380,7 @@ theorem Inv.step (H : Hosts l rd wr B) (P : Placed l s0) {es e : List Io} {s s' 
                 rw [x5] at this
                 show Machine.Cond.a.holds (Machine.subFlags ((((s.back 0).st.put 5 x).g 5).setWidth 64) ((255 : Word).setWidth 64)) = true
                 rw [BitVec.setWidth_eq, BitVec.setWidth_eq, x5, this]; omega)]
-              exact .one e5 fun _ => ⟨_, rfl, .here (.inl ⟨z, b, m, ⟨fun r n0 n5 => by rw [g_put, if_neg n0]; exact N'.g r n0 n5, N.mem⟩, .inr ⟨rfl, rfl⟩⟩)⟩
+              exact .one e5 fun _ => ⟨_, rfl, .here (.inl ⟨z, b, m, (N'.fl _).put 0 _ (.inl rfl), .inr ⟨rfl, rfl⟩⟩)⟩
       · -- it sleeps, and asks again
         have c := H.begins.call C ip rfl rfl
         have g0 : s.st.g 0 = W 10 := g0
@@ -376,7 +396,7 @@ theorem Inv.step (H : Hosts l rd wr B) (P : Placed l s0) {es e : List Io} {s s' 
           show Ways s.rd s.wr _ _ ((s.back a).st, s.ip + 2)
           rw [R.1, R.2.1, ip2 ip]
           obtain ⟨_, ⟨c2, _⟩, _⟩ := crt_code H.begins
-          exact .one e6 fun _ => ⟨_, rfl, .one c2 fun _ => ⟨_, rfl, .here (.inl ⟨z, b, m, ⟨fun r n0 n5 => by rw [g_put, if_neg n0]; exact (if_neg n0).trans (N.g r n0 n5), N.mem⟩, .inl ⟨rfl, rfl⟩⟩)⟩⟩
+          exact .one e6 fun _ => ⟨_, rfl, .one c2 fun _ => ⟨_, rfl, .here (.inl ⟨z, b, m, (N.put 0 a (.inl rfl)).put 0 _ (.inl rfl), .inl ⟨rfl, rfl⟩⟩)⟩⟩
       · -- a character is written
         have c := H.begins.call C ip rfl rfl
         have g0 : s.st.g 0 = W 7 := g0
@@ -395,7 +415,7 @@ theorem Inv.step (H : Hosts l rd wr B) (P : Placed l s0) {es e : List Io} {s s' 
             rw [show s.st.g 5 = z.g 5 from g5, show (z.g 5).toNat % 2 ^ 32 % 256 = (z.g 5).toNat % 256 by omega]
           · show Ways s.rd s.wr _ _ ((s.back 0).st, s.ip + 2)
             rw [R.1, R.2.1, ip2 ip]
-            exact H.ret (s := z) (v := 0) p1 rfl ⟨fun r n0 n5 => (if_neg n0).trans (N.g r n0 n5), N.mem⟩ m fun s' h => H.put b h
+            exact H.ret (s := z) (v := 0) p1 rfl (N.put 0 (0 : Word) (.inl rfl)) m fun s' h => H.put b h
     · rw [List.append_nil]; exact ⟨C', .inr ⟨T, ⟨R'.1.trans R.1, R'.2.1.trans R.2.1, R'.2.2.trans R.2.2⟩, r1, r2, w'⟩⟩
 theorem decode_none (a : Word) : decode (fun _ => none) a = none := rfl
 /-- code is only where the list is -/

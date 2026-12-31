@@ -24,7 +24,7 @@ open AnyReturn (VSt VStep Any.semantics Fine)
 open Machine Lower PlainCalls PlainWorld
 open Linked (Place)
 open Solo (View Safe Steps)
-open Solo.Hosted (codeL crt dat top getA putA mainA Ask Returned Ways Hosts Placed backTo gots puts)
+open Solo.Hosted (codeL codeL_in crt dat top getA putA mainA Ask Returned Ways Body Hosts Placed backTo gots puts)
 set_option maxRecDepth 100000
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -80,11 +80,13 @@ theorem SOut.which {rd ef s t s'} (h : SOut rd ef s t s') : may rd 8 (s.g rsp) =
   cases h with
   | got m l r => exact ⟨m, .inl ⟨rfl, _, rfl, l, r⟩⟩
   | put m r => exact ⟨m, .inr ⟨rfl, rfl, r⟩⟩
-theorem returned_is {s s' : Machine.St} {v : Word} (h : Returned s s' v) : OutsideNums.Returns (fun _ => false) 8 s s.mem s' :=
-  ⟨h.sp, fun r m => h.g r (by rintro rfl; revert m; decide) (by rintro rfl; revert m; decide) (by rintro rfl; revert m; decide), fun a _ _ => by rw [h.mem]⟩
+/-- the page of data and stack is as it was; what else there may be belongs to others, and the program can't read it -/
+def theirs (a : Word) : Bool := decide (a.toNat / 4096 ≠ dat / 4096)
+theorem returned_is {s s' : Machine.St} {v : Word} (h : Returned s s' v) : OutsideNums.Returns theirs 8 s s.mem s' :=
+  ⟨h.sp, h.g, fun a o _ => h.mem a (Classical.byContradiction fun n => absurd ((decide_eq_true n).symm.trans o) (by decide))⟩
 /-- a function can return -/
 theorem returns (s : Machine.St) (v : Word) : ∃ s', Returned s s' v :=
-  ⟨{ s with g := fun r => if r = 0 then v else if r = rsp then s.g rsp + 8 else s.g r }, ⟨rfl, rfl, fun r n0 _ n7 => by show (if r = 0 then v else if r = rsp then _ else _) = _; rw [if_neg n0, if_neg n7], rfl⟩⟩
+  ⟨{ s with g := fun r => if r = 0 then v else if r = rsp then s.g rsp + 8 else s.g r }, ⟨rfl, rfl, fun r m => by show (if r = 0 then v else if r = rsp then _ else _) = _; rw [if_neg (Solo.Hosted.saved_ne m).1, if_neg (Solo.Hosted.saved_ne m).2.2], fun _ _ => rfl⟩⟩
 theorem bi_I (n : Nat) : bi (I n) = BitVec.ofNat 32 n := (bv_int_repr (n := 32) _).trans (BitVec.ofInt_natCast ..)
 /-- the calling convention for these two -/
 structure Conv (cf : Config.CompilerConfig) : Prop where
@@ -97,7 +99,7 @@ theorem ours_is {p b ef} (h : allOurs p = true) (hf : Genv.find_funct_ptr (Ge p)
   obtain ⟨id, m⟩ := Genv.find_funct_ptr_inversion _ _ _ _ _ hf
   exact of_decide_eq_true (List.all_eq_true.1 h _ m : decide _ = true)
 /-- **`SOut` agrees with the semantics of external calls** -/
-theorem meets [End] {cf : Config.CompilerConfig} (V : KernelRuns.Sysv cf) (Vc : Conv cf) {p : X86.Asm.program} (o : allOurs p = true) {rd wr : Word → Bool} {C : Values.block → ptrofs → Word} {tp N : Nat} (Zn : Zone rd wr tp N) {m0 : mem} {adr0 : Values.block → Word} :
+theorem meets [End] {cf : Config.CompilerConfig} (V : KernelRuns.Sysv cf) (Vc : Conv cf) {p : X86.Asm.program} (o : allOurs p = true) {rd wr : Word → Bool} (pg : ∀ a, rd a = true → a.toNat / 4096 = dat / 4096) {C : Values.block → ptrofs → Word} {tp N : Nat} (Zn : Zone rd wr tp N) {m0 : mem} {adr0 : Values.block → Word} :
     Meets cf io need (shows C) N (Ge p) rd wr C tp m0 adr0 (SOut rd) (fun _ => True) := by
   rintro adr _ ⟨t, L, rs, m⟩ s b ef t0 ⟨_, _, _, m0⟩ pc hf g _ R
   obtain ⟨et, room, args, v0, ha, hc⟩ := KernelRuns.ext_inv pc hf g
@@ -117,7 +119,7 @@ theorem meets [End] {cf : Config.CompilerConfig} (V : KernelRuns.Sysv cf) (Vc : 
       ∃ y, VStep cf io need (shows C) N (Ge p) ⟨true, L, rs, m⟩ t y ∧ y.m.nextblock = m.nextblock ∧ Num rd wr C tp N adr y s' := fun {t v s'} ax K hc one => by
     have K := returned_is K
     obtain ⟨b1, b2, b3⟩ := KernelRuns.back_regs V R K ax
-    exact ⟨_, KernelRuns.ext_do pc hf V room ha hc one, rfl, OutsideNums.back_num Zn R (e := 8) (by decide) room' M S (fun _ _ _ => id) (fun _ _ => rfl) (fun _ h => by cases h) K b1 b2 b3⟩
+    exact ⟨_, KernelRuns.ext_do pc hf V room ha hc one, rfl, OutsideNums.back_num Zn R (e := 8) (by decide) room' M S (fun _ _ _ => id) (fun _ _ => rfl) (fun a (h : theirs a = true) => Classical.byContradiction fun n => (of_decide_eq_true h : a.toNat / 4096 ≠ dat / 4096) (pg a (by cases e : rd a; exact absurd e n; rfl))) K b1 b2 b3⟩
   rcases ours_is o hf with rfl | rfl
   · -- `con_get`
     have ha' := KernelRuns.args_none Vc.get ha
@@ -209,6 +211,11 @@ def Been (A : List Ask) (z : Machine.St × Word) : Prop := ∃ s0 t, Begin s0 �
 end
 section
 variable {cf : Config.CompilerConfig} {T : List Place} {l : List Nat} {hi N : Nat} {p : X86.Asm.program}
+theorem ok_page {a : Word} (b8 : dat + 8 ≤ hi) (b9 : hi ≤ dat + 4096) (c1 : N + 16 ≤ 4096) (h : Rt hi N a = true) : a.toNat / 4096 = dat / 4096 := by
+  have h := of_decide_eq_true h
+  have t : top = 4263936 := rfl
+  have d : dat = 4259840 := rfl
+  omega
 theorem Fits.all (F : Fits cf T l hi N p) : (covered p = true ∧ Loads.loadable p = true ∧ allOurs p = true ∧ Linked.fits T dat hi p = true ∧ Linked.sepAll T = true ∧ Linked.clear T top N = true ∧ Linked.free T 0 = true) ∧
     (zeros p = true ∧ gatesOK T p = true ∧ hasF T p getF = true ∧ hasF T p putF = true ∧ codeOK T l p = true ∧ l.take 72 = crt ∧ l.length ≤ 65536) ∧ Linked.base T (mainB p) = mainA ∧ dat + 8 ≤ hi ∧ hi ≤ dat + 4096 ∧ N + 16 ≤ 4096 := by
   have := F.ok
@@ -269,7 +276,7 @@ theorem Fits.runs (F : Fits cf T l hi N p) {s t z} (B : Begin s) (g : CRun (Rt h
     (z.2 = 0 → ∃ r, program_behaves (Any.semantics cf io need (shows (Cp T p)) N p) (.Terminates t r)) := by
   letI := fin
   obtain ⟨m0, P, R⟩ := F.ready
-  obtain ⟨a, b, c⟩ := on_ready (R B) F.all.1.1 (F.lively _ (shows_fine _)) (meets F.sysv F.conv F.all.1.2.2.1 P.zone) (fun _ _ _ => trivial) g
+  obtain ⟨a, b, c⟩ := on_ready (R B) F.all.1.1 (F.lively _ (shows_fine _)) (meets F.sysv F.conv F.all.1.2.2.1 (fun _ => ok_page F.all.2.2.2.1 F.all.2.2.2.2.1 F.all.2.2.2.2.2) P.zone) (fun _ _ _ => trivial) g
   exact ⟨a, b, fun e => let ⟨r, h, _⟩ := c e; ⟨r, h⟩⟩
 theorem pos_block (b : Values.block) : posOfNat (posToNat b - 1 + 1) = b := by
   have := CompCert4Lean.Foundation.Numbers.Rocq.Coq.posToNat_positive b
@@ -329,11 +336,6 @@ theorem Fits.gate_is (F : Fits cf T l hi N p) : gateP T p (OneCpu.W getA) = some
   · rcases F.gate_at gb with ⟨e, _⟩ | ⟨_, rfl⟩
     · exact absurd e.symm get_put
     · exact gb
-theorem ok_page {a : Word} (b8 : dat + 8 ≤ hi) (b9 : hi ≤ dat + 4096) (c1 : N + 16 ≤ 4096) (h : Rt hi N a = true) : a.toNat / 4096 = dat / 4096 := by
-  have h := of_decide_eq_true h
-  have t : top = 4263936 := rfl
-  have d : dat = 4259840 := rfl
-  omega
 /-- at a call the return address may be read -/
 theorem Fits.at_gate (F : Fits cf T l hi N p) {s0 s : Machine.St} {a : Word} {ef} (B : Begin s0) (ga : gateP T p a = some ef) (w : @Speaks (Rt hi N) (Rt hi N) (codeP T p) (gateP T p) (SOut (Rt hi N)) fin (s, a)) : may (Rt hi N) 8 (s.g rsp) = true := by
   letI := fin
@@ -352,10 +354,10 @@ theorem Fits.at_gate (F : Fits cf T l hi N p) {s0 s : Machine.St} {a : Word} {ef
     obtain ⟨y, k⟩ := k
     cases k with
     | go c _ => cases c.symm.trans (G.no_code _ _ ga)
-/-- **The compiled program behind `crt` is as `Hosted.lean` asks**, if it never ends: it can begin with an empty stack and zeros, every way leads to a call, and after a call it goes on, whatever the answer was -/
-theorem Fits.hosts (F : Fits cf T l hi N p) (on : ∀ {A s}, ¬ Been T hi N p A (s, 0)) : Hosts l (Rt hi N) (Rt hi N) (Been T hi N p) := by
+/-- **The compiled program is as `Hosted.lean` asks**, in all bytes `l'` that contain its instructions where the check has found them, if it never ends: it can begin with an empty stack and zeros, every way leads to a call, and after a call it goes on, whatever the answer was -/
+theorem Fits.body (F : Fits cf T l hi N p) (on : ∀ {A s}, ¬ Been T hi N p A (s, 0)) {l' : List Nat} (up' : ∀ {a x}, codeP T p a = some x → codeL l' a = some x) : Body l' (Rt hi N) (Rt hi N) (Been T hi N p) := by
   obtain ⟨_, ⟨_, _, _, _, _, b5, b6⟩, b7, b8, b9, c1⟩ := F.all
-  refine ⟨b5, b6, fun a => ok_page b8 b9 c1, fun a => ok_page b8 b9 c1, fun s sp z => ?_, fun {A z} b => ?_, fun {A s s' c} ⟨s0, t, B, g, to⟩ lt R => ?_, fun {A s s'} ⟨s0, t, B, g, to⟩ R => ?_⟩
+  refine ⟨fun a => ok_page b8 b9 c1, fun a => ok_page b8 b9 c1, fun s sp z => ?_, fun {A z} b => ?_, fun {A s s' c} ⟨s0, t, B, g, to⟩ lt R => ?_, fun {A s s'} ⟨s0, t, B, g, to⟩ R => ?_⟩
   · refine ⟨s, _, ⟨sp, z⟩, ?_, .nil⟩
     have : Cp T p (mainB p) Ptrofs.zero = OneCpu.W mainA := by
       show Lower.W (Linked.base T (mainB p) + Linked.off T (mainB p) (Loads.before p (mainB p) (mainB p) (bvp Ptrofs.zero).toNat)) = _
@@ -376,19 +378,58 @@ theorem Fits.hosts (F : Fits cf T l hi N p) (on : ∀ {A s}, ¬ Been T hi N p A 
         · exact .inr e
     | @step z a k ih =>
       obtain ⟨y, a⟩ := a
-      have up : ∀ {x y}, Machine.Step (Rt hi N) (Rt hi N) (codeP T p) x y → Machine.Step (Rt hi N) (Rt hi N) (codeL l) x y := fun h => by cases h with | go c e => exact .go (F.code c) e
+      have up : ∀ {x y}, Machine.Step (Rt hi N) (Rt hi N) (codeP T p) x y → Machine.Step (Rt hi N) (Rt hi N) (codeL l') x y := fun h => by cases h with | go c e => exact .go (up' c) e
       refine .step ⟨y, up a⟩ fun y' g' => ?_
       have g' : Machine.Step (Rt hi N) (Rt hi N) (codeP T p) z y' := by
         cases a with
         | go c e =>
           cases g' with
-          | go c' e' => cases (F.code c).symm.trans c'; exact .go c e'
+          | go c' e' => cases (up' c).symm.trans c'; exact .go c e'
       exact ih y' g' (t := t) (by have := g.snoc (.instr g'); rwa [show Eapp t E0 = t from List.append_nil t] at this) to
   · have w := (F.runs B g).2.1
     refine ⟨s0, _, B, g.snoc (.world F.gate_is.1 (.got ?_ lt R)), .got to lt⟩
     exact F.at_gate B F.gate_is.1 w
   · have w := (F.runs B g).2.1
     exact ⟨s0, _, B, g.snoc (.world F.gate_is.2 (.put (F.at_gate B F.gate_is.2 w) R)), .put _ to⟩
+/-- ... also behind `crt` -/
+theorem Fits.hosts (F : Fits cf T l hi N p) (on : ∀ {A s}, ¬ Been T hi N p A (s, 0)) : Hosts l (Rt hi N) (Rt hi N) (Been T hi N p) :=
+  { F.body on F.code with begins := F.all.2.1.2.2.2.2.2.1, len := F.all.2.1.2.2.2.2.2.2 }
+/-- the functions are behind the first 72 bytes -/
+def high (T : List Place) : Bool := T.all fun x => x.2.isEmpty || decide (mainA ≤ x.1) && decide (x.1 + x.2.sum < 2 ^ 64)
+/-- **The instructions are the same in all bytes that agree with `l` behind the first 72** -/
+theorem Fits.far (F : Fits cf T l hi N p) (h : high T = true) {l' : List Nat} (e : ∀ j x, 72 ≤ j → l[j]? = some x → l'[j]? = some x) {a x} (c : codeP T p a = some x) : codeL l' a = some x := by
+  have low : mainA ≤ a.toNat := by
+    obtain ⟨⟨_, a2, _, a5, _⟩, _⟩ := F.all
+    obtain ⟨sb, hs⟩ := Loads.main_there a2
+    have mb : mainB p = sb := by unfold mainB; rw [hs]; rfl
+    obtain ⟨fb, j, rfl, lt⟩ := Loads.code_no c
+    have ne := Loads.flat_body lt
+    obtain ⟨t, le, _⟩ := Linked.at_fun a5 (mb ▸ hs) ne
+    have := List.all_eq_true.1 h _ (List.mem_of_getElem? t)
+    rw [Loads.flat_size ((Loads.bodies a2).2 fb), ← le] at lt
+    have hs : Linked.off T fb j ≤ (Linked.tb T fb).2.sum := by
+      unfold Linked.off
+      conv => rhs; rw [← List.take_append_drop j (Linked.tb T fb).2, List.sum_append]
+      exact Nat.le_add_right _ _
+    rw [Bool.or_eq_true, Bool.and_eq_true] at this
+    rcases this with z | ⟨a, b⟩
+    · rw [List.isEmpty_iff.1 z] at lt; cases lt
+    · have a := of_decide_eq_true a; have b := of_decide_eq_true b
+      show mainA ≤ (OneCpu.W (Linked.base T fb + Linked.off T fb j)).toNat
+      unfold Linked.base
+      rw [OneCpu.W_nat (by omega)]; omega
+  have c := F.code c
+  have hm : mainA = Solo.Parrot.base + 72 := rfl
+  unfold codeL at c ⊢
+  rw [if_pos (by omega)] at c ⊢
+  split at c
+  · rename_i o n d
+    rw [Decode.decode_more d fun j x k => ?_]
+    · exact c
+    · split at k
+      · rename_i j15; rw [if_pos j15]; exact e _ _ (by omega) k
+      · cases k
+  · cases c
 end
 
 /-! ## An assembler and a linker for such programs -/

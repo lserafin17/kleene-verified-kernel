@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 name = "katclight"
-defaultTargets = ["ClightGen", "Layout", "CArith", "CEval", "CSim", "CSound", "CPrint", "ClightMain", "ClightBoot", "OptClight", "ChecksClight", "TrapClight", "UserCall", "IOCall", "IOSim", "KernelMain", "ImageClight", "UserWorld", "EchoClight", "IOBoot", "TtyClight"]
+defaultTargets = ["ClightGen", "Layout", "CArith", "CEval", "CSim", "CSound", "CPrint", "ClightMain", "ClightBoot", "OptClight", "ChecksClight", "TrapClight", "UserCall", "IOCall", "IOSim", "KernelMain", "ImageClight", "UserWorld", "EchoClight", "IOBoot", "TtyClight", "FilterClight"]
 
 [[require]]
 name = "katrust"
@@ -58,3 +58,6 @@ name = "EchoClight"
 name = "IOBoot"
 [[lean_lib]]
 name = "TtyClight"
+
+[[lean_lib]]
+name = "FilterClight"

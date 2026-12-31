@@ -28,6 +28,9 @@ processes, page tables, messages, a scheduler, programs that sleep, a console an
   other, send each other messages and end, with all of its system calls and without page tables, interrupts or a
   scheduler (`src/Many.lean`, `src/asm/KernelMany.lean`); the example is a pair of programs in machine code, of which
   one reads characters and the other one, to which it sends them, writes them (`src/Relay.lean`);
+- two programs in Rust, each verified and compiled by itself, can be connected by a pipe, as in a shell: the line editor
+  and a filter run as two processes on that kernel, and at every moment what has gone out over the serial line is the
+  beginning of what the composition of their specifications says (`src/Piped.lean`, `src/asm/GuestPipe.lean`, `src/asm/KernelPipe.lean`);
 - trusted are, among other things: the translation from rustc's MIR (`src/mir2lean.py`), the models of the processor, of
   address translation and of the serial port, which were compared with QEMU, `objdump` or a real processor, that the
   linked file contains the bytes of the theorem, which is a comparison, and the loader.

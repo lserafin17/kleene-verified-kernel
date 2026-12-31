@@ -5,6 +5,7 @@ python3 solo.py parrot [RUNS]   the 34 bytes of Parrot.lean, with random bytes b
 python3 solo.py relay [RUNS]    the same with the two programs of Relay.lean (`lake build Relay`): what the first one reads, it sends to the second one, which it has started, and that one writes it
 python3 solo.py trace [PROGRAMS]   random programs, each of which gets two pages, computes, uses memory and a stack, jumps, calls, writes, reads and sleeps, in single steps, with interrupts in between: writes solo_trace_i.txt and image_i.bin, and compares them with ../SoloTrace.lean
 python3 solo.py tty [RUNS]      the line editor of asm/GuestTty.lean, a compiled Rust program (first `lake env lean --run testing/GuestMain.lean` in asm/), with random bytes behind it: types random lines, with corrections and too long ones, one character at a time and in bursts; what comes back must be what the specification says (`cook` here, written again after Tty.lean)
+python3 solo.py pipe [RUNS]     two compiled Rust programs in a pipe, as in Piped.lean and asm/GuestPipe.lean: the line editor in the first page, the filter in the second one (the same `lake env lean --run testing/GuestMain.lean` first): types lines as with `tty`; what comes back must be what `cook` says, in capitals
 python3 solo.py ttytrace [RUNS]   the same program in single steps, as with `trace`
 """
 import os, random, re, socket, struct, subprocess, sys, time
@@ -88,6 +89,94 @@ mov $7, %eax
 int $128
 jmp loop
 nap: mov $10, %eax
+int $128
+jmp look
+"""
+BEFORE = """jmp start
+.org 31
+get: mov $8,%eax
+int $128
+cmpq $255, %rdi
+ja wait
+mov %rdi,%rax
+ret
+wait: mov $10,%eax
+int $128
+jmp get
+.org 60
+jmp put
+.org 72
+main:
+.org 3584
+start: mov $1,%eax
+mov $0x420000,%edi
+mov $1,%esi
+int $128
+test %rax,%rax
+jne start
+child: mov $0x400000,%edi
+mov $0x401000,%esi
+mov $0,%eax
+int $128
+cmp $15,%rax
+ja child
+mov $0x420008,%edi
+mov %rax,(%rdi)
+data: mov $1,%eax
+mov $0x410000,%edi
+mov $1,%esi
+int $128
+test %rax,%rax
+jne data
+mov $0x410ff8,%esp
+jmp main
+put: movzbl %dil,%edi
+mov $0x420000,%esi
+mov %rdi,(%rsi)
+send: mov $0x420008,%edi
+mov (%rdi),%rdi
+mov $1,%edx
+mov $3,%eax
+int $128
+test %rax,%rax
+jne send
+ret
+"""
+AFTER = """jmp start
+.org 31
+jmp get
+.org 60
+mov $7,%eax
+int $128
+ret
+.org 72
+main:
+.org 3584
+start: mov $1,%eax
+mov $0x420000,%edi
+mov $1,%esi
+int $128
+test %rax,%rax
+jne start
+data: mov $1,%eax
+mov $0x410000,%edi
+mov $1,%esi
+int $128
+test %rax,%rax
+jne data
+mov $0x410ff8,%esp
+jmp main
+get: mov $0x420000,%edi
+mov $256,%eax
+mov %rax,(%rdi)
+mov $1,%esi
+mov $2,%eax
+int $128
+look: mov (%rdi),%rax
+cmpq $255, %rax
+ja nap
+ret
+nap: mov $10,%eax
 int $128
 jmp look
 """
@@ -175,6 +264,22 @@ def tty(n):
         ok = out == c[-1] and not early and not run.ended(r); bad += not ok; total += len(text)
         print("tty, program optimized:", prog, "kernel optimized:", opt, "timer", div, len(text), "characters", "one at a time" if slow else "in bursts", len(out), "came back", "ok" if ok else "WRONG", flush=True)
     print(f"{4 * n} runs, {bad} wrong, {total} characters"); return bad
+def pipe(n):
+    # the bytes around the compiled programs are what the assembler makes of the source in Piped.lean
+    for h, t, src in (("headA", "tailA", BEFORE), ("headB", "tailB", AFTER)):
+        bs = [bytes(int(x) for x in re.search(r"def " + x + r" : List Nat := \[(.*?)\]", open("../../Piped.lean").read(), re.S)[1].replace("\n", "").split(",")) for x in (h, t)]
+        whole = bs[0].ljust(3584, b"\0") + bs[1]; assert programs.assemble(src)[:len(whole)] == whole, h
+    bad = total = 0
+    up = lambda b: bytes(c - 32 if 97 <= c <= 122 else c for c in b)
+    for i in range(8 * n):
+        first, second, opt = [("false", "true")[i >> k & 1] for k in range(3)]
+        rng = random.Random(1000 + i); div = [40, 2000, 100, 11932, 15][i % 5]; a, b = open(f"pipe_first_{first}.bin", "rb").read(), open(f"pipe_second_{second}.bin", "rb").read()
+        build(a + rng.randbytes(4096 - len(a)) + b + rng.randbytes(65536 - 4096 - len(b)), div, opt)
+        text = lines(rng, rng.choice([1, 60, 300, 700])) + rng.randbytes(3); c = [up(x) for x in cook(text)]
+        out, early, r, slow = typed(text, lambda k: c[k], rng)
+        ok = out == c[-1] and not early and not run.ended(r); bad += not ok; total += len(text)
+        print("pipe, programs optimized:", first, second, "kernel optimized:", opt, "timer", div, len(text), "characters", "one at a time" if slow else "in bursts", len(out), "came back", "ok" if ok else "WRONG", flush=True)
+    print(f"{8 * n} runs, {bad} wrong, {total} characters"); return bad
 R = "rax rbx rcx rdx rsi rdi rbp rsp r8 r9 r10 r11 r12 r13 r14 r15".split()
 R32 = "eax ebx ecx edx esi edi ebp esp r8d r9d r10d r11d r12d r13d r14d r15d".split()
 R16 = "ax bx cx dx si di bp sp r8w r9w r10w r11w r12w r13w r14w r15w".split()
@@ -248,4 +353,4 @@ def trace(n, image_of=lambda rng, i: program(rng, 250), text=lambda rng: rng.ran
 if __name__ == "__main__":
     k = int(sys.argv[2]) if len(sys.argv) > 2 else 5
     ttytrace = lambda k: trace(k, lambda rng, i: open(f"tty_{['true', 'false'][i // 2 % 2]}.bin", "rb").read(), lambda rng: lines(rng, 400)[:400])
-    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "ttytrace": ttytrace}[sys.argv[1]](k) > 0)
+    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "pipe": pipe, "ttytrace": ttytrace}[sys.argv[1]](k) > 0)
