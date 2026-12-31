@@ -27,6 +27,9 @@ processes, page tables, messages, a scheduler, programs that sleep, a console an
 - for these two programs it is also proved that they do answer, on every run, in a bounded number of turns, if the timer
   lets a program execute an instruction now and then, and the serial port sends what it has been given
   (`src/asm/KernelInTime.lean`);
+- and that what is typed is what they get: a character that is in the serial port when the program asks is the answer, one
+  that comes in while everything sleeps ends the sleep, and every text that is typed is answered to its end, as long as
+  nobody types over a character that hasn't been fetched yet, since the port holds one (`src/asm/KernelHeard.lean`);
 - for several programs whose instructions are known, the kernel is a small machine with processes, which start each
   other, send each other messages and end, with all of its system calls and without page tables, interrupts or a
   scheduler (`src/Many.lean`, `src/asm/KernelMany.lean`); the example is a pair of programs in machine code, of which

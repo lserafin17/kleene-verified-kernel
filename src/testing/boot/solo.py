@@ -8,17 +8,18 @@ python3 solo.py tty [RUNS]      the line editor of asm/GuestTty.lean, a compiled
 python3 solo.py pipe [RUNS]     two compiled Rust programs in a pipe, as in Piped.lean and asm/GuestPipe.lean: the line editor in the first page, the filter in the second one (the same `lake env lean --run testing/GuestMain.lean` first): types lines as with `tty`; what comes back must be what `cook` says, in capitals
 python3 solo.py ttytrace [RUNS]   the same program in single steps, as with `trace`
 python3 solo.py turns [RUNS]    the program of Parrot.lean and the line editor: counts each entry of `user`, each interrupt and each call of the program, in QEMU's log: what `EchoesInTime` and `EditsInTime` in asm/KernelInTime.lean say about the number of entries must be true, wherever the devices do what these theorems ask of them
+python3 solo.py heard [RUNS]    the same two programs: what is typed must be fetched, as asm/KernelHeard.lean says.  QEMU's log shows each time that the kernel looks at the port or takes a character: one that is there when the program asks must be the answer, one that is there stays until it is taken, and between two characters `user` is entered at most as often as `EchoesTyped` and `EditsTyped` allow
 """
 import os, random, re, socket, struct, subprocess, sys, time
 import programs, run
 from trace import Gdb, V
 class Q(run.Q):
     """QEMU as in typist.py: the serial port is a socket"""
-    def __init__(self):
+    def __init__(self, extra=()):
         for f in ("q.sock", "line.sock"):
             if os.path.exists(f): os.remove(f)
         self.p = subprocess.Popen(["qemu-system-x86_64", "-M", "pc", "-cpu", "qemu64,+nx,+fsgsbase", "-accel", "tcg", "-icount", "shift=0,sleep=on", "-m", "64", "-kernel", "kernel.elf", "-display", "none",
-                                   "-no-reboot", "-net", "none", "-chardev", "socket,id=line,path=line.sock,server=on,wait=on", "-serial", "chardev:line", "-monitor", "none", "-qmp", "unix:q.sock,server,nowait"], stderr=subprocess.DEVNULL)
+                                   "-no-reboot", "-net", "none", "-chardev", "socket,id=line,path=line.sock,server=on,wait=on", "-serial", "chardev:line", "-monitor", "none", "-qmp", "unix:q.sock,server,nowait", *extra], stderr=subprocess.DEVNULL)
         def connect(f):
             for _ in range(200):
                 try: s = socket.socket(socket.AF_UNIX); s.connect(f); return s
@@ -392,7 +393,56 @@ def turns(n):
         kinds = {k: sum(e[0] == k for e in ev) for k in "UINACH"}; bad += wrong > 0 or not checked or come != text
         print("turns", "parrot" if echo else "tty " + prog, "kernel optimized:", opt, "timer", div, kinds, len(come), "characters; at most", most, "interrupts between two calls,", row, "in a row;", checked, "moments, at most", longest, "entries until it waits again", "ok" if not wrong and come == text else f"WRONG: {wrong}", flush=True)
     print(f"{4 * n} runs, {bad} wrong"); return bad
+def heard(n):
+    """what is typed is fetched: the kernel's looks at the port, in QEMU's log.  Half of the runs have the whole text in a file, so that the next character comes as soon as there is room; in the others somebody types, with pauses"""
+    bad = total = 0; code = known("bytes", "Parrot.lean", SRC); f = lambda x, l: int(re.search(r"\b" + x + r" *=(\w+)", l)[1], 16)
+    for i in range(4 * n):
+        rng = random.Random(1000 + i); echo = i % 2 == 0; opt = ["true", "false"][i // 2 % 2]; prog = ["true", "false"][i // 4 % 2]; div = [40, 2000, 100, 11932, 15, 60][(i // 4 + i) % 6]; slow = i // 2 % 4 in (1, 2)
+        image = code + rng.randbytes(65536 - 34) if echo else (lambda b: b + rng.randbytes(65536 - len(b)))(open(f"tty_{prog}.bin", "rb").read())
+        got = 0x400000 + (7 if echo else 38); want = (lambda x: x) if echo else (lambda x: cook(x)[-1])
+        build(image, div, opt); m = 60 if slow else 400; text = rng.randbytes(m) if echo else lines(rng, m)[:m - 1] + b"\n"; open("serial.in", "wb").write(text)
+        extra = ["-d", "int,exec,cpu,nochain", "-D", "turns.log", "-dfilter", "0x%x+1,0x%x+1" % (run.sym("ustub_48") + V, got), "-trace", "serial_read"]
+        if slow:
+            q = Q(extra); q.line.settimeout(0.02); t = time.time()
+            for k in range(len(text)):
+                q.line.send(text[k:k + 1]); time.sleep(rng.choice([0, 0, 0.001, 0.01, 0.03]))
+            while time.time() - t < 30 and len(q.out) < len(want(text)):
+                try: q.out += q.line.recv(65536)
+                except (TimeoutError, socket.timeout): pass
+            time.sleep(0.2); out = q.out; q.line.close(); q.close()
+        else:
+            q = run.Q(extra); t = time.time()
+            while time.time() - t < 30 and os.path.getsize("serial.out") < len(want(text)): time.sleep(0.05)
+            time.sleep(0.2); q.close(); out = open("serial.out", "rb").read()
+        come = b""; at = pend = None; there = False; ask = None; k = d = row = most = looks = asks = given = lost = over = wrong = 0; ent = since = longest = wait = 0; seen = False
+        for b in re.split(r"(?m)^(?=Trace |\s*\d+: v=|\S*serial_read )", open("turns.log", errors="replace").read()):
+            m = re.match(r"\s*\d+: v=(\w+) e=\w+ i=(\d) cpl=(\d) IP=\w+:(\w+)", b); s = re.match(r"\S*serial_read .*?addr (0x\w+) val (0x\w+)", b)
+            answered = lambda x: (x < 256) == bool(ask) and (x > 255 or x == come[-1])
+            if m:
+                v, soft, cpl, ip = int(m[1], 16), m[2] == "1", m[3], int(m[4], 16)
+                if cpl == "0": continue
+                seen = True
+                if pend and ip == at: wrong += not answered(f("RDI", b)); wait = max(wait, ent); pend = False
+                if soft:
+                    k = d = 0; pend = f("RAX", b) == 8; ask = None; ent = 0; asks += pend
+                else: k += 1; most = max(most, k); d = d + 1 if ip == at else 1; row = max(row, d)
+                at = ip + 2 * soft
+            elif s:
+                a, x = int(s[1], 16), int(s[2], 16)
+                if a == 5:                                                    # a look: bit 0, a character is there; bit 1, one has come in over another one
+                    looks += 1; lost += there and not x & 1; over += x >> 1 & 1; there = bool(x & 1)
+                    if pend and ask is None: ask = x & 1; given += ask        # `getc` looks once
+                elif a == 0 and seen: wrong += not there; come += bytes([x]); there = False; longest = max(longest, since); since = 0
+            elif b.startswith("Trace"):
+                if "%016x" % got in b.split("\n")[0]:
+                    if pend: wrong += not answered(f("RDI", b)); wait = max(wait, ent); pend = False
+                elif seen: ent += 1; since += 1
+        c = cook(text); bound = 13 * row + 14 if echo else 2 * most + (max([len(b) - len(a) for a, b in zip(c, c[2:])] + [0]) + 5) * (most + 1)
+        ok = not (wrong or lost or over) and come == text and out == want(text) and given == len(text) and wait <= row + 1 and longest <= bound; bad += not ok; total += len(come)
+        print("heard", "parrot" if echo else "tty " + prog, "kernel optimized:", opt, "timer", div, "typed with pauses" if slow else "from a file", len(come), "of", len(text), "characters;", looks, "looks,", asks, "questions,", given, "with a character there; at most", wait, "entries until the answer, for", row + 1, "and", longest, "between two characters, for", bound,
+              "ok" if ok else f"WRONG: {wrong} answers, {lost} lost, {over} typed over, {len(out)} of {len(want(text))} came back", flush=True)
+    print(f"{4 * n} runs, {bad} wrong, {total} characters"); return bad
 if __name__ == "__main__":
     k = int(sys.argv[2]) if len(sys.argv) > 2 else 5
     ttytrace = lambda k: trace(k, lambda rng, i: open(f"tty_{['true', 'false'][i // 2 % 2]}.bin", "rb").read(), lambda rng: lines(rng, 400)[:400])
-    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "pipe": pipe, "ttytrace": ttytrace, "turns": turns}[sys.argv[1]](k) > 0)
+    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "pipe": pipe, "ttytrace": ttytrace, "turns": turns, "heard": heard}[sys.argv[1]](k) > 0)

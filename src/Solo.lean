@@ -303,15 +303,15 @@ theorem has_flags : ∀ fl : Flags, ∃ f : Word, legal f.toNat = true ∧ flags
   have : ∀ z c s o : Bool, legal (W (514 + (if c then 1 else 0) + (if z then 64 else 0) + (if s then 128 else 0) + if o then 2048 else 0)).toNat = true ∧
       flagsOf (W (514 + (if c then 1 else 0) + (if z then 64 else 0) + (if s then 128 else 0) + if o then 2048 else 0)) = ⟨z, c, s, o⟩ := by decide
   exact fun ⟨z, c, s, o⟩ => ⟨_, this z c s o⟩
-/-- **Every instruction of the program's own machine is one that the real machine can execute for it**: so `Did` describes something that happens -/
-theorem does {t : TFull} {T : Map} (F : Fit T) (h : t.x.p.prog.isSome) (K : ∀ t1, Within t t1 → tables t1.x.p = T) {o : Op} {n ip : Word} {any : Flags} {s : St} (e : exec ⟨(look T t.x.p).rd, (look T t.x.p).wr, any⟩ n o (look T t.x.p).st = some (s, ip)) :
-    ∃ t', Within t t' ∧ Did T t.x.p s ip t'.x.p := by
+/-- `does`, and the port does nothing on its own meanwhile -/
+theorem does_ {t : TFull} {T : Map} (F : Fit T) (h : t.x.p.prog.isSome) (K : ∀ t1, Within t t1 → tables t1.x.p = T) {o : Op} {n ip : Word} {any : Flags} {s : St} (e : exec ⟨(look T t.x.p).rd, (look T t.x.p).wr, any⟩ n o (look T t.x.p).st = some (s, ip)) :
+    ∃ t', Within t t' ∧ Did T t.x.p s ip t'.x.p ∧ t'.x.p.port = t.x.p.port := by
   obtain ⟨k, a, v, le, w, em⟩ := exec_mem e
   obtain ⟨t1, m, P, e1, a1, a2⟩ := store F a s.mem k h K (may_at w)
   obtain ⟨g, eg⟩ := Option.isSome_iff_exists.1 P.prog
   obtain ⟨f', lf, ff⟩ := has_flags s.fl
   have st : TStep t1 _ := .step (.mk (d := t1.x.p.port) (Own.refl _) (.comp (x := t1.x.uart t1.x.p.port) (f := g) (g := s.g) (ip := ip) (f' := f') eg lf))
-  refine ⟨_, .snoc P st rfl rfl, ⟨f', m, t1.x.p.port, ?_, lf, ff, by rw [e1]; exact Own.refl _⟩, fun va pa q => ?_, fun x n => ?_⟩
+  refine ⟨_, .snoc P st rfl rfl, ⟨⟨f', m, t1.x.p.port, ?_, lf, ff, by rw [e1]; exact Own.refl _⟩, fun va pa q => ?_, fun x n => ?_⟩, by show t1.x.p.port = _; rw [e1]⟩
   · show { t1.x.p with st := { t1.x.p.st with g := s.g }, ip := ip, prog := some f' } = _
     rw [e1]
   · show t1.x.p.st.mem (W (KV + pa)) = _
@@ -333,6 +333,10 @@ theorem does {t : TFull} {T : Map} (F : Fit T) (h : t.x.p.prog.isSome) (K : ∀ 
   · show t1.x.p.st.mem x = _
     rw [e1]
     exact a2 x fun j pa _ q => n _ pa q
+/-- **Every instruction of the program's own machine is one that the real machine can execute for it**: so `Did` describes something that happens -/
+theorem does {t : TFull} {T : Map} (F : Fit T) (h : t.x.p.prog.isSome) (K : ∀ t1, Within t t1 → tables t1.x.p = T) {o : Op} {n ip : Word} {any : Flags} {s : St} (e : exec ⟨(look T t.x.p).rd, (look T t.x.p).wr, any⟩ n o (look T t.x.p).st = some (s, ip)) :
+    ∃ t', Within t t' ∧ Did T t.x.p s ip t'.x.p := by
+  obtain ⟨t', a, b, _⟩ := does_ F h K e; exact ⟨t', a, b⟩
 
 /-! ## Part 5. In words; the wire; pages -/
 /-- the bytes of a number that is in memory -/

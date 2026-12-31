@@ -334,22 +334,23 @@ theorem Begun.starts_ (Bg : Begun cf N img p X u y t0) : ∃ n' k' t', Passes u 
   exact ⟨n', k', t', Ps, a, b⟩
 
 /-! ## Part 3. From one program to the next one, and to a given one -/
+/-- **A program can be interrupted by its own `int`, or by an exception, at any moment**; the port does nothing on its own meanwhile -/
+theorem Begun.interrupts_ (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (big : n < 2 ^ 64) (h : t.x.p.prog.isSome) (ok : e.ok) (c : t.x.comes e) : ∃ t1, Interrupted u t e t1 ∧ t1.x.p.port = t.x.p.port := by
+  obtain ⟨Ck, hi, B, Rm, F, Fi, s, H, n0⟩ := Bg
+  obtain ⟨R', s⟩ := tlb_runs Ck hi B Rm F Fi s H n0 R (by omega)
+  have Mi := (R'.inv Ck hi B (by omega)).mid (by omega)
+  have V := Mi.free B.tab
+  have S := Fi.set s.1 V
+  obtain ⟨f, ef⟩ := Option.isSome_iff_exists.1 h
+  have g : StartUp.Step t.x _ := .mk (d := t.x.p.port) (Trap.Entry.Port.Own.refl _) (.event (x := t.x.uart t.x.p.port) (f := f) (e := e) (cs := 0) (ss := 0) (err := 0) ef c)
+  rw [show (t.x.uart t.x.p.port).enter f e 0 0 0 = some (OneCpu.Proc.deliver u t.x.p f e 0 0 0) from StartUp.enter_is S (Mi.usual h) V ok] at g
+  exact ⟨_, ⟨.step g, f, t.x.p.port, 0, 0, 0, ef, Trap.Entry.Port.Own.refl _, ok, rfl⟩, rfl⟩
 /-- **A program can be interrupted at any moment**, by its own `int`, by an exception, by the timer or by the serial port: so there is such a step -/
 theorem Begun.interrupts (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (big : n < 2 ^ 64) (h : t.x.p.prog.isSome) (ok : e.ok) (hv : ∀ v, e = .irq v → v = 32 ∨ v = 36) : ∃ t1, Interrupted u t e t1 := by
-  have key : t.x.comes e → ∃ t1, Interrupted u t e t1 := fun c => by
-    obtain ⟨Ck, hi, B, Rm, F, Fi, s, H, n0⟩ := Bg
-    obtain ⟨R', s⟩ := tlb_runs Ck hi B Rm F Fi s H n0 R (by omega)
-    have Mi := (R'.inv Ck hi B (by omega)).mid (by omega)
-    have V := Mi.free B.tab
-    have S := Fi.set s.1 V
-    obtain ⟨f, ef⟩ := Option.isSome_iff_exists.1 h
-    have g : StartUp.Step t.x _ := .mk (d := t.x.p.port) (Trap.Entry.Port.Own.refl _) (.event (x := t.x.uart t.x.p.port) (f := f) (e := e) (cs := 0) (ss := 0) (err := 0) ef c)
-    rw [show (t.x.uart t.x.p.port).enter f e 0 0 0 = some (OneCpu.Proc.deliver u t.x.p f e 0 0 0) from StartUp.enter_is S (Mi.usual h) V ok] at g
-    exact ⟨_, .step g, f, t.x.p.port, 0, 0, 0, ef, Trap.Entry.Port.Own.refl _, ok, rfl⟩
   cases e with
   | irq v => exact Bg.device R big h (hv v rfl)
-  | int n => exact key ok
-  | exc v => exact key ok
+  | int n => exact (Bg.interrupts_ R big h ok ok).imp fun _ => And.left
+  | exc v => exact (Bg.interrupts_ R big h ok ok).imp fun _ => And.left
 /-- **The interrupt `e` of the program that runs in `b` doesn't end the process `q`**: that is another one; or `q` is at an address in the lower half, and `e` comes from a device, or is a system call, but not the one for the end -/
 def Spares (u : ULay) (b : Proc) (e : Event) (q : Nat) : Prop := b.cr3 ≠ topOf u b q ∨ b.ip.toNat < 2 ^ 47 ∧ ((∃ v, e = .irq v) ∨ e = .int 128 ∧ b.st.g rax ≠ 6)
 omit [End] in
