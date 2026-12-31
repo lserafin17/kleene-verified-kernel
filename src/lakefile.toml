@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 name = "katrust"
-defaultTargets = ["Subsume", "FailKAT", "CoreMIR", "Calls", "Auto", "Terminate", "Frames", "Link", "Paging", "Total", "Process", "Share", "Trap", "Entry", "UserCode", "Port", "Unmap", "Tlb", "Discard", "Records", "UserView", "Loud", "Echo", "Tty", "Machine", "OneCpu", "Decode", "StartUp", "Early", "TlbBytes", "Turns", "Served", "Paths", "Solo", "Parrot"]
+defaultTargets = ["Subsume", "FailKAT", "CoreMIR", "Calls", "Auto", "Terminate", "Frames", "Link", "Paging", "Total", "Process", "Share", "Trap", "Entry", "UserCode", "Port", "Unmap", "Tlb", "Discard", "Records", "UserView", "Loud", "Echo", "Tty", "Machine", "OneCpu", "Decode", "StartUp", "Early", "TlbBytes", "Turns", "Served", "Paths", "Solo", "Parrot", "Hosted"]
 
 [[lean_lib]]
 name = "FailKAT"
@@ -106,3 +106,6 @@ name = "Solo"
 
 [[lean_lib]]
 name = "Parrot"
+
+[[lean_lib]]
+name = "Hosted"

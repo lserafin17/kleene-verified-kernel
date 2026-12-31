@@ -19,6 +19,9 @@ processes, page tables, messages, a scheduler, programs that sleep, a console an
 - for a program whose instructions are known, all of this is a small machine on which it is alone, and what is proved
   about the program there holds on that file (`src/Solo.lean`, `src/asm/KernelSolo.lean`); a first example, 34 bytes of
   machine code that write back what is typed, is followed down to the characters on the serial line;
+- the second example is a program in Rust, the part of a terminal driver that edits lines: verified in the logic
+  against a specification of ten lines (`src/Tty.lean`), compiled by the verified compiler, and proved to do on that
+  kernel what the specification says, down to the characters on the serial line (`src/asm/KernelTty.lean`);
 - trusted are, among other things: the translation from rustc's MIR (`src/mir2lean.py`), the models of the processor, of
   address translation and of the serial port, which were compared with QEMU, `objdump` or a real processor, that the
   linked file contains the bytes of the theorem, which is a comparison, and the loader.

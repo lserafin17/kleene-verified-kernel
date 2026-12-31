@@ -3,6 +3,8 @@
 """One program alone on the verified compiler's kernel, as Solo.lean describes it.  From testing/boot, after `lake build Solo Parrot` in src/ and `lake build KernelBoots AsmPrint` in asm/.
 python3 solo.py parrot [RUNS]   the 34 bytes of Parrot.lean, with random bytes behind them in the image: types random characters, one at a time and in bursts; exactly these must come back, in the same order
 python3 solo.py trace [PROGRAMS]   random programs, each of which gets two pages, computes, uses memory and a stack, jumps, calls, writes, reads and sleeps, in single steps, with interrupts in between: writes solo_trace_i.txt and image_i.bin, and compares them with ../SoloTrace.lean
+python3 solo.py tty [RUNS]      the line editor of asm/GuestTty.lean, a compiled Rust program (first `lake env lean --run testing/GuestMain.lean` in asm/), with random bytes behind it: types random lines, with corrections and too long ones, one character at a time and in bursts; what comes back must be what the specification says (`cook` here, written again after Tty.lean)
+python3 solo.py ttytrace [RUNS]   the same program in single steps, as with `trace`
 """
 import os, random, re, socket, struct, subprocess, sys, time
 import programs, run
@@ -62,6 +64,53 @@ def parrot(n):
             ok = q.out == text and not early and not run.ended(r); bad += not ok; total += len(text)
             print("parrot", opt, "timer", div, len(text), "characters", "one at a time" if slow else "in bursts", "ok" if ok else f"WRONG: {len(q.out)} came back", flush=True)
     print(f"{2 * n} runs, {bad} wrong, {total} characters"); return bad
+def typed(text, want, rng):
+    """types `text`; `want`: what has to have come back after so many characters.  Returns what came back, whether there was too much at any time, and the registers at the end"""
+    q = Q(); sent = 0; t = time.time(); slow = rng.random() < 0.5; early = False; end = want(len(text))
+    try:
+        q.line.setblocking(True); q.line.settimeout(0.05)
+        while (sent < len(text) or len(q.out) < len(end)) and time.time() - t < 60:
+            if sent < len(text) and (not slow or len(q.out) == len(want(sent))):
+                try: sent += q.line.send(text[sent:sent + (1 if slow else rng.randrange(1, 40))])
+                except (BlockingIOError, TimeoutError, socket.timeout): pass        # nobody has fetched the last ones yet
+                if slow: time.sleep(rng.random() * 0.004)
+            if slow and sent < len(text) and len(q.out) == len(want(sent)): continue
+            try: q.out += q.line.recv(65536)
+            except (BlockingIOError, TimeoutError, socket.timeout): pass
+            early |= not want(sent).startswith(q.out)
+        time.sleep(0.05)
+        try: q.out += q.line.recv(65536)
+        except (BlockingIOError, TimeoutError, socket.timeout): pass
+        r = q.hmp("info registers")
+    finally: q.line.close(); q.close()
+    return q.out, early, r, slow
+def cook(text):
+    """`cook` of Tty.lean: what has been written after each character"""
+    line = out = b""; all_ = [b""]
+    for c in text:
+        if c == 10: out += line + b"\n"; line = b""
+        elif c == 8: line = line[:-1]
+        elif len(line) < 80: line += bytes([c])
+        all_.append(out)
+    return all_
+def lines(rng, n):
+    text = b""
+    while len(text) < n:
+        k = rng.choice([0, 1, 5, 20, 79, 80, 81, 130]); fix = rng.choice([0, 0.02, 0.15])     # how often there are corrections
+        for _ in range(k): text += bytes([8]) * rng.randrange(1, 6) if rng.random() < fix else bytes([rng.choice([rng.randrange(256), rng.randrange(32, 127)])])
+        text += b"\n"
+    return text
+def tty(n):
+    bad = total = 0
+    for i in range(4 * n):
+        prog, opt = [("false", "false"), ("true", "false"), ("false", "true"), ("true", "true")][i * 4 // (4 * n)]
+        rng = random.Random(i); div = [40, 2000, 100, 11932, 15][i % 5]; code = open(f"tty_{prog}.bin", "rb").read()
+        build(code + rng.randbytes(65536 - len(code)), div, opt)
+        text = lines(rng, rng.choice([1, 60, 300, 700])) + rng.randbytes(3); c = cook(text)
+        out, early, r, slow = typed(text, lambda k: c[k], rng)
+        ok = out == c[-1] and not early and not run.ended(r); bad += not ok; total += len(text)
+        print("tty, program optimized:", prog, "kernel optimized:", opt, "timer", div, len(text), "characters", "one at a time" if slow else "in bursts", len(out), "came back", "ok" if ok else "WRONG", flush=True)
+    print(f"{4 * n} runs, {bad} wrong, {total} characters"); return bad
 R = "rax rbx rcx rdx rsi rdi rbp rsp r8 r9 r10 r11 r12 r13 r14 r15".split()
 R32 = "eax ebx ecx edx esi edi ebp esp r8d r9d r10d r11d r12d r13d r14d r15d".split()
 R16 = "ax bx cx dx si di bp sp r8w r9w r10w r11w r12w r13w r14w r15w".split()
@@ -103,12 +152,12 @@ def program(rng, n):
         else: s += call(1, rng.choice([D, 0x700000 + rng.randrange(8) * 4096, rng.getrandbits(64)]), rng.randrange(2))
     s += "2: jmp 2b\nf0: pushq %r12; addq %r13, %r12; movq %r12, 3000(%rbx); popq %r12; ret\nf1: subq $24, %rsp; movq %rax, 8(%rsp); xorl %eax, %eax; movq 8(%rsp), %rcx; addq $24, %rsp; ret\n"
     return programs.assemble(s)
-def trace(n):
+def trace(n, image_of=lambda rng, i: program(rng, 250), text=lambda rng: rng.randbytes(400)):
     bad = 0
     for i in range(n):
         rng = random.Random(i); opt = ["true", "false"][i % 2]
-        image = program(rng, 250); build(image, [40, 100, 60][i % 3], opt); open(f"image_{i}.bin", "wb").write(image.ljust(65536, b"\0"))
-        open("serial.in", "wb").write(bytes(rng.randbytes(400)))
+        image = image_of(rng, i); build(image, [40, 100, 60][i % 3], opt); open(f"image_{i}.bin", "wb").write(image.ljust(65536, b"\0"))
+        open("serial.in", "wb").write(text(rng))
         if os.path.exists("g.sock"): os.remove("g.sock")
         q = run.Q(["-S", "-gdb", "unix:g.sock,server=on,wait=off"]); out = []
         try:
@@ -134,4 +183,5 @@ def trace(n):
     print(f"{n} programs, {bad} wrong"); return bad
 if __name__ == "__main__":
     k = int(sys.argv[2]) if len(sys.argv) > 2 else 5
-    sys.exit((parrot if sys.argv[1] == "parrot" else trace)(k) > 0)
+    ttytrace = lambda k: trace(k, lambda rng, i: open(f"tty_{['true', 'false'][i // 2 % 2]}.bin", "rb").read(), lambda rng: lines(rng, 400)[:400])
+    sys.exit({"parrot": parrot, "trace": trace, "tty": tty, "ttytrace": ttytrace}[sys.argv[1]](k) > 0)
