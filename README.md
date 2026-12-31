@@ -24,6 +24,9 @@ processes, page tables, messages, a scheduler, programs that sleep, a console an
   kernel what the specification says, down to the characters on the serial line (`src/asm/KernelTty.lean`); and at
   every moment, for every text, there is a run on which this is typed next and all is answered
   (`src/asm/KernelChosen.lean`);
+- for these two programs it is also proved that they do answer, on every run, in a bounded number of turns, if the timer
+  lets a program execute an instruction now and then, and the serial port sends what it has been given
+  (`src/asm/KernelInTime.lean`);
 - for several programs whose instructions are known, the kernel is a small machine with processes, which start each
   other, send each other messages and end, with all of its system calls and without page tables, interrupts or a
   scheduler (`src/Many.lean`, `src/asm/KernelMany.lean`); the example is a pair of programs in machine code, of which

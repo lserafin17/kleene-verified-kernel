@@ -7,6 +7,7 @@ python3 solo.py trace [PROGRAMS]   random programs, each of which gets two pages
 python3 solo.py tty [RUNS]      the line editor of asm/GuestTty.lean, a compiled Rust program (first `lake env lean --run testing/GuestMain.lean` in asm/), with random bytes behind it: types random lines, with corrections and too long ones, one character at a time and in bursts; what comes back must be what the specification says (`cook` here, written again after Tty.lean)
 python3 solo.py pipe [RUNS]     two compiled Rust programs in a pipe, as in Piped.lean and asm/GuestPipe.lean: the line editor in the first page, the filter in the second one (the same `lake env lean --run testing/GuestMain.lean` first): types lines as with `tty`; what comes back must be what `cook` says, in capitals
 python3 solo.py ttytrace [RUNS]   the same program in single steps, as with `trace`
+python3 solo.py turns [RUNS]    the program of Parrot.lean and the line editor: counts each entry of `user`, each interrupt and each call of the program, in QEMU's log: what `EchoesInTime` and `EditsInTime` in asm/KernelInTime.lean say about the number of entries must be true, wherever the devices do what these theorems ask of them
 """
 import os, random, re, socket, struct, subprocess, sys, time
 import programs, run
@@ -350,7 +351,48 @@ def trace(n, image_of=lambda rng, i: program(rng, 250), text=lambda rng: rng.ran
         p = subprocess.run(["lake", "env", "lean", "--run", "testing/SoloTrace.lean", f"testing/boot/image_{i}.bin"], cwd="../..", stdin=open(f"solo_trace_{i}.txt"), capture_output=True, text=True)
         bad += p.returncode != 0; print("trace", i, opt, p.stdout.strip(), p.stderr.strip()[-300:], flush=True)
     print(f"{n} programs, {bad} wrong"); return bad
+def turns(n):
+    """how often `user` is entered until the program waits for input again, with everything answered.  QEMU's own log is used, since a debugger that stops it disturbs the timer"""
+    bad = 0; code = known("bytes", "Parrot.lean", SRC); f = lambda x, l: int(re.search(r"\b" + x + r" *=(\w+)", l)[1], 16)
+    for i in range(4 * n):
+        rng = random.Random(i); echo = i % 2 == 0; opt = ["true", "false"][i // 2 % 2]; prog = ["true", "false"][i // 4 % 2]; div = [40, 2000, 100, 11932, 15, 60][(i // 4 + i) % 6]
+        image = code + rng.randbytes(65536 - 34) if echo else (lambda b: b + rng.randbytes(65536 - len(b)))(open(f"tty_{prog}.bin", "rb").read())
+        got = 0x400000 + (7 if echo else 38); want = (lambda x: x) if echo else (lambda x: cook(x)[-1])
+        build(image, div, opt); text = rng.randbytes(400) if echo else lines(rng, 600)[:600]; open("serial.in", "wb").write(text)
+        q = run.Q(["-d", "int,exec,cpu,nochain", "-D", "turns.log", "-dfilter", "0x%x+1,0x%x+1" % (run.sym("ustub_48") + V, got)]); t = time.time()
+        while time.time() - t < 30 and os.path.getsize("serial.out") < len(want(text)): time.sleep(0.05)
+        time.sleep(0.2); q.close()
+        ev = []; come = gone = b""; at = pend = None       # events: what, and what has come in and gone out until then
+        for b in re.split(r"(?m)^(?=Trace |\s*\d+: v=)", open("turns.log", errors="replace").read()):
+            m = re.match(r"\s*\d+: v=(\w+) e=\w+ i=(\d) cpl=(\d) IP=\w+:(\w+)", b)
+            if m:
+                v, soft, cpl, ip = int(m[1], 16), m[2] == "1", m[3], int(m[4], 16)
+                if cpl == "0": ev.append(("H", come, gone)); continue       # only while it halts can the kernel be interrupted
+                if pend and ip == at: come += bytes([f("RDI", b)]) if f("RDI", b) < 256 else b""; pend = False      # interrupted before it has looked at the answer
+                if soft:
+                    a = f("RAX", b); assert v == 128 and a in (1, 7, 8, 10), (v, a)
+                    ev.append(("A" if a == 8 else "C", come, gone)); pend = a == 8; gone += bytes([f("RDI", b) & 255]) if a == 7 else b""
+                else: ev.append(("I" if ip != at else "N", come, gone))      # N: before the program has executed an instruction
+                at = ip + 2 * soft                                            # where it goes on
+            elif b.startswith("Trace"):
+                if "%016x" % got in b.split("\n")[0]:
+                    if pend: come += bytes([f("RDI", b)]) if f("RDI", b) < 256 else b""; pend = False
+                else: ev.append(("U", come, gone))
+        k = most = d = row = wrong = checked = longest = 0
+        for e in ev:                                                          # interrupts between two calls, and in a row, without an instruction of the program in between
+            if e[0] in "IN": k += 1; most = max(most, k); d = d + 1 if e[0] == "N" else 1; row = max(row, d)
+            elif e[0] in "AC": k = d = 0
+        for j, e in enumerate(ev):
+            m = c = 0
+            while j + m < len(ev) and ev[j + m][0] not in "AH": c += ev[j + m][0] == "U"; m += 1
+            if j + m >= len(ev): break
+            if m == 0: wrong += e[2] != want(e[1])
+            elif echo: checked += 1; longest = max(longest, c); wrong += c > 6 * row + 7
+            elif e[0] in "INC": checked += 1; longest = max(longest, c); wrong += c > most + (len(want(e[1])) - len(e[2]) + 2) * (most + 1)      # the program runs
+        kinds = {k: sum(e[0] == k for e in ev) for k in "UINACH"}; bad += wrong > 0 or not checked or come != text
+        print("turns", "parrot" if echo else "tty " + prog, "kernel optimized:", opt, "timer", div, kinds, len(come), "characters; at most", most, "interrupts between two calls,", row, "in a row;", checked, "moments, at most", longest, "entries until it waits again", "ok" if not wrong and come == text else f"WRONG: {wrong}", flush=True)
+    print(f"{4 * n} runs, {bad} wrong"); return bad
 if __name__ == "__main__":
     k = int(sys.argv[2]) if len(sys.argv) > 2 else 5
     ttytrace = lambda k: trace(k, lambda rng, i: open(f"tty_{['true', 'false'][i // 2 % 2]}.bin", "rb").read(), lambda rng: lines(rng, 400)[:400])
-    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "pipe": pipe, "ttytrace": ttytrace}[sys.argv[1]](k) > 0)
+    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "pipe": pipe, "ttytrace": ttytrace, "turns": turns}[sys.argv[1]](k) > 0)
