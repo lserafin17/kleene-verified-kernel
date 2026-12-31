@@ -24,6 +24,10 @@ processes, page tables, messages, a scheduler, programs that sleep, a console an
   kernel what the specification says, down to the characters on the serial line (`src/asm/KernelTty.lean`); and at
   every moment, for every text, there is a run on which this is typed next and all is answered
   (`src/asm/KernelChosen.lean`);
+- for several programs whose instructions are known, the kernel is a small machine with processes, which start each
+  other, send each other messages and end, with all of its system calls and without page tables, interrupts or a
+  scheduler (`src/Many.lean`, `src/asm/KernelMany.lean`); the example is a pair of programs in machine code, of which
+  one reads characters and the other one, to which it sends them, writes them (`src/Relay.lean`);
 - trusted are, among other things: the translation from rustc's MIR (`src/mir2lean.py`), the models of the processor, of
   address translation and of the serial port, which were compared with QEMU, `objdump` or a real processor, that the
   linked file contains the bytes of the theorem, which is a comparison, and the loader.

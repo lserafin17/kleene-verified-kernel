@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""One program alone on the verified compiler's kernel, as Solo.lean describes it.  From testing/boot, after `lake build Solo Parrot` in src/ and `lake build KernelBoots AsmPrint` in asm/.
+"""One program alone on the verified compiler's kernel, as Solo.lean describes it, and two that work together, as in Many.lean.  From testing/boot, after `lake build Solo Parrot` in src/ and `lake build KernelBoots AsmPrint` in asm/.
 python3 solo.py parrot [RUNS]   the 34 bytes of Parrot.lean, with random bytes behind them in the image: types random characters, one at a time and in bursts; exactly these must come back, in the same order
+python3 solo.py relay [RUNS]    the same with the two programs of Relay.lean (`lake build Relay`): what the first one reads, it sends to the second one, which it has started, and that one writes it
 python3 solo.py trace [PROGRAMS]   random programs, each of which gets two pages, computes, uses memory and a stack, jumps, calls, writes, reads and sleeps, in single steps, with interrupts in between: writes solo_trace_i.txt and image_i.bin, and compares them with ../SoloTrace.lean
 python3 solo.py tty [RUNS]      the line editor of asm/GuestTty.lean, a compiled Rust program (first `lake env lean --run testing/GuestMain.lean` in asm/), with random bytes behind it: types random lines, with corrections and too long ones, one character at a time and in bursts; what comes back must be what the specification says (`cook` here, written again after Tty.lean)
 python3 solo.py ttytrace [RUNS]   the same program in single steps, as with `trace`
@@ -37,15 +38,78 @@ def build(image, div, opt):
     keep = "1" if build.opt == opt else ""; build.opt = opt
     subprocess.run(["sh", "../../asm/testing/build_cc.sh"], check=True, env={**os.environ, "PLAIN": "1", "OPT": opt, "KEEP": keep})
 build.opt = None
+FIRST = """start: mov $0x500000, %edi
+mov $0x401000, %esi
+mov $0, %eax
+int $128
+cmp $15, %rax
+ja start
+mov %rax, %rbx
+page: mov $1, %eax
+mov $0x600000, %edi
+mov $1, %esi
+int $128
+test %rax, %rax
+jne page
+next: mov $8, %eax
+int $128
+cmpq $255, %rdi
+ja wait
+mov $0x600000, %esi
+mov %rdi, (%rsi)
+send: mov %rbx, %rdi
+mov $1, %edx
+mov $3, %eax
+int $128
+test %rax, %rax
+je next
+jmp send
+wait: mov $10, %eax
+int $128
+jmp next
+"""
+SECOND = """start: mov $1, %eax
+mov $0x600000, %edi
+mov $1, %esi
+int $128
+test %rax, %rax
+jne start
+mov %rdi, %rbx
+mov $256, %ecx
+loop: mov %rcx, (%rbx)
+mov $2, %eax
+mov %rbx, %rdi
+mov $1, %esi
+int $128
+look: mov (%rbx), %rdi
+cmpq $255, %rdi
+ja nap
+mov $7, %eax
+int $128
+jmp loop
+nap: mov $10, %eax
+int $128
+jmp look
+"""
+def known(name, file, src):
+    """a list of bytes in a Lean file, compared with what the assembler makes of the source"""
+    code = bytes(int(x, 0) for x in re.search(r"def " + name + r" : List Nat := \[(.*?)\]", open("../../" + file).read(), re.S)[1].replace(" ", "").replace("\n", "").split(","))
+    asm = programs.assemble(src)[:len(code)]
+    assert code == asm, (code.hex(), asm.hex())
+    return code
 def parrot(n):
-    code = bytes(int(x, 0) for x in re.search(r"def bytes : List Nat := \[(.*?)\]", open("../../Parrot.lean").read(), re.S)[1].replace(" ", "").split(","))
-    asm = programs.assemble(SRC)[:len(code)]
-    assert code == asm and len(code) == 34, (code.hex(), asm.hex())
+    code = known("bytes", "Parrot.lean", SRC); assert len(code) == 34
+    return echoes(n, "parrot", lambda rng: code + rng.randbytes(65536 - 34))
+def relay(n):
+    a, b = known("pb", "Relay.lean", FIRST), known("cb", "Relay.lean", SECOND); assert (len(a), len(b)) == (103, 78)
+    return echoes(n, "relay", lambda rng: a + rng.randbytes(4096 - 103) + b + rng.randbytes(65536 - 4096 - 78))
+def echoes(n, name, image):
+    """types random characters, one at a time and in bursts: exactly these must come back, in the same order"""
     bad = total = 0
     for opt in ("true", "false"):
         for i in range(n):
             rng = random.Random(100 * i + len(opt)); div = [40, 2000, 100, 11932, 15][i % 5]
-            build(code + rng.randbytes(65536 - 34), div, opt)
+            build(image(rng), div, opt)
             text = rng.randbytes(rng.choice([1, 50, 256, 700])); q = Q(); sent = 0; t = time.time(); slow = rng.random() < 0.5; early = False
             try:
                 q.line.setblocking(True); q.line.settimeout(0.05)
@@ -62,7 +126,7 @@ def parrot(n):
                 r = q.hmp("info registers")
             finally: q.line.close(); q.close()
             ok = q.out == text and not early and not run.ended(r); bad += not ok; total += len(text)
-            print("parrot", opt, "timer", div, len(text), "characters", "one at a time" if slow else "in bursts", "ok" if ok else f"WRONG: {len(q.out)} came back", flush=True)
+            print(name, opt, "timer", div, len(text), "characters", "one at a time" if slow else "in bursts", "ok" if ok else f"WRONG: {len(q.out)} came back", flush=True)
     print(f"{2 * n} runs, {bad} wrong, {total} characters"); return bad
 def typed(text, want, rng):
     """types `text`; `want`: what has to have come back after so many characters.  Returns what came back, whether there was too much at any time, and the registers at the end"""
@@ -184,4 +248,4 @@ def trace(n, image_of=lambda rng, i: program(rng, 250), text=lambda rng: rng.ran
 if __name__ == "__main__":
     k = int(sys.argv[2]) if len(sys.argv) > 2 else 5
     ttytrace = lambda k: trace(k, lambda rng, i: open(f"tty_{['true', 'false'][i // 2 % 2]}.bin", "rb").read(), lambda rng: lines(rng, 400)[:400])
-    sys.exit({"parrot": parrot, "trace": trace, "tty": tty, "ttytrace": ttytrace}[sys.argv[1]](k) > 0)
+    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "ttytrace": ttytrace}[sys.argv[1]](k) > 0)
