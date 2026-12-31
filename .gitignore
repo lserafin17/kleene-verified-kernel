@@ -77,3 +77,4 @@ inputs*.txt
 /src/asm/testing/echo1
 /src/asm/testing/filter1
 /src/asm/testing/tty1
+/src/testing/boot/solo_trace_*.txt

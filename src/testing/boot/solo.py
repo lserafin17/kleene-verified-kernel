@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""One program alone on the verified compiler's kernel, as Solo.lean describes it.  From testing/boot, after `lake build Solo Parrot` in src/ and `lake build KernelBoots AsmPrint` in asm/.
+python3 solo.py parrot [RUNS]   the 34 bytes of Parrot.lean, with random bytes behind them in the image: types random characters, one at a time and in bursts; exactly these must come back, in the same order
+python3 solo.py trace [PROGRAMS]   random programs, each of which gets two pages, computes, uses memory and a stack, jumps, calls, writes, reads and sleeps, in single steps, with interrupts in between: writes solo_trace_i.txt and image_i.bin, and compares them with ../SoloTrace.lean
+"""
+import os, random, re, socket, struct, subprocess, sys, time
+import programs, run
+from trace import Gdb, V
+class Q(run.Q):
+    """QEMU as in typist.py: the serial port is a socket"""
+    def __init__(self):
+        for f in ("q.sock", "line.sock"):
+            if os.path.exists(f): os.remove(f)
+        self.p = subprocess.Popen(["qemu-system-x86_64", "-M", "pc", "-cpu", "qemu64,+nx,+fsgsbase", "-accel", "tcg", "-icount", "shift=0,sleep=on", "-m", "64", "-kernel", "kernel.elf", "-display", "none",
+                                   "-no-reboot", "-net", "none", "-chardev", "socket,id=line,path=line.sock,server=on,wait=on", "-serial", "chardev:line", "-monitor", "none", "-qmp", "unix:q.sock,server,nowait"], stderr=subprocess.DEVNULL)
+        def connect(f):
+            for _ in range(200):
+                try: s = socket.socket(socket.AF_UNIX); s.connect(f); return s
+                except OSError: time.sleep(0.02)
+        self.line = connect("line.sock"); self.s = connect("q.sock"); self.f = self.s.makefile("rw"); self.f.readline(); self.cmd("qmp_capabilities"); self.out = b""
+SRC = """start: mov $8, %eax
+int $128
+cmpq $255, %rdi
+.byte 0x77, 9
+mov $7, %eax
+int $128
+jmp start
+wait: mov $10, %eax
+int $128
+jmp start
+"""
+def build(image, div, opt):
+    open("image.bin", "wb").write(image.ljust(65536, b"\0")); open("divisor.bin", "wb").write(struct.pack("<H", div)); open("serial.in", "wb").write(b"")
+    keep = "1" if build.opt == opt else ""; build.opt = opt
+    subprocess.run(["sh", "../../asm/testing/build_cc.sh"], check=True, env={**os.environ, "PLAIN": "1", "OPT": opt, "KEEP": keep})
+build.opt = None
+def parrot(n):
+    code = bytes(int(x, 0) for x in re.search(r"def bytes : List Nat := \[(.*?)\]", open("../../Parrot.lean").read(), re.S)[1].replace(" ", "").split(","))
+    asm = programs.assemble(SRC)[:len(code)]
+    assert code == asm and len(code) == 34, (code.hex(), asm.hex())
+    bad = total = 0
+    for opt in ("true", "false"):
+        for i in range(n):
+            rng = random.Random(100 * i + len(opt)); div = [40, 2000, 100, 11932, 15][i % 5]
+            build(code + rng.randbytes(65536 - 34), div, opt)
+            text = rng.randbytes(rng.choice([1, 50, 256, 700])); q = Q(); sent = 0; t = time.time(); slow = rng.random() < 0.5; early = False
+            try:
+                q.line.setblocking(True); q.line.settimeout(0.05)
+                while len(q.out) < len(text) and time.time() - t < 60:
+                    if sent < len(text) and (not slow or len(q.out) == sent):
+                        k = 1 if slow else rng.randrange(1, 40); q.line.send(text[sent:sent + k]); sent = min(sent + k, len(text))
+                        if slow: time.sleep(rng.random() * 0.004)
+                    try: q.out += q.line.recv(65536)
+                    except (BlockingIOError, TimeoutError, socket.timeout): pass
+                    early |= not text.startswith(q.out)
+                time.sleep(0.05)
+                try: q.out += q.line.recv(65536)
+                except (BlockingIOError, TimeoutError, socket.timeout): pass
+                r = q.hmp("info registers")
+            finally: q.line.close(); q.close()
+            ok = q.out == text and not early and not run.ended(r); bad += not ok; total += len(text)
+            print("parrot", opt, "timer", div, len(text), "characters", "one at a time" if slow else "in bursts", "ok" if ok else f"WRONG: {len(q.out)} came back", flush=True)
+    print(f"{2 * n} runs, {bad} wrong, {total} characters"); return bad
+R = "rax rbx rcx rdx rsi rdi rbp rsp r8 r9 r10 r11 r12 r13 r14 r15".split()
+R32 = "eax ebx ecx edx esi edi ebp esp r8d r9d r10d r11d r12d r13d r14d r15d".split()
+R16 = "ax bx cx dx si di bp sp r8w r9w r10w r11w r12w r13w r14w r15w".split()
+R8 = "al bl cl dl sil dil bpl spl r8b r9b r10b r11b r12b r13b r14b r15b".split()
+D = 0x600000
+def program(rng, n):
+    """rbx is the address of the page, rsp the stack; all others are used for anything"""
+    free = [i for i in range(16) if i not in (1, 7)]; reg = lambda: rng.choice(free); s = ""
+    call = lambda nr, a, b=0: f"mov ${nr}, %eax; movabs ${a}, %rdi; movabs ${b}, %rsi; int $128\n"
+    s += call(1, D + rng.randrange(4096), 1) + call(1, 0x7ff000, 1) + f"mov $0x800000, %esp; mov ${D}, %ebx\n" + call(1, D, 1) + call(1, 1 << 47, 1) + call(1, 0x700000, 0)
+    s += "".join(f"movabs ${rng.getrandbits(64)}, %{R[i]}\n" for i in free)
+    mem = lambda i: f"{rng.randrange(0, 2000)}(%rbx)" if i is None else f"{rng.randrange(0, 100)}(%rbx,%{R[i]},{rng.choice([1, 2, 4, 8])})"
+    for k in range(n):
+        a, b, x = reg(), reg(), rng.random(); w = rng.choice("lq"); N = R if w == "q" else R32; im = rng.choice([rng.randrange(-128, 128), rng.randrange(-2**31, 2**31)])
+        op = rng.choice(["add", "sub", "and", "or", "xor", "cmp", "test"])
+        if x < .2: s += f"{op}{w} %{N[a]}, %{N[b]}\n"
+        elif x < .3: s += f"{op}{w} ${im}, %{N[b]}\n"
+        elif x < .35: s += f"imul{w} %{N[a]}, %{N[b]}\n"
+        elif x < .4: s += f"{rng.choice(['shl', 'shr', 'sar', 'ror'])}{w} ${rng.randrange(1, 32)}, %{N[b]}\n"
+        elif x < .43: s += f"{rng.choice(['neg', 'not'])}{w} %{N[b]}\n"
+        elif x < .46: s += f"mov{w} %{N[a]}, %{N[b]}\n"
+        elif x < .48: s += f"lea{w} {mem(a)}, %{N[b]}\n"
+        elif x < .58:           # a store and a load, perhaps with an index, perhaps across a word
+            i = rng.choice([None, reg()])
+            if i is not None: s += f"and $127, %{R32[i]}\n"
+            m = mem(i); z = rng.randrange(4); s += f"mov{'bwlq'[z]} %{[R8, R16, R32, R][z][a]}, {m}\n"
+            if i == b: s += "nop\n"
+            else: s += rng.choice([f"movq {m}, %{R[b]}\n", f"movl {m}, %{R32[b]}\n", f"movzbl {m}, %{R32[b]}\n", f"movswl {m}, %{R32[b]}\n", f"movsbl {m}, %{R32[b]}\n", f"movzwl {m}, %{R32[b]}\n"])
+        elif x < .62: s += f"cmpq %{R[a]}, %{R[b]}; {rng.choice(['jb', 'jae', 'je', 'jne', 'jbe', 'ja', 'jl', 'jge', 'jle', 'jg'])} 1f; notq %{R[a]}\n1:\n"
+        elif x < .66: s += f"testl %{R32[a]}, %{R32[b]}; set{rng.choice(['e', 'ne', 'l', 'ge', 'g'])} %{R8[reg()]}\n"
+        elif x < .69: s += f"cmpl %{R32[a]}, %{R32[b]}; cmov{rng.choice(['b', 'ae', 'e', 'ne', 'l', 'g'])}q %{R[a]}, %{R[b]}\n"
+        elif x < .74: s += f"pushq %{R[a]}; popq %{R[b]}\n"
+        elif x < .78: s += f"call f{rng.randrange(2)}\n"
+        elif x < .81: s += f"movslq %{R32[a]}, %{R[b]}; movzbl %{R8[a]}, %{R32[b]}\n"
+        elif x < .84: s += f"xorl %edx, %edx; orl $1, %{R32[rng.choice([4, 5, 9])]}; movl %esi, %r8d; orl $1, %r8d; divl %r8d\n"
+        elif x < .9: s += f"mov $7, %eax; movabs ${rng.getrandbits(64)}, %rdi; int $128\n"
+        elif x < .96: s += "mov $8, %eax; int $128\n"
+        elif x < .98: s += "mov $10, %eax; int $128\n"
+        else: s += call(1, rng.choice([D, 0x700000 + rng.randrange(8) * 4096, rng.getrandbits(64)]), rng.randrange(2))
+    s += "2: jmp 2b\nf0: pushq %r12; addq %r13, %r12; movq %r12, 3000(%rbx); popq %r12; ret\nf1: subq $24, %rsp; movq %rax, 8(%rsp); xorl %eax, %eax; movq 8(%rsp), %rcx; addq $24, %rsp; ret\n"
+    return programs.assemble(s)
+def trace(n):
+    bad = 0
+    for i in range(n):
+        rng = random.Random(i); opt = ["true", "false"][i % 2]
+        image = program(rng, 250); build(image, [40, 100, 60][i % 3], opt); open(f"image_{i}.bin", "wb").write(image.ljust(65536, b"\0"))
+        open("serial.in", "wb").write(bytes(rng.randbytes(400)))
+        if os.path.exists("g.sock"): os.remove("g.sock")
+        q = run.Q(["-S", "-gdb", "unix:g.sock,server=on,wait=off"]); out = []
+        try:
+            g = Gdb()
+            def go(a): g.cmd("Z1,%x,1" % a); g.cmd("c"); g.cmd("z1,%x,1" % a)
+            go(0x400000); r = g.regs(); out.append("S " + " ".join(map(str, [r[16], r[17]] + r[:16]))); steps = 0
+            while steps < 3000:
+                u = r; irq = rng.random() < 0.05
+                sys_ = g.cmd("m%x,2" % u[16]) == "cd80"
+                g.step(irq); r = g.regs()
+                if r[16] >= V:           # the kernel runs: a system call, or an interrupt
+                    back = g.mem(r[7], 1)[0]; mine = sys_ and back == u[16] + 2
+                    assert mine or back == u[16], hex(back)
+                    go(back); r = g.regs(); assert r[16] == back
+                    out.append(("S " if mine else "T ") + " ".join(map(str, [r[16], r[17]] + r[:16]))); steps += mine; continue
+                steps += 1; out.append("S " + " ".join(map(str, [r[16], r[17]] + r[:16])))
+                if r[16] == u[16]: break
+        except (EOFError, socket.timeout) as e: print("lost QEMU:", repr(e)); bad += 1
+        finally: q.close()
+        open(f"solo_trace_{i}.txt", "w").write("\n".join(out) + "\n")
+        p = subprocess.run(["lake", "env", "lean", "--run", "testing/SoloTrace.lean", f"testing/boot/image_{i}.bin"], cwd="../..", stdin=open(f"solo_trace_{i}.txt"), capture_output=True, text=True)
+        bad += p.returncode != 0; print("trace", i, opt, p.stdout.strip(), p.stderr.strip()[-300:], flush=True)
+    print(f"{n} programs, {bad} wrong"); return bad
+if __name__ == "__main__":
+    k = int(sys.argv[2]) if len(sys.argv) > 2 else 5
+    sys.exit((parrot if sys.argv[1] == "parrot" else trace)(k) > 0)

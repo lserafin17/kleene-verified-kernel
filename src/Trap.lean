@@ -981,9 +981,9 @@ def image (p : Nat) (img : Nat → Nat) : Heap Val := arr (p + 131463) 8192 (fun
 /-- in the new address space with top table `f` there are the first `j` pages of the image, from `pc` on, for reading and executing, and nothing else -/
 def Unpacked (m : Nat → Nat) (f pc : Nat) (img : Nat → Nat) (j : Nat) : Prop := ∀ X va a, uread (phys X m) (f + 4096) va a =
   if pc / 4096 ≤ va / 4096 ∧ va / 4096 < pc / 4096 + j ∧ a ≠ .write then some (img ((va / 4096 - pc / 4096) * 512 + va % 4096 / 8)) else none
-/-- the state after `j` rounds of the loop in `boot`: process `i` is new and has `j` pages -/
+/-- the state after `j` rounds of the loop in `boot`: process `i` is new, has no window for messages, and has `j` pages -/
 def Booting (S : St) (pc : Nat) (img : Nat → Nat) (i j : Nat) (S' : St) : Prop :=
-  i < 16 ∧ ¬ S.live i ∧ S'.live i ∧ (∀ q, S'.live q ↔ S.live q ∨ q = i) ∧ Few (1 + 4 * j) S.own S'.own ∧ Unpacked S'.m (S'.root i - 1) pc img j
+  i < 16 ∧ ¬ S.live i ∧ S'.live i ∧ (∀ q, S'.live q ↔ S.live q ∨ q = i) ∧ Few (1 + 4 * j) S.own S'.own ∧ S'.len i = 0 ∧ Unpacked S'.m (S'.root i - 1) pc img j
 /-- **`boot`**: the new process `a` has the whole image and runs; or the kernel gives up, because there is no room for it -/
 def Booted (S : St) (K : Kt) (pc : Nat) (img : Nat → Nat) (r : Nat) (S' : St) (K' : Kt) : Prop :=
   (∃ a : Nat, Booting S pc img a 16 S' ∧ K' = (({ K with held := upd K.held a (used S'.own 256) } : Kt).started a pc).resumed a ∧ r = S'.cr3 a) ∨
@@ -2485,7 +2485,7 @@ theorem boot_ok (p S K img) (pc : Nat) (w h) (I : KI p S K h) (hp : usize.In pc)
   mir_run
   all_goals try (exfalso; mir_arith; done)
   have N : Spawned S i S1 := .inr (.inr ⟨i, f, hi, rfl, ni, lf, nf, a1, a2, a3, E, Sm, fw, em⟩)
-  refine ⟨rfl, 0, i, S1, ⟨rfl, rfl, rfl, rfl, trivial⟩, by omega, ⟨_, I1, rfl⟩, rfl, by omega, hm, hi, ni, (N.new hi).2, fun q => ⟨fun l => ?_, fun l => l.elim (fun l => ⟨l.1, by rw [(N.kept T G l 0).root]; exact l.2⟩) fun e => e ▸ (N.new hi).2⟩, fw.1, fun X va a => ?_⟩
+  refine ⟨rfl, 0, i, S1, ⟨rfl, rfl, rfl, rfl, trivial⟩, by omega, ⟨_, I1, rfl⟩, rfl, by omega, hm, hi, ni, (N.new hi).2, fun q => ⟨fun l => ?_, fun l => l.elim (fun l => ⟨l.1, by rw [(N.kept T G l 0).root]; exact l.2⟩) fun e => e ▸ (N.new hi).2⟩, fw.1, by rw [a3]; exact T.dead i hi (Classical.byContradiction fun h => ni ⟨hi, h⟩), fun X va a => ?_⟩
   · by_cases c : q = i
     · exact .inr c
     · exact .inl ⟨l.1, fun z => l.2 (by rw [a1]; exact (upd_ne _ _ c).trans z)⟩
@@ -2499,7 +2499,7 @@ set_option maxRecDepth 20000 in
 theorem boot_loop (N p S K img) (pc : Nat) (w h) (j i : Nat) (S' : St) (s) (k : Has s [(1, .ptr p), (2, .int pc), (7, .int i), (10, .int j)]) (hj : j ≤ 16)
     (I : KI p S' K h) (hp : pc < 2 ^ 47) (hm : ∀ i, i < 8192 → img i < 2 ^ 64) (B : Booting S pc img i j S') (hN : 16 - j ≤ N) :
     body prog (spec.below todo N) ⟨"boot", .boot p S K img pc w⟩ 60 7 (hu h (image p img)) s w := by
-  obtain ⟨hi, ni, li, st, fw, U⟩ := B
+  obtain ⟨hi, ni, li, st, fw, z, U⟩ := B
   have T : Tab S' := by obtain ⟨_, K, _⟩ := I; exact K.1
   have G : Good S'.own S'.m := by obtain ⟨_, K, _⟩ := I; exact K.2.elim fun _ h => h.2.good
   have Si := T.space i li
@@ -2524,7 +2524,7 @@ theorem boot_loop (N p S K img) (pc : Nat) (w h) (j i : Nat) (S' : St) (s) (k : 
     refine call_part (.resume p S' (Kt.started { K with held := upd K.held i (used S'.own 256) } i pc) i w1) rfl (image_apart I1) ⟨rfl, rfl, I1, rfl, .inr li⟩ id ?_
     rintro r k' w2 ⟨rfl, rfl, I2⟩
     mir_run
-    exact ⟨rfl, _, S', _, rfl, ⟨_, I2, rfl⟩, .inl ⟨i, ⟨hi, ni, li, st, fw, U⟩, rfl, rfl⟩⟩
+    exact ⟨rfl, _, S', _, rfl, ⟨_, I2, rfl⟩, .inl ⟨i, ⟨hi, ni, li, st, fw, z, U⟩, rfl, rfl⟩⟩
   · -- one more page
     refine call_same (.unpack p S' K img i (pc + 4096 * j) j w) ⟨rfl, ?_, ⟨_, I, rfl⟩, rfl, li, (in_u64 _).2 (by omega), by omega, hm⟩ id ?_
     · exact congrArg (fun z => [Val.ptr p, .int i, .int z, .int j]) (by omega)
@@ -2556,7 +2556,7 @@ theorem boot_loop (N p S K img) (pc : Nat) (w h) (j i : Nat) (S' : St) (s) (k : 
     · mir_run
       all_goals try (exfalso; mir_arith; done)
       refine ⟨⟨rfl, j + 1, i, S2, ⟨rfl, rfl, rfl, rfl, trivial⟩, by omega, ⟨_, I2, rfl⟩, rfl, hp, hm, hi, ni, ⟨hi, by rw [a1]; exact li.2⟩,
-        fun q => by rw [← st q]; unfold St.live; rw [a1], fw.trans L.2.1.1.1 (by omega), fun X va a => ?_⟩, show 16 - (j + 1) < N by omega⟩
+        fun q => by rw [← st q]; unfold St.live; rw [a1], fw.trans L.2.1.1.1 (by omega), by rw [a3]; exact z, fun X va a => ?_⟩, show 16 - (j + 1) < N by omega⟩
       rw [a1, L.view G Si X va a, U X va a, show (pc + 4096 * j) / 4096 = pc / 4096 + j by omega]
       by_cases c : va / 4096 = pc / 4096 + j
       · rw [if_pos c]
@@ -3479,7 +3479,7 @@ theorem Boots.booted {pc} (B : Boots p X H0 pc s) (hp : pc + 65536 ≤ 2 ^ 47) :
     unfold Few at fw; omega
 theorem Boots.inv {pc} (B : Boots p X H0 pc s) (hp : pc + 65536 ≤ 2 ^ 47) : ∃ S K q, Inv p H0 s S K ∧ s.X = X ∧ q < 16 ∧ S.live q ∧ K.cur = q ∧ (∀ i, i < 18 → s.r i = fresh pc i) ∧
     ∃ img, Image p H0 img ∧ Unpacked S.m (S.root q - 1) pc img 16 := by
-  obtain ⟨S', K', a, img, Im, I2, C, eX, er, ec, ⟨la, _, lv, st, fw, U⟩, rfl⟩ := B.booted hp
+  obtain ⟨S', K', a, img, Im, I2, C, eX, er, ec, ⟨la, _, lv, st, fw, _, U⟩, rfl⟩ := B.booted hp
   have hp' : pc < 2 ^ 64 := by omega
   have rd : ((Kt.first a (used S'.own 256)).started a pc).ready a ≠ 0 := by
     show (if pc < 2 ^ 47 then upd Kt.zero.ready a 1 else Kt.zero.ready) a ≠ 0
@@ -4252,6 +4252,11 @@ theorem text_stays (R : Reached p X H0 s) {q va v : Nat} (L : Stays p q s s') (l
     obtain ⟨S1, K1, I1, eX, l1, rt, h1⟩ := this
     obtain ⟨a1, a2, a3⟩ := ih (I1.live.2 l1) (by rw [I1.sees l1, eX]; exact h1) S1 K1 I1
     exact ⟨a1, a2.trans (by rw [I1.sys.cr3 l1, I.sys.cr3 lS, rt]), a3⟩
+/-- **The first program has no window for messages** when it begins -/
+theorem boot_closed {pc} (B : Boots p X H0 pc s) (hp : pc + 65536 ≤ 2 ^ 47) {q} (l : live p s.h q) : num s.h (p + 131108 + q) = 0 := by
+  obtain ⟨S, K, i, _, _, Y, _, _, _, _, ⟨_, _, _, st, _, z, _⟩, _⟩ := B.booted hp
+  have l := Y.live.1 l
+  rw [Y.len l.1, ((st q).1 l).resolve_left fun l => l.2 rfl]; exact z
 /-- **The first process executes the image and nothing else can take its place**: at any later time, as long as it doesn't end, it finds the image where it was put. -/
 theorem first_program {pc img} (B : Boots p X H0 pc s) (hp : pc + 65536 ≤ 2 ^ 47) (Im : Image p H0 img) : ∃ q, Running p s q ∧
     ∀ s', Stays p q s s' → ∀ va, pc / 4096 ≤ va / 4096 → va / 4096 < pc / 4096 + 16 → sees p s' q va .exec = some (img ((va / 4096 - pc / 4096) * 512 + va % 4096 / 8)) := by
