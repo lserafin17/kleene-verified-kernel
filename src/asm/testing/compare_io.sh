@@ -19,7 +19,7 @@ def line (l : String) : String :=
   match l.splitOn "/" with
   | [p, t] => match (p.splitOn " ").filter (· ≠ "") with
     | [f, a] =>
-      let vs := if f ∈ ["echo", "filter", "keeper", "writer", "starter", "guard", "member"] then [] else if f = "tty" then [Val.ptr 0] else [Val.int a.toInt!]
+      let vs := if f ∈ ["echo", "filter", "keeper", "writer", "starter", "guard", "member", "porter"] then [] else if f = "tty" then [Val.ptr 0] else [Val.int a.toInt!]
       let (c, w) := Calls.exec prog (if f = "writer" ∨ f = "member" then 4000 else 100000) (((t.trimAscii.toString.splitOn " ").filter (· ≠ "")).map String.toInt!) (Calls.enter prog f (some 0) (arr 0 80 (fun _ => 0) hempty) (argL vs) []) []
       (match c with | .done _ s => (match s 0 with | .int n => toString n | _ => "?") | .panic => "panic" | .ub => "ub" | .run .. => "stop") ++ String.join ((match w.findIdx? fun e : Ev => e.1 = "proc_exit" with | some i => w.take (i + 1) | none => w).map showEv)   -- after `proc_exit` there is nothing
     | _ => "?"

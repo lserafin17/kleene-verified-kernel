@@ -86,6 +86,8 @@ theorem guard_keeps (ne : gp ≠ mp) (pg : ∀ {A}, Poss gp A → guardP.Ok (evs
     | put _ _ p => obtain ⟨s, s', a, b, c⟩ := ok p; cases s <;> cases b
     | exits _ p => obtain ⟨s, s', a, b, c⟩ := ok p; cases s <;> cases b
     | starts_not _ _ _ p => obtain ⟨s, s', a, b, c⟩ := ok p; cases s <;> cases b
+    | knocks _ _ _ p => obtain ⟨s, s', a, b, c⟩ := ok p; cases s <;> cases b
+    | called _ _ _ p => obtain ⟨s, s', a, b, c⟩ := ok p; cases s <;> cases b
     | @opens _ f bx hf p =>
       obtain ⟨s, s', a, b, _⟩ := ok (p 0 (by decide))
       rcases hf with rfl | rfl
@@ -224,6 +226,8 @@ theorem other_keeps (k16 : k < 16) {q : Nat} (q16 : q < 16) (qk : q ≠ k) (pm :
     | exits => exact trivial
     | got _ _ p => exact h.did pm p fun s s' _ b _ => by cases s <;> cases b
     | starts_not _ _ _ p => exact h.did pm p fun s s' _ b _ => by cases s <;> cases b
+    | knocks _ _ _ p => exact h.did pm p fun s s' _ b _ => by cases s <;> cases b
+    | called _ _ _ p => exact h.did pm p fun s s' _ b _ => by cases s <;> cases b
     | @put X n _ _ p =>
       refine h.did pm p fun s s' _ b n' => ?_
       cases s with

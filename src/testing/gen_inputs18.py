@@ -71,4 +71,10 @@ for _ in range(400):
         for _ in range(random.choice([0, 0, 1, 4])): t += random.choice([[1, (k + 1) % 16], [0, k], [val('u32') | 2, c()]])
         t += [1, k] + no()
     out('member', 0, t if random.random() < .7 else t[:random.randint(0, len(t))] if random.random() < .6 else [random.choice([0, 1, c(), k]) for _ in range(20)])
+for _ in range(400):
+    t = []
+    for _ in range(random.randint(0, 8)):                # who has knocked, and what the kernel says to the answers
+        w = random.choice([1 << random.randint(0, 15), random.randint(1, 65535), 65535, random.choice([0, 65536, val('u32')])])
+        t += [w] + [random.choice([0, 0, 0, 4, val('u32')]) for i in range(16) if w >> i & 1]
+    out('porter', 0, t if random.random() < .7 else t[:random.randint(0, len(t))])
 open('inputs18.txt', 'w').write('\n'.join(L) + '\n')

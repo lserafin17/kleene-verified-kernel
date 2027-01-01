@@ -15,6 +15,7 @@ python3 solo.py keys [RUNS]     the same two programs: whatever has been typed a
 python3 solo.py locks [RUNS]    a lock server and its clients, compiled Rust programs with the library of Library.lean, as in asm/GuestLocks.lean (the same `lake env lean --run testing/GuestMain.lean` first): only whole lines may come out, each of one process, as asm/KernelLocks.lean says; and it has to go on, with every client in turn
 python3 solo.py served [RUNS]   the same programs, in QEMU's log: lines must be finished, and each client whose question has reached the lock server must be served in turn, as often as `user` is entered at most as `LinesOn` in asm/KernelLines.lean says; and it counts how long clients ask in vain, of which nothing is proved
 python3 solo.py guard [RUNS]    the lock server and the client of asm/GuestAmong.lean (the same `lake env lean --run testing/GuestMain.lean` first) among programs that attack them with messages: as `Guarded` in asm/KernelGuard.lean says, the lock holds, so only whole lines may come out, as long as the others don't write and don't pretend to be the lock server.  That the clients get on isn't proved: who sends often enough can keep a client from being heard, and it says how often that happened
+python3 solo.py porter [RUNS]   the porter of asm/GuestPorter.lean (the same `lake env lean --run testing/GuestMain.lean` first), up to six callers, each of which knocks, waits until the porter has knocked back, and knocks again, and programs that attack with messages and knocks: as `Unsilenced` in asm/KernelPorter.lean says, nobody is forgotten, so every caller's letter has to come again and again, and nobody gets a letter who doesn't knock
 python3 solo.py believing [RUNS]   the same attacks on the lock server and the clients of `locks`, which believe what a message says: most of these runs must go wrong
 python3 solo.py strangers [RUNS]   the second program of Relay.lean among programs that do what they like (random bytes, forbidden instructions and accesses, calls with odd arguments): as `Unharmed` in asm/KernelOpen.lean says, nobody can harm it, and what its friend sends to it comes out, and nothing else
 """
@@ -269,6 +270,18 @@ ret
 from: mov $11,%eax
 int $128
 ret
+knock: mov %edi,%edi
+mov $12,%eax
+int $128
+ret
+hear: mov $13,%eax
+int $128
+test %rax,%rax
+je doze
+ret
+doze: mov $10,%eax
+int $128
+jmp hear
 """
 def known(name, file, src):
     """a list of bytes in a Lean file, compared with what the assembler makes of the source"""
@@ -476,6 +489,60 @@ def guard(n, old=False, change=None):
         stuck = len(q.out) < want; bad += not ok; slow += stuck; total += len(ls)
         print("believing," if old else "guard,", "programs optimized:", *optimized, "kernel optimized:", opt, "timer", div, "strangers:", *chosen[:many], ";", len(ls), "lines by", len({l[0] for l in ls}), "processes,", wrong, "broken", ("ok" if not stuck else "ok, but some wait for ever") if ok else "WRONG", flush=True)
     print(f"{8 * n} runs, {bad} wrong, {total} lines; in {slow} runs the clients didn't get on, which the theorems don't say"); return bad
+# the first program in `porter`: starts the porter, then %d callers, from page 2, then %d others, from the pages 3 on, and sleeps
+HALL = """mov $0x400000, %%%%edi
+mov $0x401000, %%%%esi
+mov $0, %%%%eax
+int $128
+mov $%d, %%%%r12d
+1: mov $0x500000, %%%%edi
+mov $0x402000, %%%%esi
+mov $0, %%%%eax
+int $128
+dec %%%%r12
+jne 1b
+mov $%d, %%%%r12d
+mov $0x403000, %%%%r14d
+2: mov $0x500000, %%%%edi
+mov %%%%r14, %%%%rsi
+mov $0, %%%%eax
+int $128
+add $4096, %%%%r14
+dec %%%%r12
+jne 2b
+3: mov $10, %%%%eax
+int $128
+jmp 3b
+""".replace("%%%%", "%%")
+CALLER = "1: mov $1, %edi\nmov $12, %eax\nint $128\n2: mov $13, %eax\nint $128\ntest $2, %rax\njne 1b\nmov $10, %eax\nint $128\njmp 2b"
+def porter(n, change=None):
+    """a server that takes its questions as knocks, among programs that attack it"""
+    bs = [bytes(int(x) for x in re.search(r"def " + x + r" : List Nat := \[(.*?)\]", open("../../Library.lean").read(), re.S)[1].replace("\n", "").split(",")) for x in ("head", "tail")]
+    whole = bs[0].ljust(3584, b"\0") + bs[1]; assert programs.assemble(LIBRARY)[:len(whole)] == whole
+    bad = total = given = 0; page = lambda src: programs.assemble(src + "\n").ljust(4096, b"\0")[:4096]
+    for i in range(4 * n):
+        o, opt = ("false", "true")[i & 1], ("false", "true")[i >> 1 & 1]; rng = random.Random(11000 + i); div = [40, 2000, 100, 11932, 60][i % 5]
+        p = bytearray(open(f"porter_{o}.bin", "rb").read())
+        if change: change(p)
+        callers, many = rng.randrange(1, 7), rng.choice([1, 3, 6]); kinds = attacks(rng, False); noisy = [k for k, x in enumerate(kinds) if "$12, %eax" in x]
+        chosen = [noisy[0] if k == 0 and i % 3 == 0 else rng.randrange(len(kinds)) for k in range(13)]
+        build(page(HALL % (callers, many)) + bytes(p).ljust(4096, b"\0") + page(CALLER) + b"".join(page(kinds[c]) for c in chosen), div, opt)
+        q = Q(); t = time.time(); want = 17 * rng.choice([100, 300])                  # it gives up when nothing has come for 20 seconds
+        try:
+            q.line.setblocking(True); q.line.settimeout(0.05)
+            while len(q.out) < want and time.time() - t < 20:
+                try: q.out += q.line.recv(65536); t = time.time()
+                except (BlockingIOError, TimeoutError, socket.timeout): pass
+            r = q.hmp("info registers")
+        finally: q.line.close(); q.close()
+        none, *ls = q.out.split(b"\n"); last = ls.pop() if ls else b""
+        loud = any(c in noisy for c in chosen[:many]); mine = set(range(2, 2 + callers))
+        good = lambda l: all(c in (46, 97 + k) for k, c in enumerate(l)); who = lambda ls: {k for l in ls for k, c in enumerate(l) if c != 46}
+        ok = none == b"" and all(len(l) == 16 and good(l) and who([l]) for l in ls) and good(last) and (loud or who(ls) <= mine) and not run.ended(r)
+        heard = all(mine <= who(ls[j:j + 40]) for j in range(0, len(ls) - 39, 20)) and len(q.out) >= want      # every caller in every 40 lines
+        bad += not (ok and heard); total += len(ls); given += sum(c != 46 for l in ls for c in l)
+        print("porter, optimized:", o, "kernel optimized:", opt, "timer", div, callers, "callers, others:", *chosen[:many], ";", len(ls), "lines, letters of", len(who(ls)), "processes", "ok" if ok and heard else "SOMEBODY WAITS" if ok else "WRONG", flush=True)
+    print(f"{4 * n} runs, {bad} wrong, {total} lines, {given} answers"); return bad
 def served(n, change=None):
     """the lock server and its clients get on.  In QEMU's log: each entry of `user`, each interrupt and call of a program, with its CR3, and the answer to each message"""
     bad = total = 0; f = lambda x, l: int(re.search(r"\b" + x + r" *=(\w+)", l)[1], 16); sent = 0x400000 + 3745
@@ -995,4 +1062,4 @@ def strangers(n):
 if __name__ == "__main__":
     k = int(sys.argv[2]) if len(sys.argv) > 2 else 5
     ttytrace = lambda k: trace(k, lambda rng, i: open(f"tty_{['true', 'false'][i // 2 % 2]}.bin", "rb").read(), lambda rng: lines(rng, 400)[:400])
-    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "pipe": pipe, "ttytrace": ttytrace, "turns": turns, "heard": heard, "crowd": crowd, "flow": flow, "keys": keys, "locks": locks, "served": served, "guard": guard, "believing": lambda n: guard(n, True) == 0, "strangers": strangers}[sys.argv[1]](k) > 0)
+    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "pipe": pipe, "ttytrace": ttytrace, "turns": turns, "heard": heard, "crowd": crowd, "flow": flow, "keys": keys, "locks": locks, "served": served, "guard": guard, "believing": lambda n: guard(n, True) == 0, "strangers": strangers, "porter": porter}[sys.argv[1]](k) > 0)

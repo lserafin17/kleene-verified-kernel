@@ -386,13 +386,14 @@ theorem starts_known {k a r : Nat} {A : List Call} (h : Allowed k (A ++ [⟨.sta
     | hold => cases (wr_hold b).1
     | free => cases (wr_free b).1
 
-/-- ... and never call the two functions that the machine of calls doesn't have -/
-theorem plain_known {k : Nat} {A : List Call} {c : Call} (h : Allowed k (A ++ [c])) : ¬ (c.fn = .take ∨ c.fn = .whom) := by
+/-- ... and never call the four functions that the machine of calls doesn't have -/
+theorem plain_known {k : Nat} {A : List Call} {c : Call} (h : Allowed k (A ++ [c])) : c.fn.plain = true := by
   have split_ : ∀ {σ : Type} {P : Proto σ}, P.Ok (evs (A ++ [c])) → ∃ s s', P.next s (evOf c) = some s' := fun ⟨s', o⟩ => by
     rw [show evs (A ++ [c]) = evs A ++ [evOf c] from List.map_append] at o
     obtain ⟨s, _, b⟩ := Proto.less o; exact ⟨s, s', b⟩
   obtain ⟨f, a, b, r⟩ := c
-  rintro (e | e) <;> cases e
+  refine Decidable.byContradiction fun e => ?_
+  cases f <;> first | exact e rfl | skip
   all_goals
     match k, h with
     | 0, h => obtain ⟨s, _, b⟩ := split_ h; cases s <;> cases b

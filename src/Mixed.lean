@@ -18,7 +18,7 @@
   `Matches.named`: any process that begins with the page of a known program can be taken for a known one from then on, whoever has started it, and whatever has happened before.
 -/
 import Library
-import Pact
+import Notes
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 set_option autoImplicit false
@@ -31,7 +31,7 @@ open Solo.Hosted (codeL codeL_next codeL_in Ways Near Returned backTo dat top ma
 open Solo.Parrot (base read written read_app written_app)
 open OneCpu (W wd)
 open Many.Piped (M sk Dressed Loop AskP word Rich Rts P1 P2 nb On ip2 arg_W page_is rts_back rts_page at_reg mail_off ext_wd)
-open Many.Library (Fn Call Able Prog Box Due AtCall low low_lt cl loops begins to_call has_state way_op none_ head tail returns ret_ways rich after_get after_put after_send after_start after_whom page_off Place)
+open Many.Library (Fn Call Able Prog Box Due AtCall low low_lt cl loops begins to_call has_state way_op none_ head tail returns ret_ways rich after_get after_put after_send after_start after_whom after_knock after_hear after_doze after_nap page_off Place)
 
 /-! ## Part 1. The machine of calls, with strangers -/
 /-- **A process that is known, seen from its calls**: the number `k` of its program; whether it has the whole image (the first process) or only the page of its program; its calls so far; its window; with which function it waits for a message, if it does; and who has used its window last, since it has opened it (16: nobody) -/
@@ -78,6 +78,10 @@ inductive Own (Poss : Nat → List Call → Prop) (C : Town) (q : Nat) : Who →
   | asks {X} : X.box = .shut → Poss X.k (X.A ++ [⟨.whom, 0, 0, X.by_⟩]) → Own Poss C q (.known X) [] [] (some (.known (X.did ⟨.whom, 0, 0, X.by_⟩)))
   /-- a message that no known program gets: it is refused, or a stranger gets it -/
   | sends_not {X to w r} : X.box = .shut → (to = q ∨ ∀ Y, C to = some (.known Y) → Y.box ≠ .open_) → w < 2 ^ 32 → (r = 0 → to ≠ q ∧ C to = some .wild) → r < 100 → Poss X.k (X.A ++ [⟨.send, to, w, r⟩]) → Own Poss C q (.known X) [] [] (some (.known (X.did ⟨.send, to, w, r⟩)))
+  /-- it knocks at a process, and is told whether it is there; what that does is said in `Tell` -/
+  | knocks {X to r} : X.box = .shut → to < 2 ^ 32 → r = 0 ∨ r = 4 → Poss X.k (X.A ++ [⟨.knock, to, 0, r⟩]) → Own Poss C q (.known X) [] [] (some (.known (X.did ⟨.knock, to, 0, r⟩)))
+  /-- somebody has knocked at it; who, is said in `Tell` -/
+  | called {X w} : X.box = .shut → w ≠ 0 → w < 2 ^ 16 → Poss X.k (X.A ++ [⟨.hear, 0, 0, w⟩]) → Own Poss C q (.known X) [] [] (some (.known (X.did ⟨.hear, 0, 0, w⟩)))
   | starts_not {X y r} : X.box = .shut → 16 ≤ r → r < 100 → Poss X.k (X.A ++ [⟨.start, y, 0, r⟩]) → Own Poss C q (.known X) [] [] (some (.known (X.did ⟨.start, y, 0, r⟩)))
   | exits {X} : X.box = .shut → Poss X.k (X.A ++ [⟨.exit, 0, 0, 0⟩]) → Own Poss C q (.known X) [] [] none
   | wild {o} : Left o → Own Poss C q .wild [] [] o
@@ -117,6 +121,8 @@ theorem MStep.imp (h : ∀ {k A}, Poss k A → Poss' k A) {i o : List Nat} (g : 
     | again a b => exact .again a b
     | asks a b => exact .asks a (h b)
     | sends_not a b d e f g => exact .sends_not a b d e f (h g)
+    | knocks a b d e => exact .knocks a b d (h e)
+    | called a b d e => exact .called a b d (h e)
     | starts_not a b d e => exact .starts_not a b d (h e)
     | exits a b => exact .exits a (h b)
     | wild a => exact .wild a
@@ -137,6 +143,30 @@ theorem MSteps.always {C0 : Town} {J : List Nat → List Nat → Town → Prop} 
   | nil => exact i
   | snoc _ g ih => exact k _ _ _ _ _ _ _ ih g
 end
+
+/-! ### Who has knocked -/
+/-- **What a step of the process `q`, from `C` to `C'`, does to the notes `B`** of who has knocked at whom (`Notes.lean`), and what the two functions for it answer -/
+inductive Tell (C : Town) (q : Nat) (C' : Town) (B : Notes) : Notes → Prop
+  /-- it has knocked at the process `to`, which is there: that one has its bit now -/
+  | knocks {X to} : C q = some (.known X) → C to ≠ none → C' = C.set q (some (.known (X.did ⟨.knock, to, 0, 0⟩))) → Tell C q C' B (B.knock to q)
+  | knocks_not {X to} : C q = some (.known X) → C to = none → C' = C.set q (some (.known (X.did ⟨.knock, to, 0, 4⟩))) → Tell C q C' B B
+  /-- it is told who has knocked at it, **exactly**, and its notes are empty then -/
+  | called {X} : C q = some (.known X) → B q ≠ 0 → C' = C.set q (some (.known (X.did ⟨.hear, 0, 0, B q⟩))) → Tell C q C' B (B.put q 0)
+  | exits {X} : C q = some (.known X) → C' q = none → Tell C q C' B (B.put q 0)
+  /-- any other call, or none -/
+  | other {X X'} : C q = some (.known X) → C' q = some (.known X') → (X'.A = X.A ∨ ∃ c, X'.A = X.A ++ [c] ∧ c.fn ≠ .knock ∧ c.fn ≠ .hear) → Tell C q C' B B
+  /-- a stranger may have knocked at anybody who is there, **in its own name** -/
+  | strange {B'} : C q = some .wild → (∀ x, x ≠ q → B' x = B x ∨ C x ≠ none ∧ B' x = B x ||| 2 ^ q) → B' q < 2 ^ 16 → (C' q = none → B' q = 0) → Tell C q C' B B'
+/-- **One step with the notes** -/
+def NStep (kn : Nat → Bool) (Poss : Nat → List Call → Prop) (C : Town) (B : Notes) (q : Nat) (i o : List Nat) (C' : Town) (B' : Notes) : Prop := MStep kn Poss C q i o C' ∧ Tell C q C' B B'
+/-- any number of steps, with the notes -/
+inductive NSteps (kn : Nat → Bool) (Poss : Nat → List Call → Prop) (C : Town) (B : Notes) : List Nat → List Nat → Town → Notes → Prop
+  | nil : NSteps kn Poss C B [] [] C B
+  | snoc {I O C1 B1 q i o C2 B2} : NSteps kn Poss C B I O C1 B1 → NStep kn Poss C1 B1 q i o C2 B2 → NSteps kn Poss C B (I ++ i) (O ++ o) C2 B2
+theorem NSteps.steps {kn : Nat → Bool} {Poss : Nat → List Call → Prop} {C C' : Town} {B B' : Notes} {I O : List Nat} (h : NSteps kn Poss C B I O C' B') : MSteps kn Poss C I O C' := by
+  induction h with
+  | nil => exact .nil
+  | snoc _ g ih => exact ih.snoc g.1
 
 /-! ## Part 2. The steps of `Act`, in three kinds -/
 /-- **Whatever a process does, known or not**, is one of three things for the others -/
@@ -326,6 +356,7 @@ theorem Good.known (Y : Stock kn p) {T : Task} {X : Guest} (G : Good kn p S0 T X
     refine Piped.On.known D.len C w fun ⟨z, f, _, _, _, h⟩ => ?_
     cases f with
     | get => rcases h with ⟨ip, _⟩ | ⟨ip, _⟩ <;> exact c (by decide) ip (by decide +kernel) (by decide +kernel)
+    | hear => rcases h with ⟨ip, _⟩ | ⟨ip, _⟩ <;> exact c (by decide) ip (by decide +kernel) (by decide +kernel)
     | _ => exact c (by decide) h.1 (by decide +kernel) (by decide +kernel)
   | takes _ R _ _ _ g5 pl =>
     have op : ∀ {k n : Nat} {o : Op}, k < 4096 → T.v.ip = W (base + k) → codeL (p X.k).l (W (base + k)) = some (o, W (base + n)) → (∀ any, (exec ⟨T.v.rd, T.v.wr, any⟩ (W (base + n)) o T.v.st).isSome) → T.v.Known := fun lt ip c e =>
@@ -435,35 +466,70 @@ theorem _root_.Many.Step.post (g : Step N q e N') (t : N q = some T) (c : T.v.ca
   | itself t' _ _ _ _ h => cases t.symm.trans t'; rw [a3] at h; omega
   | _ => other_ t c r
 end
+set_option hygiene false in
+/-- a call of another function -/
+local macro "not_it" : tactic => `(tactic| (intro h; first | cases h | (have h := fn.symm.trans h; cases h)))
+/-- rax has none of the numbers of the services that say something to the notes -/
+def Plain (T : Task) : Prop := T.v.calls → T.v.st.g 0 ≠ 6 ∧ T.v.st.g 0 ≠ 12 ∧ T.v.st.g 0 ≠ 13
+theorem plain_ {T : Task} {v : Word} (h : T.v.st.g 0 = v) (n : v ≠ 6 ∧ v ≠ 12 ∧ v ≠ 13) : Plain T := fun _ => h ▸ n
+theorem plain_op {T : Task} {x} (h : T.v.next = some x) : Plain T := fun c => by rw [View.calls_next c] at h; cases h
+/-- an instruction, which says nothing to the notes -/
+theorem _root_.Many.Step.opn {N N' : Net} {q : Nat} {T : Task} {e : List Io} (g : Step N q e N') (t : N q = some T) {o : Machine.Op} {n : Word} (h : T.v.next = some (o, n)) :
+    Plain T ∧ e = [] ∧ ∃ any st ip, Machine.exec ⟨T.v.rd, T.v.wr, any⟩ n o T.v.st = some (st, ip) ∧ N' = N.put q (some { T with v := { T.v with st := st, ip := ip } }) := ⟨plain_op h, g.op t h⟩
+theorem way_opn {N N' : Net} {q : Nat} {T : Task} {e : List Io} {l : List Nat} {Q : St × Word → Prop} (t : N q = some T) (C : Code T.v base l) (w : On l Q T.v) (g : Step N q e N') :
+    Q (T.v.st, T.v.ip) ∨ Plain T ∧ e = [] ∧ ∃ st ip, N' = N.put q (some { T with v := { T.v with st := st, ip := ip } }) ∧ (∀ a, T.v.wr a = false → st.mem a = T.v.st.mem a) ∧ On l Q { T.v with st := st, ip := ip } := by
+  unfold On at w
+  generalize ez : (T.v.st, T.v.ip) = z at w
+  cases w with
+  | here h => exact .inl h
+  | step a k =>
+    subst ez
+    obtain ⟨y, a⟩ := a
+    cases a with
+    | go c _ =>
+      have nx := codeL_next C c
+      obtain ⟨rfl, any, st, ip, x, rfl⟩ := g.op t nx
+      refine .inr ⟨plain_op nx, rfl, st, ip, rfl, fun a h => Classical.byContradiction fun ne => ?_, k _ (.go c x)⟩
+      cases h.symm.trans (Solo.exec_where x ne)
 section
 variable {N N' : Net} {C : Town} {q : Nat} {e : List Io} (Y : Stock kn p) (ro : ∀ a, S0.wr a = false) (m : Matches kn p S0 N C)
 include Y m
 /-- a step of a stranger -/
-theorem Matches.stranger (lt : q < 16) (w : C q = some .wild) (g : Act N q e N') : ∃ C', MStep kn (Poss p) C q (read e) (written e) C' ∧ Matches kn p S0 N' C' := by
+theorem Matches.stranger (lt : q < 16) (w : C q = some .wild) (g : Act N q e N') : ∃ C', MStep kn (Poss p) C q (read e) (written e) C' ∧ Matches kn p S0 N' C' ∧ ∀ {B B'}, N.Few 16 → B.Fit N → Heed N q N' B B' → Tell C q C' B B' := by
+  -- what it does to the notes
+  have tl : ∀ {C' : Town}, Matches kn p S0 N' C' → ∀ {B B'}, N.Few 16 → B.Fit N → Heed N q N' B B' → Tell C q C' B B' := fun {C'} m' {B B'} f F h => by
+    have n : NAct N B q e N' B' := ⟨g, h⟩
+    have F' := n.fit F f
+    have gone : ∀ {N : Net} {C : Town} {x : Nat}, Matches kn p S0 N C → C x = none → N x = none := fun {N C x} m c => by
+      have := m x; rw [c] at this; generalize N x = z at this; cases this; rfl
+    exact .strange w (fun x ne => (n.others ne).imp id fun ⟨a, b⟩ => ⟨fun c => a (gone m c), b⟩) (F' q).1 fun c => (F' q).2 (gone m' c)
   obtain ⟨T, o, t, ⟨one, rfl⟩ | ⟨rfl, x, R, j, b, ne, to, l0, jl, rfl⟩ | ⟨rfl, i, pc, b, i16, no, rfl⟩⟩ := g.kinds <;> obtain ⟨V, l, is⟩ := is_left (kn := kn) (p := p) (S0 := S0) o
   · rcases one with rfl | ⟨x, rfl⟩
-    · exact ⟨_, .own w (.wild l), m.put is⟩
-    · exact ⟨_, .own w (.speaks x l), m.put is⟩
+    · have mm := m.put (q := q) is; exact ⟨_, .own w (.wild l), mm, tl mm⟩
+    · have mm := m.put (q := q) is; exact ⟨_, .own w (.speaks x l), mm, tl mm⟩
   · have ix := m x
     rw [to] at ix
     generalize ex : C x = cx at ix
     cases ix with
-    | wild => exact ⟨_, .own w (.wild l), (m.put is).keep (by rw [set_ne ne, ex]; exact .wild)⟩
+    | wild =>
+      have mm := (m.put (q := q) is).keep (q := x) (o := some (R.deliver q j b)) (C := C.set q V) (by rw [set_ne ne, ex]; exact .wild)
+      exact ⟨_, .own w (.wild l), mm, tl mm⟩
     | known G =>
       rcases G.win Y with ⟨z, _⟩ | ⟨op, _⟩
       · omega
-      · exact ⟨_, .mail w ne ex op (.wild l (word_lt _)), (m.put is).put (.known (G.mailed Y op lt jl))⟩
+      · have mm := (m.put (q := q) is).put (q := x) (.known (G.mailed Y op (m := b) lt jl)); exact ⟨_, .mail w ne ex op (.wild l (word_lt _)), mm, tl mm⟩
   · have ci : C i = none := by
       have := m i; rw [no] at this; cases h : C i with
       | none => rfl
       | some _ => rw [h] at this; cases this
     by_cases h : pc = base ∧ ∃ k, kn k = true ∧ ∀ i x, (p k).l[i]? = some x → (b i).toNat = x
     · obtain ⟨rfl, k, kk, h⟩ := h
-      exact ⟨_, .birth w ci i16 (.wild (z := some k) l fun _ e => by cases e; exact kk), (m.put is).put (.known (Good.born Y kk h))⟩
-    · exact ⟨_, .birth w ci i16 (.wild (z := none) l nofun), (m.put is).put .wild⟩
+      have mm := (m.put (q := q) is).put (q := i) (.known (Good.born Y kk h)); exact ⟨_, .birth w ci i16 (.wild (z := some k) l fun _ e => by cases e; exact kk), mm, tl mm⟩
+    · have mm := (m.put (q := q) is).put (q := i) (o := some (child pc b)) .wild; exact ⟨_, .birth w ci i16 (.wild (z := none) l nofun), mm, tl mm⟩
 include ro
+set_option maxHeartbeats 1000000 in
 /-- a step of a known program -/
-theorem Matches.native {X : Guest} (lt : q < 16) (c : C q = some (.known X)) (g : Act N q e N') : ∃ C', MStep kn (Poss p) C q (read e) (written e) C' ∧ Matches kn p S0 N' C' := by
+theorem Matches.native {X : Guest} (lt : q < 16) (c : C q = some (.known X)) (g : Act N q e N') : ∃ C', MStep kn (Poss p) C q (read e) (written e) C' ∧ Matches kn p S0 N' C' ∧ ∀ {B B'}, N.Few 16 → B.Fit N → Heed N q N' B B' → Tell C q C' B B' := by
   obtain ⟨T, t, G⟩ : ∃ T, N q = some T ∧ Good kn p S0 T X := by
     have := m q
     generalize N q = n at this ⊢
@@ -483,15 +549,25 @@ theorem Matches.native {X : Guest} (lt : q < 16) (c : C q = some (.known X)) (g 
   have hM : M = 4325376 := rfl
   have hd : dat = 4259840 := rfl
   have hb : base = 4194304 := rfl
+  -- what it says to the notes: nothing, but for three calls
+  have tl : ∀ {N' : Net} {C' : Town} {X' : Guest}, Plain T → C' q = some (.known X') → (X'.A = X.A ∨ ∃ c, X'.A = X.A ++ [c] ∧ c.fn ≠ .knock ∧ c.fn ≠ .hear) → ∀ {B B'}, N.Few 16 → B.Fit N → Heed N q N' B B' → Tell C q C' B B' := fun {N' C' X'} n c' a {B B'} _ _ h => by
+    cases h with
+    | knocks t' cs r => cases t.symm.trans t'; exact absurd r (n cs).2.1
+    | knocks_not => exact .other c c' a
+    | asks t' cs r => cases t.symm.trans t'; exact absurd r (n cs).2.2
+    | quits t' cs r => cases t.symm.trans t'; exact absurd r (n cs).1
+    | other => exact .other c c' a
+    | strange t' nk => cases t.symm.trans t'; exact absurd kw nk
   -- nothing that can be seen
-  have quiet : ∀ {T' : Task}, Good kn p S0 T' X → ∃ C', MStep kn (Poss p) C q [] [] C' ∧ Matches kn p S0 (N.put q (some T')) C' := fun G' => ⟨_, .own c .stay, m.put (.known G')⟩
+  have quiet : ∀ {T' : Task}, Good kn p S0 T' X → (nc : Plain T := by assumption) → ∃ C', MStep kn (Poss p) C q [] [] C' ∧ Matches kn p S0 (N.put q (some T')) C' ∧ ∀ {B B'}, N.Few 16 → B.Fit N → Heed N q (N.put q (some T')) B B' → Tell C q C' B B' := fun G' nc => ⟨_, .own c .stay, m.put (.known G'), tl nc set_same (.inl rfl)⟩
   -- an instruction on the way
   have op_ : ∀ {st : St} {ip : Word}, (Rts T.v (org S0 X) ∨ Rts T.v (P1 (org S0 X)) ∨ Rts T.v (P2 (org S0 X))) → (∀ a, T.v.wr a = false → st.mem a = T.v.st.mem a) → Codes kn p X { T.v with st := st, ip := ip } :=
     fun R k => Codes.keep Y G.k G.codes fun a l => ⟨rfl, k a (page_ro ro R l)⟩
   cases G.life with
   | mail z a b R w =>
-    rcases way_op t C0 w g with h | ⟨rfl, st, ip, rfl, k, w'⟩
-    · obtain ⟨rfl, ⟨_, rfl⟩ | ⟨v, a0, rfl⟩⟩ := g.call1 t (D.calls C0 h.1 (by decide +kernel) (by decide +kernel)) h.2.1
+    rcases way_opn t C0 w g with h | ⟨nc, rfl, st, ip, rfl, k, w'⟩
+    · have nc : Plain T := plain_ h.2.1 (by decide)
+      obtain ⟨rfl, ⟨_, rfl⟩ | ⟨v, a0, rfl⟩⟩ := g.call1 t (D.calls C0 h.1 (by decide +kernel) (by decide +kernel)) h.2.1
       · rw [page_is h (by decide)]
         exact quiet (G.page1 Y z a b R h)
       · refine quiet (T' := ⟨T.v.back v, _, _⟩) ⟨G.k, G.who, G.few, G.own, G.codes, .mail z a b (rts_back R) ?_⟩
@@ -500,8 +576,9 @@ theorem Matches.native {X : Guest} (lt : q < 16) (c : C q = some (.known X)) (g 
         exact (loops D).1.again (by decide) trivial (by rw [show (T.v.back v).st.g 0 = v from BitVec.setWidth_eq v]; exact a0)
     · exact quiet ⟨G.k, G.who, G.few, G.own, op_ (.inl R) k, .mail z a b R w'⟩
   | data z a b R w =>
-    rcases way_op t C0 w g with h | ⟨rfl, st, ip, rfl, k, w'⟩
-    · obtain ⟨rfl, ⟨_, rfl⟩ | ⟨v, a0, rfl⟩⟩ := g.call1 t (D.calls C0 h.1 (by decide +kernel) (by decide +kernel)) h.2.1
+    rcases way_opn t C0 w g with h | ⟨nc, rfl, st, ip, rfl, k, w'⟩
+    · have nc : Plain T := plain_ h.2.1 (by decide)
+      obtain ⟨rfl, ⟨_, rfl⟩ | ⟨v, a0, rfl⟩⟩ := g.call1 t (D.calls C0 h.1 (by decide +kernel) (by decide +kernel)) h.2.1
       · rw [page_is h (by decide)]
         exact quiet (G.page2 Y z a b R h)
       · refine quiet (T' := ⟨T.v.back v, _, _⟩) ⟨G.k, G.who, G.few, G.own, G.codes, .data z a b (rts_back R) ?_⟩
@@ -511,19 +588,20 @@ theorem Matches.native {X : Guest} (lt : q < 16) (c : C q = some (.known X)) (g 
     · exact quiet ⟨G.k, G.who, G.few, G.own, op_ (.inr (.inl R)) k, .data z a b R w'⟩
   | run z b R w =>
     have ri := rich H R
-    rcases way_op t C0 w g with ⟨y, f, B, r8, Nr, h⟩ | ⟨rfl, st, ip, rfl, k, w'⟩
+    rcases way_opn t C0 w g with ⟨y, f, B, r8, Nr, h⟩ | ⟨nc, rfl, st, ip, rfl, k, w'⟩
     · -- a call has been made
       have did : ∀ {v : View} {c : Call}, Rts v (P2 (org S0 X)) → Codes kn p X v → On (p X.k).l (AtCall (p X.k).rd (p X.k).B (X.A ++ [c])) v → Is kn p S0 (some ⟨v, T.at_, T.len⟩) (some (.known (X.did c))) := fun R C w => .known ⟨G.k, G.who, G.few, G.own, C, .run z rfl R w⟩
       cases f with
       | get =>
         rcases h with ⟨ip, g0⟩ | ⟨ip, g0⟩ <;> dsimp only at Nr ip g0
-        · obtain ⟨x, rfl, rfl⟩ := g.call8 t (D.calls C0 ip (by decide +kernel) (by decide +kernel)) g0
+        · have nc : Plain T := plain_ g0 (by decide)
+          obtain ⟨x, rfl, rfl⟩ := g.call8 t (D.calls C0 ip (by decide +kernel) (by decide +kernel)) g0
           have N' : Near ((T.v.back 0).st.put 5 x) y := (Solo.Hosted.Near.set Nr 0 (0 : Word) (by decide)).set 5 x (by decide)
           have fl := Solo.Parrot.flag x
           by_cases l : x.toNat < 256
           · have w' := after_get D H ri r8 Nr B ip l
             rw [show read [.inp x.toNat] = [x.toNat] from List.filterMap_cons_some (if_pos l)]
-            exact ⟨_, .own c (.got b l (has_state w')), m.put (did R G.codes w')⟩
+            exact ⟨_, .own c (.got b l (has_state w')), m.put (did R G.codes w'), tl nc set_same (.inr ⟨_, rfl, by not_it, by not_it⟩)⟩
           · rw [show read [.inp x.toNat] = [] from List.filterMap_cons_none (if_neg l)]
             refine quiet (T' := ⟨{ T.v.back 0 with st := (T.v.back 0).st.put 5 x }, _, _⟩) ⟨G.k, G.who, G.few, G.own, G.codes, .run z b R ?_⟩
             show Ways _ _ _ _ (_, T.v.ip + 2)
@@ -532,7 +610,8 @@ theorem Matches.native {X : Guest} (lt : q < 16) (c : C q = some (.known X)) (g 
             dsimp only
             rw [if_pos (by have := fl.2 (by omega); simpa [St.get, St.put] using this)]
             exact .one (cl D 18 rfl) fun _ => ⟨_, rfl, .here ⟨y, .get, B, r8, (N'.fl _).set 0 _ (by decide), .inr ⟨rfl, rfl⟩⟩⟩
-        · obtain ⟨rfl, a, _, rfl⟩ := g.call10 t (D.calls C0 ip (by decide +kernel) (by decide +kernel)) g0
+        · have nc : Plain T := plain_ g0 (by decide)
+          obtain ⟨rfl, a, _, rfl⟩ := g.call10 t (D.calls C0 ip (by decide +kernel) (by decide +kernel)) g0
           refine quiet (T' := ⟨T.v.back a, _, _⟩) ⟨G.k, G.who, G.few, G.own, G.codes, .run z b R ?_⟩
           show Ways _ _ _ _ (_, T.v.ip + 2)
           rw [ip2 ip]
@@ -540,34 +619,110 @@ theorem Matches.native {X : Guest} (lt : q < 16) (c : C q = some (.known X)) (g 
       | put =>
         obtain ⟨ip, g0, g5⟩ := h
         dsimp only at Nr ip g0 g5
+        have nc : Plain T := plain_ g0 (by decide)
         obtain ⟨rfl, rfl⟩ := g.call7 t (D.calls C0 ip (by decide +kernel) (by decide +kernel)) g0
         have w' := after_put D H ri r8 Nr B ip
         have : MStep kn (Poss p) C q [] [low (y.g 5) % 256] _ := .own c (.put b (low_lt (y.g 5)) (has_state w'))
         rw [show low (y.g 5) % 256 = (T.v.st.g 5).toNat % 256 by rw [g5]; unfold low; omega] at this
-        exact ⟨_, this, m.put (did R G.codes w')⟩
+        exact ⟨_, this, m.put (did R G.codes w'), tl nc set_same (.inr ⟨_, rfl, by not_it, by not_it⟩)⟩
       | recv =>
         obtain ⟨ip, g0, g5, g4, wo⟩ := h
         dsimp only at Nr ip g0 g5 g4 wo
         have a5 : arg T.v 5 = M := arg_W g5 (by decide)
         have a4 : arg T.v 4 = 1 := by unfold arg; rw [g4]; rfl
+        have nc : Plain T := plain_ g0 (by decide)
         obtain ⟨rfl, rfl⟩ := g.call2 t (D.calls C0 ip (by decide +kernel) (by decide +kernel)) g0 (by rw [a5]; decide) (by rw [a5]; decide) (by rw [a4]; decide)
         rw [a5, a4]
-        exact ⟨_, .own c (.opens b (.inl rfl) fun w l => (let ⟨_, r'⟩ := returns y (W w); ⟨_, H.call .recv B l r'⟩)), m.put (o := some (.window (T.v.back 0) M 1)) (.known ⟨G.k, sender_window _ _ _, Nat.le_refl _, G.own, G.codes, .waits rfl R B r8 (Solo.Hosted.Near.set Nr 0 (0 : Word) (by decide)) g5 (.inl (ip2 ip)) ⟨rfl, rfl, wo⟩⟩)⟩
+        exact ⟨_, .own c (.opens b (.inl rfl) fun w l => (let ⟨_, r'⟩ := returns y (W w); ⟨_, H.call .recv B l r'⟩)), m.put (o := some (.window (T.v.back 0) M 1)) (.known ⟨G.k, sender_window _ _ _, Nat.le_refl _, G.own, G.codes, .waits rfl R B r8 (Solo.Hosted.Near.set Nr 0 (0 : Word) (by decide)) g5 (.inl (ip2 ip)) ⟨rfl, rfl, wo⟩⟩), tl (X' := X.opens .recv) nc set_same (.inl rfl)⟩
       | take =>
         obtain ⟨ip, g0, g5, g4, wo⟩ := h
         dsimp only at Nr ip g0 g5 g4 wo
         have a5 : arg T.v 5 = M := arg_W g5 (by decide)
         have a4 : arg T.v 4 = 1 := by unfold arg; rw [g4]; rfl
+        have nc : Plain T := plain_ g0 (by decide)
         obtain ⟨rfl, rfl⟩ := g.call2 t (D.calls C0 ip (by decide +kernel) (by decide +kernel)) g0 (by rw [a5]; decide) (by rw [a5]; decide) (by rw [a4]; decide)
         rw [a5, a4]
-        exact ⟨_, .own c (.opens b (.inr rfl) fun w l => (let ⟨_, r'⟩ := returns y (W w); ⟨_, H.call .take B l r'⟩)), m.put (o := some (.window (T.v.back 0) M 1)) (.known ⟨G.k, sender_window _ _ _, Nat.le_refl _, G.own, G.codes, .takes rfl R B r8 (Solo.Hosted.Near.set Nr 0 (0 : Word) (by decide)) g5 (.rest ⟨rfl, rfl, wo⟩ (.inl (ip2 ip)))⟩)⟩
+        exact ⟨_, .own c (.opens b (.inr rfl) fun w l => (let ⟨_, r'⟩ := returns y (W w); ⟨_, H.call .take B l r'⟩)), m.put (o := some (.window (T.v.back 0) M 1)) (.known ⟨G.k, sender_window _ _ _, Nat.le_refl _, G.own, G.codes, .takes rfl R B r8 (Solo.Hosted.Near.set Nr 0 (0 : Word) (by decide)) g5 (.rest ⟨rfl, rfl, wo⟩ (.inl (ip2 ip)))⟩), tl (X' := X.opens .take) nc set_same (.inl rfl)⟩
       | whom =>
         obtain ⟨ip, g0⟩ := h
         dsimp only at Nr ip g0
+        have nc : Plain T := plain_ g0 (by decide)
         obtain ⟨rfl, rfl⟩ := g.call11 t (D.calls C0 ip (by decide +kernel) (by decide +kernel)) g0
         rw [G.who]
         have w' := after_whom D H ri r8 Nr B ip (n := X.by_) (by have := G.few; omega)
-        exact ⟨_, .own c (.asks b (has_state w')), m.put (did R G.codes w')⟩
+        exact ⟨_, .own c (.asks b (has_state w')), m.put (did R G.codes w'), tl nc set_same (.inr ⟨_, rfl, by not_it, by not_it⟩)⟩
+      | knock =>
+        obtain ⟨ip, g0, g5⟩ := h
+        dsimp only at Nr ip g0 g5
+        have cs := D.calls C0 ip (by decide +kernel) (by decide +kernel)
+        have a5 : arg T.v 5 = low (y.g 5) := arg_W g5 (by have := low_lt (y.g 5); omega)
+        obtain ⟨rfl, a, a4, rfl⟩ := g.knocked t cs g0
+        have w' : ∀ n, n = 0 ∨ n = 4 → On (p X.k).l (AtCall (p X.k).rd (p X.k).B (X.A ++ [⟨.knock, low (y.g 5), 0, n⟩])) (T.v.back (W n)) := fun n l => after_knock D H ri r8 Nr B ip l
+        obtain ⟨n, n4, rfl⟩ : ∃ n, (n = 0 ∨ n = 4) ∧ a = W n := by rcases a4 with rfl | rfl; exact ⟨0, .inl rfl, rfl⟩; exact ⟨4, .inr rfl, rfl⟩
+        refine ⟨_, .own c (.knocks b (low_lt (y.g 5)) n4 (has_state (w' n n4))), m.put (did R G.codes (w' n n4)), fun _ _ h => ?_⟩
+        have nn : ∀ {k : Nat}, k = 0 ∨ k = 4 → N.put q (some { T with v := T.v.back (W n) }) = N.put q (some { T with v := T.v.back (W k) }) → n = k := fun {k} hk e => by
+          have e := congrFun e q
+          rw [put_same, put_same] at e
+          have e := congrArg (fun T : Task => T.v.st.g 0) (Option.some.inj e)
+          have e : (T.v.back (W n)).st.g 0 = (T.v.back (W k)).st.g 0 := e
+          rw [Many.Piped.back0, Many.Piped.back0] at e
+          have e := congrArg BitVec.toNat e
+          rwa [OneCpu.W_nat (by omega), OneCpu.W_nat (by omega)] at e
+        have it := m (low (y.g 5))
+        cases h with
+        | knocks t' _ _ to e =>
+          cases t.symm.trans t'
+          cases nn (.inl rfl) e
+          rw [a5] at to ⊢
+          exact .knocks c (fun h => by rw [h, to] at it; cases it) rfl
+        | knocks_not t' _ _ to e =>
+          cases t.symm.trans t'
+          cases nn (.inr rfl) e
+          rw [a5] at to
+          refine .knocks_not c ?_ rfl
+          rw [to] at it; generalize C (low (y.g 5)) = z at it; cases it; rfl
+        | asks t' _ r => cases t.symm.trans t'; exact absurd (g0.symm.trans r) (by decide)
+        | quits t' _ r => cases t.symm.trans t'; exact absurd (g0.symm.trans r) (by decide)
+        | other t' _ h => cases t.symm.trans t'; exact absurd g0 (h cs).2.1
+        | strange t' nk => cases t.symm.trans t'; exact absurd kw nk
+      | hear =>
+        rcases h with ⟨ip, g0⟩ | ⟨ip, g0⟩ <;> dsimp only at Nr ip g0
+        · have cs := D.calls C0 ip (by decide +kernel) (by decide +kernel)
+          obtain ⟨rfl, a, a16, rfl⟩ := g.heeds t cs g0
+          obtain ⟨n, n16, rfl⟩ : ∃ n, n < 2 ^ 16 ∧ a = W n := ⟨a.toNat, a16, (OneCpu.W_to a).symm⟩
+          -- what it is told are its notes
+          have is : ∀ {B B'}, B.Fit N → Heed N q (N.put q (some { T with v := T.v.back (W n) })) B B' → n = B q ∧ B' = B.put q 0 := fun {B B'} F h => by
+            cases h with
+            | asks t' _ _ e =>
+              cases t.symm.trans t'
+              have e := congrFun e q
+              rw [put_same, put_same] at e
+              have e := congrArg (fun T : Task => T.v.st.g 0) (Option.some.inj e)
+              have e : (T.v.back (W n)).st.g 0 = (T.v.back (W (B q))).st.g 0 := e
+              rw [Many.Piped.back0, Many.Piped.back0] at e
+              have e := congrArg BitVec.toNat e
+              have := (F q).1
+              rw [OneCpu.W_nat (by omega), OneCpu.W_nat (by omega)] at e
+              exact ⟨e, rfl⟩
+            | knocks t' _ r => cases t.symm.trans t'; exact absurd (g0.symm.trans r) (by decide)
+            | knocks_not t' _ r => cases t.symm.trans t'; exact absurd (g0.symm.trans r) (by decide)
+            | quits t' _ r => cases t.symm.trans t'; exact absurd (g0.symm.trans r) (by decide)
+            | other t' _ h => cases t.symm.trans t'; exact absurd g0 (h cs).2.2
+            | strange t' nk => cases t.symm.trans t'; exact absurd kw nk
+          by_cases n0 : n = 0
+          · subst n0
+            refine ⟨_, .own c .stay, m.put (o := some ⟨T.v.back (W 0), T.at_, T.len⟩) (.known ⟨G.k, G.who, G.few, G.own, G.codes, .run z b R (after_doze D H ri r8 Nr B ip)⟩), fun _ F h => ?_⟩
+            obtain ⟨e, rfl⟩ := is F h
+            rw [show ∀ B : Notes, 0 = B q → B.put q 0 = B from fun B e => funext fun x => by unfold Notes.put; split; (rename_i h; rw [h, ← e]); rfl]
+            · exact .other c set_same (.inl rfl)
+            · exact e
+          · have w' := after_hear D H ri r8 Nr B ip n0 n16
+            refine ⟨_, .own c (.called b n0 n16 (has_state w')), m.put (did R G.codes w'), fun _ F h => ?_⟩
+            obtain ⟨rfl, rfl⟩ := is F h
+            exact .called c n0 rfl
+        · have nc : Plain T := plain_ g0 (by decide)
+          obtain ⟨rfl, a, _, rfl⟩ := g.call10 t (D.calls C0 ip (by decide +kernel) (by decide +kernel)) g0
+          exact quiet (T' := ⟨T.v.back a, _, _⟩) ⟨G.k, G.who, G.few, G.own, G.codes, .run z b R (after_nap D r8 Nr B ip a)⟩
       | send =>
         obtain ⟨ip, g0, g5, g4, g3, wo⟩ := h
         dsimp only at Nr ip g0 g5 g4 g3 wo
@@ -579,6 +734,7 @@ theorem Matches.native {X : Guest} (lt : q < 16) (c : C q = some (.known X)) (g 
         have w' : ∀ a : Word, a.toNat < 100 → On (p X.k).l (AtCall (p X.k).rd (p X.k).B (X.A ++ [⟨.send, low (y.g 5), low (y.g 4), a.toNat⟩])) (T.v.back a) := fun a l => after_send D H ri r8 Nr B ip l
         have me : ∀ a : Word, a.toNat < 100 → Is kn p S0 (some ⟨T.v.back a, T.at_, T.len⟩) (some (.known (X.did ⟨.send, low (y.g 5), low (y.g 4), a.toNat⟩))) := fun a l => did R G.codes (w' a l)
         have can : ∀ i, i < 8 → T.v.rd (W (M + i)) = true := fun i l => (ri.m _ (by rw [OneCpu.W_nat (by omega)]; omega)).1
+        have nc : Plain T := plain_ g0 (by decide)
         obtain ⟨rfl, a, al, h⟩ := g.post t (D.calls C0 ip (by decide +kernel) (by decide +kernel)) g0 z a3
         rw [a5, a4] at h
         have a0 : a ≠ 0 → a.toNat ≠ 0 := fun n h => n (BitVec.eq_of_toNat_eq h)
@@ -587,7 +743,7 @@ theorem Matches.native {X : Guest} (lt : q < 16) (c : C q = some (.known X)) (g 
         · rw [to] at it
           generalize ex : C (low (y.g 5)) = cx at it
           cases it with
-          | wild => exact ⟨_, .own c (.sends_not b (.inr fun Z e => by rw [ex] at e; cases e) l4 (fun _ => ⟨ne, ex⟩) al (has_state (w' a al))), (m.put (me a al)).keep (by rw [set_ne ne, ex]; exact .wild)⟩
+          | wild => exact ⟨_, .own c (.sends_not b (.inr fun Z e => by rw [ex] at e; cases e) l4 (fun _ => ⟨ne, ex⟩) al (has_state (w' a al))), (m.put (me a al)).keep (by rw [set_ne ne, ex]; exact .wild), tl nc set_same (.inr ⟨_, rfl, by not_it, by not_it⟩)⟩
           | @known _ Z G2 =>
             rcases G2.win Y with ⟨z, _⟩ | ⟨bo, _, at_, wr⟩
             · omega
@@ -600,8 +756,8 @@ theorem Matches.native {X : Guest} (lt : q < 16) (c : C q = some (.known X)) (g 
             have e : word (Rr.deliver q 1 (bytes T.v M)).v.st.mem = low (y.g 4) := by
               rw [← got_deliver, at_]; exact Piped.word_got.trans wo
             rw [e] at G3
-            exact ⟨_, .mail c ne ex bo (.known b l4 (has_state (w' 0 (by decide)))), (m.put (me 0 (by decide))).put (.known G3)⟩
-        · refine ⟨_, .own c (.sends_not b (.inr fun Z e o => ?_) l4 (fun h => absurd h (a0 n0)) al (has_state (w' a al))), m.put (me a al)⟩
+            exact ⟨_, .mail c ne ex bo (.known b l4 (has_state (w' 0 (by decide)))), (m.put (me 0 (by decide))).put (.known G3), tl nc ((set_ne (Ne.symm ne)).trans set_same) (.inr ⟨_, rfl, by not_it, by not_it⟩)⟩
+        · refine ⟨_, .own c (.sends_not b (.inr fun Z e o => ?_) l4 (fun h => absurd h (a0 n0)) al (has_state (w' a al))), m.put (me a al), tl nc set_same (.inr ⟨_, rfl, by not_it, by not_it⟩)⟩
           generalize en : N (low (y.g 5)) = n at it
           rw [e] at it
           cases it with
@@ -618,12 +774,13 @@ theorem Matches.native {X : Guest} (lt : q < 16) (c : C q = some (.known X)) (g 
         have a4 : arg T.v 4 = base + 4096 * low (y.g 5) := arg_W g4 (by omega)
         have pg : arg T.v 4 / 4096 * 4096 = (1024 + low (y.g 5)) * 4096 := by omega
         have w' : ∀ n, n < 100 → On (p X.k).l (AtCall (p X.k).rd (p X.k).B (X.A ++ [⟨.start, low (y.g 5), 0, n⟩])) (T.v.back (W n)) := fun n l => after_start D H ri r8 Nr B ip l
+        have nc : Plain T := plain_ g0 (by decide)
         obtain ⟨rfl, ⟨i, i16, no, rd, rfl⟩ | ⟨a, a1, a2, rfl⟩⟩ := g.call0 t (D.calls C0 ip (by decide +kernel) (by decide +kernel)) g0
         · have cn : C i = none := by
             have := m i; rw [no] at this; cases h : C i with
             | none => rfl
             | some _ => rw [h] at this; cases this
-          refine ⟨_, .birth c cn i16 (.known b (has_state (w' i (by omega)))), (m.put (q := q) (o := some ⟨T.v.back (W i), T.at_, T.len⟩) (did R G.codes (w' i (by omega)))).put ?_⟩
+          refine ⟨_, .birth c cn i16 (.known b (has_state (w' i (by omega)))), (m.put (q := q) (o := some ⟨T.v.back (W i), T.at_, T.len⟩) (did R G.codes (w' i (by omega)))).put ?_, tl nc ((set_ne (fun h => by rw [← h, t] at no; cases no)).trans set_same) (.inr ⟨_, rfl, by not_it, by not_it⟩)⟩
           rw [newborn_child, pg, a5]
           cases sj : page kn X (low (y.g 5)) with
           | none => exact .wild
@@ -633,13 +790,20 @@ theorem Matches.native {X : Guest} (lt : q < 16) (c : C q = some (.known X)) (g 
             exact (G.codes _ _ sj i x e).2
         · have := w' a.toNat a2
           rw [OneCpu.W_to] at this
-          exact ⟨_, .own c (.starts_not b a1 a2 (has_state this)), m.put (did R G.codes this)⟩
+          exact ⟨_, .own c (.starts_not b a1 a2 (has_state this)), m.put (did R G.codes this), tl nc set_same (.inr ⟨_, rfl, by not_it, by not_it⟩)⟩
       | exit =>
         obtain ⟨ip, g0⟩ := h
         dsimp only at Nr ip g0
         obtain ⟨rfl, rfl⟩ := g.call6 t (D.calls C0 ip (by decide +kernel) (by decide +kernel)) g0
         obtain ⟨s', r'⟩ := returns y (W 0)
-        exact ⟨_, .own c (.exits b ⟨_, H.call .exit B rfl r'⟩), m.put .none⟩
+        exact ⟨_, .own c (.exits b ⟨_, H.call .exit B rfl r'⟩), m.put .none, fun _ _ h => by
+          cases h with
+          | quits t' => exact .exits c set_same
+          | knocks t' _ r => cases t.symm.trans t'; exact absurd (g0.symm.trans r) (by decide)
+          | knocks_not t' _ r => cases t.symm.trans t'; exact absurd (g0.symm.trans r) (by decide)
+          | asks t' _ r => cases t.symm.trans t'; exact absurd (g0.symm.trans r) (by decide)
+          | other t' _ h => cases t.symm.trans t'; exact absurd g0 (h (D.calls C0 ip (by decide +kernel) (by decide +kernel))).1
+          | strange t' nk => cases t.symm.trans t'; exact absurd kw nk⟩
     · exact quiet ⟨G.k, G.who, G.few, G.own, op_ (.inr (.inr R)) k, .run z b R w'⟩
   | @waits y fn R B r8 Nr g5 pl w =>
     have ri := rich H R
@@ -652,12 +816,12 @@ theorem Matches.native {X : Guest} (lt : q < 16) (c : C q = some (.known X)) (g 
       | full _ => exact ⟨w.1, e ▸ w.2⟩)⟩
     rcases pl with ip | ⟨ip, g0⟩ | ⟨ip, f⟩ | ip | ⟨ip, g0⟩ | ip
     · -- it looks at its word
-      obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.op t (codeL_next C0 (by rw [ip]; exact cl D 27 rfl))
+      obtain ⟨nc, rfl, any, st, ip', x', rfl⟩ := g.opn t (codeL_next C0 (by rw [ip]; exact cl D 27 rfl))
       have lk : exec ⟨T.v.rd, T.v.wr, any⟩ (W (base + 3705)) (.load .q false 0 ⟨some 5, none, 0⟩) T.v.st = some (T.v.st.put 0 (Machine.extend false (BitVec.ofNat (8 * 8) (rdN T.v.st.mem 8 (W M)))), W (base + 3705)) := by
         show (if may T.v.rd 8 ((⟨some 5, none, 0⟩ : Machine.Addr).at T.v.st) = true then some (T.v.st.put 0 (Machine.extend false (BitVec.ofNat (8 * 8) (rdN T.v.st.mem 8 ((⟨some 5, none, 0⟩ : Machine.Addr).at T.v.st)))), W (base + 3705)) else none) = _
         rw [at_reg g5, if_pos (ri.may_ (a := M) (by decide)).1]
       cases lk.symm.trans x'
-      have nothing : word T.v.st.mem = none_ → ∃ C', MStep kn (Poss p) C q [] [] C' ∧ Matches kn p S0 (N.put q (some { T with v := { T.v with st := T.v.st.put 0 (Machine.extend false (BitVec.ofNat (8 * 8) (rdN T.v.st.mem 8 (W M)))), ip := W (base + 3705) } })) C' := fun h =>
+      have nothing : word T.v.st.mem = none_ → ∃ C', MStep kn (Poss p) C q [] [] C' ∧ Matches kn p S0 (N.put q (some { T with v := { T.v with st := T.v.st.put 0 (Machine.extend false (BitVec.ofNat (8 * 8) (rdN T.v.st.mem 8 (W M)))), ip := W (base + 3705) } })) C' ∧ ∀ {B B'}, N.Few 16 → B.Fit N → Heed N q (N.put q (some { T with v := { T.v with st := T.v.st.put 0 (Machine.extend false (BitVec.ofNat (8 * 8) (rdN T.v.st.mem 8 (W M)))), ip := W (base + 3705) } })) B B' → Tell C q C' B B' := fun h =>
         quiet (on_ R G.codes (Solo.Hosted.Near.set Nr 0 _ (by decide)) g5 (.inr (.inl ⟨rfl, ext_wd h⟩)) rfl)
       cases eb : X.box with
       | shut => rw [eb] at w; exact w.elim
@@ -669,18 +833,19 @@ theorem Matches.native {X : Guest} (lt : q < 16) (c : C q = some (.known X)) (g 
         · exact nothing (wo.trans nn)
         have w' := after_recv D H ri r8 Nr B wo nn
         rw [← fn] at w'
-        exact ⟨_, .own c (.hears eb (.inl fn) (wo ▸ word_lt _) nn (has_state w')), m.put (.known ⟨G.k, G.who, G.few, G.own, G.codes, .run z rfl R w'⟩)⟩
-    · obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.op t (codeL_next C0 (by rw [ip]; exact cl D 28 rfl)); cases x'
+        exact ⟨_, .own c (.hears eb (.inl fn) (wo ▸ word_lt _) nn (has_state w')), m.put (.known ⟨G.k, G.who, G.few, G.own, G.codes, .run z rfl R w'⟩), tl nc set_same (.inr ⟨_, rfl, by not_it, by not_it⟩)⟩
+    · obtain ⟨nc, rfl, any, st, ip', x', rfl⟩ := g.opn t (codeL_next C0 (by rw [ip]; exact cl D 28 rfl)); cases x'
       exact quiet (on_ R G.codes ⟨Nr.sp, Nr.g, Nr.mem⟩ g5 (.inr (.inr (.inl ⟨rfl, by
         show ((T.v.st.g 0).setWidth 64 == (W none_).setWidth 64) = true
         rw [g0]; exact beq_self_eq_true _⟩))) rfl)
-    · obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.op t (codeL_next C0 (by rw [ip]; exact cl D 29 rfl)); cases x'
+    · obtain ⟨nc, rfl, any, st, ip', x', rfl⟩ := g.opn t (codeL_next C0 (by rw [ip]; exact cl D 29 rfl)); cases x'
       exact quiet (on_ R G.codes Nr g5 (.inr (.inr (.inr (.inl (if_pos f))))) rfl)
-    · obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.op t (codeL_next C0 (by rw [ip]; exact cl D 31 rfl)); cases x'
+    · obtain ⟨nc, rfl, any, st, ip', x', rfl⟩ := g.opn t (codeL_next C0 (by rw [ip]; exact cl D 31 rfl)); cases x'
       exact quiet (on_ R G.codes (Solo.Hosted.Near.set Nr 0 _ (by decide)) g5 (.inr (.inr (.inr (.inr (.inl ⟨rfl, rfl⟩))))) rfl)
-    · obtain ⟨rfl, a, _, rfl⟩ := g.call10 t (D.calls C0 ip (by decide +kernel) (by decide +kernel)) g0
+    · have nc : Plain T := plain_ g0 (by decide)
+      obtain ⟨rfl, a, _, rfl⟩ := g.call10 t (D.calls C0 ip (by decide +kernel) (by decide +kernel)) g0
       exact quiet (on_ (v := T.v.back a) R G.codes (Solo.Hosted.Near.set Nr 0 a (by decide)) g5 (.inr (.inr (.inr (.inr (.inr (ip2 ip)))))) rfl)
-    · obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.op t (codeL_next C0 (by rw [ip]; exact cl D 32 rfl)); cases x'
+    · obtain ⟨nc, rfl, any, st, ip', x', rfl⟩ := g.opn t (codeL_next C0 (by rw [ip]; exact cl D 32 rfl)); cases x'
       exact quiet (on_ R G.codes Nr g5 (.inl rfl) rfl)
   | @takes y fn R B r8 Nr g5 w =>
     have ri := rich H R
@@ -694,13 +859,15 @@ theorem Matches.native {X : Guest} (lt : q < 16) (c : C q = some (.known X)) (g 
     have at_ : ∀ {k n : Nat} {o : Op}, T.v.ip = W (base + k) → codeL (p X.k).l (W (base + k)) = some (o, W (base + n)) → T.v.next = some (o, W (base + n)) := fun ip c => codeL_next C0 (by rw [ip]; exact c)
     rcases w with ⟨w, ip | ⟨ip, g0⟩ | ip | ⟨ip, g0⟩ | ⟨ip, g0⟩ | ⟨ip, f⟩⟩ | ⟨eb, w, ⟨ip, g0⟩ | ⟨ip, f⟩ | ip⟩ | ⟨eb, w, ⟨ip, g0⟩ | ⟨ip, f⟩ | ip | ⟨ip, g4⟩ | ⟨ip, g0, g4⟩⟩
     · -- it asks to sleep
-      obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.op t (at_ ip (cl D 52 rfl)); cases x'
+      obtain ⟨nc, rfl, any, st, ip', x', rfl⟩ := g.opn t (at_ ip (cl D 52 rfl)); cases x'
       exact quiet (on_ R G.codes (Solo.Hosted.Near.set Nr 0 _ (by decide)) g5 (.rest (mo rfl w) (.inr (.inl ⟨rfl, rfl⟩))))
-    · obtain ⟨rfl, a, _, rfl⟩ := g.call10 t (D.calls C0 ip (by decide +kernel) (by decide +kernel)) g0
+    · have nc : Plain T := plain_ g0 (by decide)
+      obtain ⟨rfl, a, _, rfl⟩ := g.call10 t (D.calls C0 ip (by decide +kernel) (by decide +kernel)) g0
       exact quiet (on_ (v := T.v.back a) R G.codes (Solo.Hosted.Near.set Nr 0 a (by decide)) g5 (.rest (mo rfl w) (.inr (.inr (.inl (ip2 ip))))))
-    · obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.op t (at_ ip (cl D 53 rfl)); cases x'
+    · obtain ⟨nc, rfl, any, st, ip', x', rfl⟩ := g.opn t (at_ ip (cl D 53 rfl)); cases x'
       exact quiet (on_ R G.codes (Solo.Hosted.Near.set Nr 0 _ (by decide)) g5 (.rest (mo rfl w) (.inr (.inr (.inr (.inl ⟨rfl, rfl⟩))))))
     · -- who has used its window?
+      have nc : Plain T := plain_ g0 (by decide)
       obtain ⟨rfl, rfl⟩ := g.call11 t (D.calls C0 ip (by decide +kernel) (by decide +kernel)) g0
       rw [G.who]
       refine quiet (on_ (v := T.v.back (W X.by_)) R G.codes (Solo.Hosted.Near.set Nr 0 (W X.by_) (by decide)) g5 ?_)
@@ -715,22 +882,22 @@ theorem Matches.native {X : Guest} (lt : q < 16) (c : C q = some (.known X)) (g 
           rw [← G.who]; unfold Task.sender; rw [if_neg fun h => by have := h.1; have := w.1; omega]
         | full n => exact .look rfl (eb ▸ mo rfl w) (.inl ⟨ip2 ip, fun e => h (a0.symm.trans e)⟩)
     · -- nobody
-      obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.op t (at_ ip (cl D 54 rfl)); cases x'
+      obtain ⟨nc, rfl, any, st, ip', x', rfl⟩ := g.opn t (at_ ip (cl D 54 rfl)); cases x'
       exact quiet (on_ R G.codes ⟨Nr.sp, Nr.g, Nr.mem⟩ g5 (.rest (mo rfl w) (.inr (.inr (.inr (.inr (.inr ⟨rfl, by
         show ((T.v.st.g 0).setWidth 64 == ((16 : Word)).setWidth 64) = true
         rw [g0]; exact beq_self_eq_true _⟩)))))))
-    · obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.op t (at_ ip (cl D 55 rfl)); cases x'
+    · obtain ⟨nc, rfl, any, st, ip', x', rfl⟩ := g.opn t (at_ ip (cl D 55 rfl)); cases x'
       exact quiet (on_ R G.codes Nr g5 (.rest (mo rfl w) (.inl (if_pos f))))
     · -- somebody
-      obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.op t (at_ ip (cl D 54 rfl)); cases x'
+      obtain ⟨nc, rfl, any, st, ip', x', rfl⟩ := g.opn t (at_ ip (cl D 54 rfl)); cases x'
       exact quiet (on_ R G.codes ⟨Nr.sp, Nr.g, Nr.mem⟩ g5 (.look eb (mo rfl w) (.inr (.inl ⟨rfl, by
         show ((T.v.st.g 0).setWidth 64 == ((16 : Word)).setWidth 64) = false
         rw [BitVec.setWidth_eq, BitVec.setWidth_eq]; exact beq_eq_false_iff_ne.2 g0⟩))))
-    · obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.op t (at_ ip (cl D 55 rfl)); cases x'
+    · obtain ⟨nc, rfl, any, st, ip', x', rfl⟩ := g.opn t (at_ ip (cl D 55 rfl)); cases x'
       exact quiet (on_ R G.codes Nr g5 (.look eb (mo rfl w) (.inr (.inr (if_neg (by rw [f]; decide))))))
     · -- it looks at its word
       rename_i n
-      obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.op t (at_ ip (cl D 56 rfl))
+      obtain ⟨nc, rfl, any, st, ip', x', rfl⟩ := g.opn t (at_ ip (cl D 56 rfl))
       have lk : exec ⟨T.v.rd, T.v.wr, any⟩ (W (base + 3829)) (.load .q false 0 ⟨some 5, none, 0⟩) T.v.st = some (T.v.st.put 0 (Machine.extend false (BitVec.ofNat (8 * 8) (rdN T.v.st.mem 8 (W M)))), W (base + 3829)) := by
         show (if may T.v.rd 8 ((⟨some 5, none, 0⟩ : Machine.Addr).at T.v.st) = true then some (T.v.st.put 0 (Machine.extend false (BitVec.ofNat (8 * 8) (rdN T.v.st.mem 8 ((⟨some 5, none, 0⟩ : Machine.Addr).at T.v.st)))), W (base + 3829)) else none) = _
         rw [at_reg g5, if_pos (ri.may_ (a := M) (by decide)).1]
@@ -743,27 +910,28 @@ theorem Matches.native {X : Guest} (lt : q < 16) (c : C q = some (.known X)) (g 
         exact quiet (on_ R G.codes (Solo.Hosted.Near.set Nr 0 _ (by decide)) g5 (.again eb (mo rfl w0) (.inl ⟨rfl, ext_wd wo⟩)))
       have w' := after_take D H ri r8 Nr B wo nn
       rw [← fn] at w'
-      exact ⟨_, .own c (.hears eb (.inr fn) (wo ▸ word_lt _) nn (has_state w')), m.put (.known ⟨G.k, G.who, G.few, G.own, G.codes, .run z rfl R w'⟩)⟩
+      exact ⟨_, .own c (.hears eb (.inr fn) (wo ▸ word_lt _) nn (has_state w')), m.put (.known ⟨G.k, G.who, G.few, G.own, G.codes, .run z rfl R w'⟩), tl nc set_same (.inr ⟨_, rfl, by not_it, by not_it⟩)⟩
     · -- there was nothing
-      obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.op t (at_ ip (cl D 57 rfl)); cases x'
+      obtain ⟨nc, rfl, any, st, ip', x', rfl⟩ := g.opn t (at_ ip (cl D 57 rfl)); cases x'
       exact quiet (on_ R G.codes ⟨Nr.sp, Nr.g, Nr.mem⟩ g5 (.again eb (mo rfl w) (.inr (.inl ⟨rfl, by
         show ((T.v.st.g 0).setWidth 64 == (W none_).setWidth 64) = true
         rw [g0]; exact beq_self_eq_true _⟩))))
-    · obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.op t (at_ ip (cl D 58 rfl)); cases x'
+    · obtain ⟨nc, rfl, any, st, ip', x', rfl⟩ := g.opn t (at_ ip (cl D 58 rfl)); cases x'
       exact quiet (on_ R G.codes Nr g5 (.again eb (mo rfl w) (.inr (.inr (.inl (if_pos f))))))
-    · obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.op t (at_ ip (cl D 50 rfl)); cases x'
+    · obtain ⟨nc, rfl, any, st, ip', x', rfl⟩ := g.opn t (at_ ip (cl D 50 rfl)); cases x'
       exact quiet (on_ R G.codes (Solo.Hosted.Near.set Nr 4 _ (by decide)) g5 (.again eb (mo rfl w) (.inr (.inr (.inr (.inl ⟨rfl, rfl⟩))))))
-    · obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.op t (at_ ip (cl D 51 rfl)); cases x'
+    · obtain ⟨nc, rfl, any, st, ip', x', rfl⟩ := g.opn t (at_ ip (cl D 51 rfl)); cases x'
       exact quiet (on_ R G.codes (Solo.Hosted.Near.set Nr 0 _ (by decide)) g5 (.again eb (mo rfl w) (.inr (.inr (.inr (.inr ⟨rfl, rfl, g4⟩))))))
     · -- its window is open again
       have a5 : arg T.v 5 = M := arg_W g5 (by decide)
       have a4 : arg T.v 4 = 1 := by unfold arg; rw [g4]; rfl
+      have nc : Plain T := plain_ g0 (by decide)
       obtain ⟨rfl, rfl⟩ := g.call2 t (D.calls C0 ip (by decide +kernel) (by decide +kernel)) g0 (by rw [a5]; decide) (by rw [a5]; decide) (by rw [a4]; decide)
       rw [a5, a4]
       rw [eb] at w
-      exact ⟨_, .own c (.again eb fn), m.put (o := some (.window (T.v.back 0) M 1)) (.known ⟨G.k, sender_window _ _ _, Nat.le_refl _, G.own, G.codes, .takes rfl R B r8 (Solo.Hosted.Near.set Nr 0 (0 : Word) (by decide)) g5 (.rest ⟨rfl, rfl, w.2⟩ (.inl (ip2 ip)))⟩)⟩
+      exact ⟨_, .own c (.again eb fn), m.put (o := some (.window (T.v.back 0) M 1)) (.known ⟨G.k, sender_window _ _ _, Nat.le_refl _, G.own, G.codes, .takes rfl R B r8 (Solo.Hosted.Near.set Nr 0 (0 : Word) (by decide)) g5 (.rest ⟨rfl, rfl, w.2⟩ (.inl (ip2 ip)))⟩), tl (X' := X.opens .take) nc set_same (.inl rfl)⟩
 /-- **Every step of all processes, known or not, is one of the machine of calls with strangers** -/
-theorem Matches.step (lt : q < 16) (g : Act N q e N') : ∃ C', MStep kn (Poss p) C q (read e) (written e) C' ∧ Matches kn p S0 N' C' := by
+theorem Matches.step (lt : q < 16) (g : Act N q e N') : ∃ C', MStep kn (Poss p) C q (read e) (written e) C' ∧ Matches kn p S0 N' C' ∧ ∀ {B B'}, N.Few 16 → B.Fit N → Heed N q N' B B' → Tell C q C' B B' := by
   cases c : C q with
   | none =>
     obtain ⟨T, _, t, _⟩ := g.kinds
@@ -773,6 +941,15 @@ theorem Matches.step (lt : q < 16) (g : Act N q e N') : ∃ C', MStep kn (Poss p
     | known X => exact m.native Y ro lt c g
 end
 /-! ## Part 5. What follows, from any moment on -/
+/-- **... with the notes of who has knocked**: whatever all processes do, known or not, is what the machine of calls says, and so is who has knocked at whom -/
+theorem Matches.noted (Y : Stock kn p) (ro : ∀ a, S0.wr a = false) {N N' : Net} {B B' : Notes} {C : Town} {es : List Io} (F : N.Few 16) (Ft : B.Fit N) (m : Matches kn p S0 N C) (g : NActs N B es N' B') : ∃ C', NSteps kn (Poss p) C B (read es) (written es) C' B' ∧ Matches kn p S0 N' C' := by
+  induction g with
+  | nil => exact ⟨_, .nil, m⟩
+  | snoc h g ih =>
+    obtain ⟨C1, s, m1⟩ := ih
+    obtain ⟨F1, F2⟩ := h.fit Ft F
+    obtain ⟨C2, t, m2, k⟩ := m1.step Y ro (Pact.few_act (Nat.le_refl _) F2 g.1).1 g.1
+    exact ⟨_, by rw [read_app, written_app]; exact s.snoc ⟨t, k F2 F1 g.2⟩, m2⟩
 /-- **Whatever all processes do, known or not, is what the machine of calls says**: for all steps of `Act` there are steps of that one, in which the same is read and written, and which lead to the same processes -/
 theorem Matches.acts (Y : Stock kn p) (ro : ∀ a, S0.wr a = false) {N N' : Net} {C : Town} {es : List Io} (F : N.Few 16) (m : Matches kn p S0 N C) (g : Acts N es N') : N'.Few 16 ∧ ∃ C', MSteps kn (Poss p) C (read es) (written es) C' ∧ Matches kn p S0 N' C' := by
   induction g with
@@ -780,7 +957,7 @@ theorem Matches.acts (Y : Stock kn p) (ro : ∀ a, S0.wr a = false) {N N' : Net}
   | snoc _ g ih =>
     obtain ⟨F1, C1, s, m1⟩ := ih
     obtain ⟨lt, F2⟩ := Pact.few_act (Nat.le_refl _) F1 g
-    obtain ⟨C2, t, m2⟩ := m1.step Y ro lt g
+    obtain ⟨C2, t, m2, _⟩ := m1.step Y ro lt g
     exact ⟨F2, _, by rw [read_app, written_app]; exact s.snoc t, m2⟩
 /-- a known process is there, and can go on -/
 theorem Matches.there (Y : Stock kn p) {N : Net} {C : Town} {c : Nat} {X : Guest} (m : Matches kn p S0 N C) (h : C c = some (.known X)) : ∃ T, N c = some T ∧ Good kn p S0 T X ∧ T.v.Known := by
@@ -857,6 +1034,7 @@ theorem first_starts (Y : Stock kn p) {img : Nat → Nat} (h : Has kn (fun k => 
 end
 end Many.Mixed
 #print axioms Many.Mixed.Matches.acts
+#print axioms Many.Mixed.Matches.noted
 #print axioms Many.Mixed.Good.known
 #print axioms Many.Mixed.Matches.named
 #print axioms Many.Mixed.first_starts

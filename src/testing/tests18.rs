@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Test set 18: functions that call external ones (input and output).  `echo` and `filter` are verified in Echo.lean,
 // `tty` in Tty.lean, `keeper`, `writer` and `starter`, a lock server, its clients and the program that starts them, in Locks.lean,
-// and `guard` and `member`, a lock server and a client that ask the kernel who has sent a message, in Guard.lean.
+// `guard` and `member`, a lock server and a client that ask the kernel who has sent a message, in Guard.lean,
+// and `porter`, which answers everybody who knocks, in Porter.lean.
 // Reads lines "function argument / answers"; the answers are what the external functions return, one after another.
 // Prints the result, "panic", or "stop" if the answers run out, and then every external call with its arguments and answer.
 extern "C-unwind" {
@@ -23,6 +24,8 @@ extern "C-unwind" {
     fn proc_exit();
     fn msg_take() -> u32;
     fn msg_from() -> u32;
+    fn knock(to: u32) -> u32;
+    fn knocks() -> u32;
 }
 pub unsafe fn echo() -> i32 {
     loop {
@@ -169,6 +172,21 @@ pub unsafe fn member() -> i32 {
     }
     loop { proc_exit(); }
 }
+// a porter: it knocks back at everybody who has knocked, and writes a line with their letters
+pub unsafe fn porter() -> i32 {
+    let mut k: u32 = 0;
+    let mut c: u32 = 16;
+    loop {
+        if c == 16 { con_put(10); k = knocks(); c = 0; }
+        else {
+            let mut l: u8 = 46;
+            if k % 2 == 1 { knock(c); l = 97 + c as u8; }
+            con_put(l);
+            k /= 2;
+            c += 1;
+        }
+    }
+}
 fn main() {
     std::panic::set_hook(Box::new(|_| {}));
     for l in std::io::stdin().lines() {
@@ -183,7 +201,7 @@ fn main() {
         let r = std::panic::catch_unwind(|| unsafe {
             match f.as_str() {
                 "echo" => echo() as i128, "filter" => filter() as i128, "types" => types(a) as i128,
-                "tty" => { let mut b = [0u8; 80]; tty(&mut b) as i128 } "down" => down(a) as i128, "keeper" => keeper() as i128, "writer" => writer() as i128, "starter" => starter() as i128, "guard" => guard() as i128, "member" => member() as i128, "wait" => wait(a) as i128, _ => unreachable!(),
+                "tty" => { let mut b = [0u8; 80]; tty(&mut b) as i128 } "down" => down(a) as i128, "keeper" => keeper() as i128, "writer" => writer() as i128, "starter" => starter() as i128, "guard" => guard() as i128, "member" => member() as i128, "porter" => porter() as i128, "wait" => wait(a) as i128, _ => unreachable!(),
             }
         });
         let s = match r {
@@ -223,6 +241,8 @@ mod dev {
     #[no_mangle] extern "C-unwind" fn proc_start(page: u32) -> u32 { ev("proc_start", &[page as i128], true) as u32 }
     #[no_mangle] extern "C-unwind" fn msg_take() -> u32 { ev("msg_take", &[], true) as u32 }
     #[no_mangle] extern "C-unwind" fn msg_from() -> u32 { ev("msg_from", &[], true) as u32 }
+    #[no_mangle] extern "C-unwind" fn knock(to: u32) -> u32 { ev("knock", &[to as i128], true) as u32 }
+    #[no_mangle] extern "C-unwind" fn knocks() -> u32 { ev("knocks", &[], true) as u32 }
     // the program is over
     #[no_mangle] extern "C-unwind" fn proc_exit() { ev("proc_exit", &[], false); std::panic::panic_any(super::Stop) }
 }

@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
-  Programs that the verified compiler has made, with the library of `Library.lean`: eight external functions, for characters, messages, new processes and the end.
+  Programs that the verified compiler has made, with the library of `Library.lean`: ten external functions, for characters, messages, new processes and the end.
 
   This is `Guest.lean` once more, for more functions, which are all treated in the same way: `ext` in `LibClight.lean` says how each is declared in Rust, `efF` what CompCert makes of it, and `evC` which event a call is.
   `layout` and `text` put the compiled code between the bytes of `Library.lean`; `fits` is the computed check, in which Lean's kernel decodes the bytes again.
@@ -76,6 +76,11 @@ theorem args_ev {cf : Config.CompilerConfig} (Vc : Conv cf) {ge} {rs : regset} {
   case exit => cases KernelRuns.args_none (a0 rfl) ha; cases h; rfl
   case take => cases KernelRuns.args_none (a0 rfl) ha; cases h; rfl
   case whom => cases KernelRuns.args_none (a0 rfl) ha; cases h; rfl
+  case hear => cases KernelRuns.args_none (a0 rfl) ha; cases h; rfl
+  case knock =>
+    cases KernelRuns.args_one (a1 rfl) ha
+    cases h; rename_i h t; cases t
+    cases one h r5; rfl
   case put =>
     cases KernelRuns.args_one (a1 rfl) ha
     cases h; rename_i h t; cases t
@@ -374,6 +379,29 @@ theorem call_ev {f : Fn} {s : Machine.St} {r : Nat} (ok : f.can r) {w} (h : EvT 
         have ok : r < 17 := ok
         have : k = (r : Int) := by rw [an]; unfold ansN; dsimp only; rw [uI, w_u32]; omega
         subst this; exact ⟨rfl, by dsimp only; omega, by dsimp only; omega⟩
+    | hear =>
+      cases xs with
+      | cons _ _ => cases l
+      | nil =>
+        have an : k = ansN MIR.u32 (.EVint (I r)) := an
+        have ok : r < 2 ^ 16 := ok
+        have : k = (r : Int) := by rw [an]; unfold ansN; dsimp only; rw [uI, w_u32]; omega
+        subst this; exact ⟨rfl, by dsimp only; omega, by dsimp only; omega⟩
+    | knock =>
+      cases xs with
+      | nil => cases l
+      | cons a xs => cases xs with
+        | cons _ _ => cases l
+        | nil =>
+          have an : k = ansN MIR.u32 (.EVint (I r)) := an
+          have ok : r = 0 ∨ r = 4 := ok
+          have q : k = (r : Int) := by rw [an]; unfold ansN; dsimp only; rw [uI, w_u32]; omega
+          have e2 : [eventval.EVint (I (Many.Library.low (s.g 5)))] = [.EVint (I a)] := e2
+          injection e2 with e2
+          have := enc32 e2.symm l5
+          subst q
+          refine ⟨?_, by dsimp only; omega, by dsimp only; omega⟩
+          unfold norm; dsimp only [List.map]; rw [this]; rfl
     | exit =>
       cases xs with
       | cons _ _ => cases l

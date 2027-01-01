@@ -13,9 +13,11 @@
         fn proc_exit();                         // the process is over
         fn msg_take() -> u32;                   // as `msg_recv`, and nobody can keep it from getting the next message: a message that says nothing is ignored, and the window is open again
         fn msg_from() -> u32;                   // who has sent the last message: the kernel's answer; 16 if there was none
+        fn knock(to: u32) -> u32;               // knocks at the process `to`, which wakes it; never refused: 0, or 4 if nobody is there
+        fn knocks() -> u32;                     // who has knocked since it asked the last time, bit `c` for the process `c`; sleeps until somebody has
     }
 
-  The same 332 bytes are around every program: a jump in front of it, at 0x400000, and behind it, at 0x400e00:
+  The same 364 bytes are around every program: a jump in front of it, at 0x400000, and behind it, at 0x400e00:
 
     start: mov  $1, %eax              # a page for messages       recv:  mov  $0x420000, %edi
            mov  $0x420000, %edi                                          mov  $-1, %rax
@@ -58,6 +60,14 @@
            mov  $11, %eax                                         from:  mov  $11, %eax
            int  $128                  # who has used the window?         int  $128
                                                                          ret
+    knock: mov  %edi, %edi                                        hear:  mov  $13, %eax
+           mov  $12, %eax                                                int  $128               # who has knocked?
+           int  $128                                                     test %rax, %rax
+           ret                                                           je   doze
+                                                                         ret
+                                                                  doze:  mov  $10, %eax          # sleep
+                                                                         int  $128
+                                                                         jmp  hear
 
     Part 1  the bytes                                 Part 5  the invariant of a process, and that every step of `Many.lean` is one of part 3
     Part 2  what is asked of compiled code (`Able`)   Part 6  what follows
@@ -65,7 +75,7 @@
     Part 4  ways through the bytes
 
   Part 3 is a machine without instructions, registers and memory: a process is the list of the calls that its compiled code has made, and its window.  Programs that work together can be verified there, from what is known of the calls of each (`Mutex.lean`).
-  It is for programs that know each other, and don't call `msg_take` and `msg_from` (`Ready.plain`).  For these two, and for programs among strangers, there is `Mixed.lean`.
+  It is for programs that know each other, and don't call `msg_take`, `msg_from`, `knock` and `knocks` (`Ready.plain`).  For these four, and for programs among strangers, there is `Mixed.lean`.
   Main theorems: `Ready.calls`: what any number of processes do together, each with one of `K` compiled programs, and started by each other, is what the machine of calls says.  `Ready.safe`: no process ever does anything forbidden or unknown.
   Nothing is known here about a compiler; `asm/GuestLib.lean` proves `Able` for programs that the verified compiler has made.
 -/
@@ -86,7 +96,7 @@ open Many.Relay (test0 not_true lt16)
 open Many.Piped (M sk Dressed dress Loop AskP word Rich Rts P1 P2 nb On ip2 arg_W page_is back0 rts_back rts_page at_reg w32 mail_off word_got ext_wd)
 
 /-! ## Part 1. The bytes -/
-/-- the 72 bytes in front of a compiled program, and the 260 bytes at 3584 -/
+/-- the 72 bytes in front of a compiled program, and the 292 bytes at 3584 -/
 def head : List Nat := [233, 251, 13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 def tail : List Nat := [184, 1, 0, 0, 0, 191, 0, 0, 66, 0, 190, 1, 0, 0, 0, 205, 128, 72, 133, 192, 117, 234, 184, 1, 0, 0, 0, 191, 0, 0, 65, 0, 190, 1, 0, 0, 0, 205, 128, 72, 133, 192, 117, 234, 188, 248, 15, 65, 0, 233, 18, 242, 255, 255,
   184, 8, 0, 0, 0, 205, 128, 72, 129, 255, 255, 0, 0, 0, 119, 4, 72, 137, 248, 195, 184, 10, 0, 0, 0, 205, 128, 235, 227,
@@ -96,7 +106,9 @@ def tail : List Nat := [184, 1, 0, 0, 0, 191, 0, 0, 66, 0, 190, 1, 0, 0, 0, 205,
   137, 254, 72, 193, 230, 12, 72, 129, 198, 0, 0, 64, 0, 191, 0, 0, 64, 0, 184, 0, 0, 0, 0, 205, 128, 195,
   184, 6, 0, 0, 0, 205, 128,
   191, 0, 0, 66, 0, 72, 199, 192, 255, 255, 255, 255, 72, 137, 7, 190, 1, 0, 0, 0, 184, 2, 0, 0, 0, 205, 128, 184, 10, 0, 0, 0, 205, 128, 184, 11, 0, 0, 0, 205, 128, 72, 131, 248, 16, 116, 236, 72, 139, 7, 72, 131, 248, 255, 116, 215, 195,
-  184, 11, 0, 0, 0, 205, 128, 195]
+  184, 11, 0, 0, 0, 205, 128, 195,
+  137, 255, 184, 12, 0, 0, 0, 205, 128, 195,
+  184, 13, 0, 0, 0, 205, 128, 72, 133, 192, 116, 1, 195, 184, 10, 0, 0, 0, 205, 128, 235, 234]
 /-- the word that says that no message has come: all bits are 1.  A message is a number below 2^32 -/
 abbrev none_ : Nat := 2 ^ 64 - 1
 /-- the instructions, but for `int 128`: where, what, and where the next one is -/
@@ -112,7 +124,9 @@ def tl : List (Nat × Op × Nat) := [(0, .jmp (W (base + 3584)), 5),
   (3772, .imm .l 0 6, 3777),
   (3779, .imm .l 5 (W M), 3784), (3784, .imm .q 0 (W none_), 3791), (3791, .store .q ⟨some 5, none, 0⟩ 0, 3794), (3794, .imm .l 4 1, 3799), (3799, .imm .l 0 2, 3804), (3806, .imm .l 0 10, 3811), (3813, .imm .l 0 11, 3818), (3820, .cmpi .q 0 16, 3824),
   (3824, .jcc .e (W (base + 3806)), 3826), (3826, .load .q false 0 ⟨some 5, none, 0⟩, 3829), (3829, .cmpi .q 0 (W none_), 3833), (3833, .jcc .e (W (base + 3794)), 3835), (3835, .ret, 3836),
-  (3836, .imm .l 0 11, 3841), (3843, .ret, 3844)]
+  (3836, .imm .l 0 11, 3841), (3843, .ret, 3844),
+  (3844, .mov .l 5 5, 3846), (3846, .imm .l 0 12, 3851), (3853, .ret, 3854),
+  (3854, .imm .l 0 13, 3859), (3861, .test .q 0 0, 3864), (3864, .jcc .e (W (base + 3867)), 3866), (3866, .ret, 3867), (3867, .imm .l 0 10, 3872), (3874, .jmp (W (base + 3854)), 3876)]
 /-- the table is right: decoded from the bytes -/
 theorem tl_right : ∀ e ∈ tl, e.1 < 4096 ∧ decode (fun j => if j < 15 then sk head tail (e.1 + j) else none) (W (base + e.1)) = some (.x (.op e.2.1), e.2.2 - e.1) ∧ e.1 ≤ e.2.2 := by decide +kernel
 theorem cl {l : List Nat} (D : Dressed head tail l) (i : Nat) {k n : Nat} {o : Op} (h : tl[i]? = some (k, o, n)) : codeL l (W (base + k)) = some (o, W (base + n)) := by
@@ -122,16 +136,18 @@ theorem cl {l : List Nat} (D : Dressed head tail l) (i : Nat) {k n : Nat} {o : O
 
 /-! ## Part 2. What is asked of compiled code -/
 /-- **The functions of the library** -/
-inductive Fn | get | put | recv | send | start | exit | take | whom
+inductive Fn | get | put | recv | send | start | exit | take | whom | knock | hear
   deriving DecidableEq, Repr
 /-- where they are -/
-def Fn.adr : Fn → Nat | .get => base + 3638 | .put => base + 3667 | .recv => base + 3675 | .send => base + 3721 | .start => base + 3746 | .exit => base + 3772 | .take => base + 3779 | .whom => base + 3836
+def Fn.adr : Fn → Nat | .get => base + 3638 | .put => base + 3667 | .recv => base + 3675 | .send => base + 3721 | .start => base + 3746 | .exit => base + 3772 | .take => base + 3779 | .whom => base + 3836 | .knock => base + 3844 | .hear => base + 3854
 /-- how many arguments they have: in edi and esi -/
-def Fn.ar : Fn → Nat | .get => 0 | .put => 1 | .recv => 0 | .send => 2 | .start => 1 | .exit => 0 | .take => 0 | .whom => 0
+def Fn.ar : Fn → Nat | .get => 0 | .put => 1 | .recv => 0 | .send => 2 | .start => 1 | .exit => 0 | .take => 0 | .whom => 0 | .knock => 1 | .hear => 0
 /-- what they may answer.  (`exit` never does; compiled code is ready for an answer all the same) -/
-def Fn.can : Fn → Nat → Prop | .get, r => r < 256 | .put, r => r = 0 | .recv, r => r < 2 ^ 32 | .send, r => r < 100 | .start, r => r < 100 | .exit, r => r = 0 | .take, r => r < 2 ^ 32 | .whom, r => r < 17
+def Fn.can : Fn → Nat → Prop | .get, r => r < 256 | .put, r => r = 0 | .recv, r => r < 2 ^ 32 | .send, r => r < 100 | .start, r => r < 100 | .exit, r => r = 0 | .take, r => r < 2 ^ 32 | .whom, r => r < 17 | .knock, r => r = 0 ∨ r = 4 | .hear, r => r < 2 ^ 16
+/-- the functions that the machine of part 3 has -/
+def Fn.plain : Fn → Bool | .take => false | .whom => false | .knock => false | .hear => false | _ => true
 /-- every function may answer 0 -/
-theorem Fn.zero (f : Fn) : f.can 0 := by cases f <;> first | exact (rfl : 0 = 0) | exact (by decide : 0 < 256) | exact (by decide : 0 < 2 ^ 32) | exact (by decide : 0 < 100) | exact (by decide : 0 < 17)
+theorem Fn.zero (f : Fn) : f.can 0 := by cases f <;> first | exact (rfl : 0 = 0) | exact (by decide : 0 < 256) | exact (by decide : 0 < 2 ^ 32) | exact (by decide : 0 < 100) | exact (by decide : 0 < 17) | exact (.inl rfl : 0 = 0 ∨ 0 = 4) | exact (by decide : 0 < 2 ^ 16)
 /-- **A call**: which function, its arguments, numbers below 2^32 (0 if there is none), and the answer -/
 structure Call where
   fn : Fn
@@ -145,6 +161,7 @@ def low (x : Word) : Nat := x.toNat % 2 ^ 32
 def evOf (c : Call) : MIR.Ev := match c.fn with
   | .get => ("con_get", [], (c.r : Int)) | .put => ("con_put", [(c.a : Int)], 0) | .recv => ("msg_recv", [], (c.r : Int))
   | .send => ("msg_send", [(c.a : Int), (c.b : Int)], (c.r : Int)) | .start => ("proc_start", [(c.a : Int)], (c.r : Int)) | .exit => ("proc_exit", [], 0) | .take => ("msg_take", [], (c.r : Int)) | .whom => ("msg_from", [], (c.r : Int))
+  | .knock => ("knock", [(c.a : Int)], (c.r : Int)) | .hear => ("knocks", [], (c.r : Int))
 def evs (A : List Call) : List MIR.Ev := A.map evOf
 /-- the call of `f` in the state `s`, with the answer `r` -/
 def Fn.call (f : Fn) (s : St) (r : Nat) : Call := ⟨f, if 1 ≤ f.ar then low (s.g 5) else 0, if 2 ≤ f.ar then low (s.g 4) else 0, r⟩
@@ -160,7 +177,8 @@ structure Able (l : List Nat) (rd wr : Word → Bool) (B : List Call → St × W
   ans : ∀ {A s s'} (f : Fn) {v : Word}, B A (s, W f.adr) → f.can (low v) → Returned s s' v → B (A ++ [f.call s (low v)]) (s', backTo s)
 theorem Fn.can_lt : ∀ {f : Fn} {r : Nat}, f.can r → r < 2 ^ 32
   | .get, _, h => Nat.lt_trans h (by decide) | .put, _, h => by cases h; decide | .recv, _, h => h | .send, _, h => Nat.lt_trans h (by decide) | .start, _, h => Nat.lt_trans h (by decide) | .exit, _, h => by cases h; decide
-  | .take, _, h => h | .whom, _, h => Nat.lt_trans h (by decide)
+  | .take, _, h => h | .whom, _, h => Nat.lt_trans h (by decide) | .knock, _, h => by rcases h with rfl | rfl <;> decide
+  | .hear, _, h => Nat.lt_trans h (by decide)
 theorem low_W {r : Nat} (h : r < 2 ^ 64) : low (W r) = r % 2 ^ 32 := by unfold low; rw [OneCpu.W_nat h]
 /-- ... with an answer that is a number of 32 bits -/
 theorem Able.call {l : List Nat} {rd wr : Word → Bool} {B : List Call → St × Word → Prop} (H : Able l rd wr B) {A : List Call} {s s' : St} (f : Fn) {r : Nat} (b : B A (s, W f.adr)) (ok : f.can r) (R : Returned s s' (W r)) : B (A ++ [f.call s r]) (s', backTo s) := by
@@ -181,8 +199,8 @@ structure Ready (K : Nat) (p : Nat → Prog) : Prop where
   dressed : ∀ {k}, k < K → Dressed head tail (p k).l
   able : ∀ {k}, k < K → Able (p k).l (p k).rd (p k).wr (p k).B
   page : ∀ {k A z}, k < K → (p k).B A (z, W Fn.start.adr) → low (z.g 5) < K
-  /-- they don't call the two functions that the machine of part 3 doesn't have -/
-  plain : ∀ {k A z}, k < K → ¬ (p k).B A (z, W Fn.take.adr) ∧ ¬ (p k).B A (z, W Fn.whom.adr)
+  /-- they don't call the four functions that the machine of part 3 doesn't have -/
+  plain : ∀ {k A z} {f : Fn}, k < K → (p k).B A (z, W f.adr) → f.plain = true
 
 /-! ## Part 3. The machine of calls -/
 /-- the window of a process: closed; open, and nothing has come; or a message has come that the program hasn't looked at -/
@@ -284,6 +302,8 @@ def Due (z : St) (y : St × Word) : Fn → Prop
   | .exit => y.2 = W (base + 3777) ∧ y.1.g 0 = 6
   | .take => y.2 = W (base + 3804) ∧ y.1.g 0 = 2 ∧ y.1.g 5 = W M ∧ y.1.g 4 = 1 ∧ word y.1.mem = none_
   | .whom => y.2 = W (base + 3841) ∧ y.1.g 0 = 11
+  | .knock => y.2 = W (base + 3851) ∧ y.1.g 0 = 12 ∧ y.1.g 5 = W (low (z.g 5))
+  | .hear => y.2 = W (base + 3859) ∧ y.1.g 0 = 13 ∨ y.2 = W (base + 3872) ∧ y.1.g 0 = 10
 /-- **A program at its next system call**, after the calls `A` -/
 def AtCall (rd : Word → Bool) (B : List Call → St × Word → Prop) (A : List Call) (y : St × Word) : Prop := ∃ z f, B A (z, W (Fn.adr f)) ∧ may rd 8 (z.g Machine.rsp) = true ∧ Near y.1 z ∧ Due z y f
 theorem low_lt (x : Word) : low x < 2 ^ 32 := Nat.mod_lt _ (by decide)
@@ -345,6 +365,8 @@ theorem to_call (D : Dressed head tail l) (H : Able l rd wr B) (R : Rich rd wr r
     · exact ((((Near.refl s).set 5 _ (by decide)).set 0 _ (by decide) |>.other (mail_off (.inl rfl))).set 4 _ (by decide)).set 0 _ (by decide)
     · exact (OneCpu.wd_same (by decide) (BitVec.isLt _)).trans rfl
   | whom => exact .one (cl D 60 rfl) fun _ => ⟨_, rfl, .here ⟨s, .whom, b, m, (Near.refl s).set 0 _ (by decide), rfl, rfl⟩⟩
+  | knock => exact .one (cl D 62 rfl) fun _ => ⟨_, rfl, .one (cl D 63 rfl) fun _ => ⟨_, rfl, .here ⟨s, .knock, b, m, ((Near.refl s).set 5 _ (by decide)).set 0 _ (by decide), rfl, rfl, low_put (d := 5)⟩⟩⟩
+  | hear => exact .one (cl D 65 rfl) fun _ => ⟨_, rfl, .here ⟨s, .hear, b, m, (Near.refl s).set 0 _ (by decide), .inl ⟨rfl, rfl⟩⟩⟩
 /-- after the call `c`, when the function has returned -/
 theorem back_on (D : Dressed head tail l) (H : Able l rd wr B) (R : Rich rd wr rd' wr') {k n : Nat} {st z : St} {A : List Call} (f : Fn) {r : Nat} (c : codeL l (W (base + k)) = some (.ret, W (base + n))) (b : B A (z, W f.adr)) (ax : st.g 0 = W r) (N : Near st z) (m : may rd 8 (z.g Machine.rsp) = true) (ok : f.can r) :
     Ways rd' wr' (codeL l) (AtCall rd B (A ++ [f.call z r])) (st, W (base + k)) :=
@@ -385,6 +407,40 @@ theorem after_whom (b : B A (y, W Fn.whom.adr)) (ip : v.ip = W (base + 3841)) {n
   show Ways _ _ _ _ (_, v.ip + 2)
   rw [ip2 ip]
   exact back_on D H ri .whom (cl D 61 rfl) b (back0 _) (N.set 0 (W n) (by decide)) m l'
+/-- the kernel has answered to a knock -/
+theorem after_knock (b : B A (y, W Fn.knock.adr)) (ip : v.ip = W (base + 3851)) {n : Nat} (l' : n = 0 ∨ n = 4) : On l (AtCall rd B (A ++ [⟨.knock, low (y.g 5), 0, n⟩])) (v.back (W n)) := by
+  show Ways _ _ _ _ (_, v.ip + 2)
+  rw [ip2 ip]
+  exact back_on D H ri .knock (cl D 64 rfl) b (back0 _) (N.set 0 (W n) (by decide)) m l'
+/-- somebody has knocked -/
+theorem after_hear (b : B A (y, W Fn.hear.adr)) (ip : v.ip = W (base + 3859)) {n : Nat} (n0 : n ≠ 0) (l' : n < 2 ^ 16) : On l (AtCall rd B (A ++ [⟨.hear, 0, 0, n⟩])) (v.back (W n)) := by
+  have N' : Near (v.back (W n)).st y := N.set 0 (W n) (by decide)
+  have k0 : (v.back (W n)).st.g 0 = W n := back0 _
+  show Ways _ _ _ _ (_, v.ip + 2)
+  rw [ip2 ip]
+  refine .one (cl D 66 rfl) fun _ => ⟨_, rfl, .one (cl D 67 rfl) fun _ => ⟨_, rfl, ?_⟩⟩
+  dsimp only
+  rw [if_neg fun f => by
+    have f := (test0 ((v.back (W n)).st.g 0)).1.1 (by simpa [St.get] using f)
+    have := congrArg BitVec.toNat (k0.symm.trans f)
+    rw [OneCpu.W_nat (by omega)] at this
+    exact n0 this]
+  exact back_on D H ri .hear (cl D 68 rfl) b k0 (N'.fl _) m l'
+/-- nobody has: it goes to sleep, and asks again -/
+theorem after_doze (b : B A (y, W Fn.hear.adr)) (ip : v.ip = W (base + 3859)) : On l (AtCall rd B A) (v.back (W 0)) := by
+  have N' : Near (v.back (W 0)).st y := N.set 0 (W 0) (by decide)
+  show Ways _ _ _ _ (_, v.ip + 2)
+  rw [ip2 ip]
+  refine .one (cl D 66 rfl) fun _ => ⟨_, rfl, .one (cl D 67 rfl) fun _ => ⟨_, rfl, ?_⟩⟩
+  dsimp only
+  rw [if_pos (by simpa [St.get] using (test0 ((v.back (W 0)).st.g 0)).1.2 (back0 _))]
+  exact .one (cl D 69 rfl) fun _ => ⟨_, rfl, .here ⟨y, .hear, b, m, (N'.fl _).set 0 _ (by decide), .inr ⟨rfl, rfl⟩⟩⟩
+omit H ri in
+/-- it has slept, and asks again -/
+theorem after_nap (b : B A (y, W Fn.hear.adr)) (ip : v.ip = W (base + 3872)) (a : Word) : On l (AtCall rd B A) (v.back a) := by
+  show Ways _ _ _ _ (_, v.ip + 2)
+  rw [ip2 ip]
+  exact .one (cl D 70 rfl) fun _ => ⟨_, rfl, .one (cl D 65 rfl) fun _ => ⟨_, rfl, .here ⟨y, .hear, b, m, (N.set 0 a (by decide)).set 0 _ (by decide), .inl ⟨rfl, rfl⟩⟩⟩⟩
 /-- a message has come, and the program has looked at its word -/
 theorem after_recv (b : B A (y, W Fn.recv.adr)) {n : Nat} (wo : word v.st.mem = n) (lt : n < 2 ^ 32) : On l (AtCall rd B (A ++ [⟨.recv, 0, 0, n⟩])) { v with st := v.st.put 0 (Machine.extend false (BitVec.ofNat (8 * 8) (rdN v.st.mem 8 (W M)))), ip := W (base + 3705) } := by
   have k0 : (v.st.put 0 (Machine.extend false (BitVec.ofNat (8 * 8) (rdN v.st.mem 8 (W M))))).g 0 = W n := ext_wd wo
@@ -781,8 +837,10 @@ theorem Matches.step (g : Step N q e N') : ∃ C', CStep K (Poss p) C q (read e)
         obtain ⟨rfl, rfl⟩ := g.call6 t (D.calls C0 ip (by decide +kernel) (by decide +kernel)) g0
         obtain ⟨s', r'⟩ := returns y (W 0)
         exact ⟨_, .exits c b ⟨_, H.call .exit B rfl r'⟩, m.gone⟩
-      | take => exact absurd B (Y.plain G.k).1
-      | whom => exact absurd B (Y.plain G.k).2
+      | take => exact absurd (Y.plain (f := .take) G.k B) (by decide)
+      | whom => exact absurd (Y.plain (f := .whom) G.k B) (by decide)
+      | knock => exact absurd (Y.plain (f := .knock) G.k B) (by decide)
+      | hear => exact absurd (Y.plain (f := .hear) G.k B) (by decide)
     · exact quiet ⟨G.k, G.own, op_ (.inr (.inr R)) k, .run z b R w'⟩
   | @waits y R B r8 Nr g5 pl w =>
     have ri := rich H R
@@ -862,6 +920,7 @@ theorem Good.known {T : Task} {X : Actor} (G : Good K p S0 T X) : T.v.Known := b
     refine Piped.On.known D.len C w fun ⟨z, f, _, _, _, h⟩ => ?_
     cases f with
     | get => rcases h with ⟨ip, _⟩ | ⟨ip, _⟩ <;> exact c (by decide) ip (by decide +kernel) (by decide +kernel)
+    | hear => rcases h with ⟨ip, _⟩ | ⟨ip, _⟩ <;> exact c (by decide) ip (by decide +kernel) (by decide +kernel)
     | _ => exact c (by decide) h.1 (by decide +kernel) (by decide +kernel)
   | waits R _ _ _ g5 pl =>
     have op : ∀ {k n : Nat} {o : Op}, k < 4096 → T.v.ip = W (base + k) → codeL (p X.k).l (W (base + k)) = some (o, W (base + n)) → (∀ any, (exec ⟨T.v.rd, T.v.wr, any⟩ (W (base + n)) o T.v.st).isSome) → T.v.Known := fun lt ip c e =>

@@ -36,6 +36,8 @@ uint64_t msg_send_(uint32_t to, uint32_t w) { return (uint32_t)ev("msg_send", 2,
 uint64_t proc_start_(uint32_t p) { return (uint32_t)ev("proc_start", 1, A(p), 1) | 0xdeadbeef00000000; }
 uint64_t msg_take_(void) { return (uint32_t)ev("msg_take", 0, 0, 1) | 0xdeadbeef00000000; }
 uint64_t msg_from_(void) { return (uint32_t)ev("msg_from", 0, 0, 1) | 0xdeadbeef00000000; }
+uint64_t knock_(uint32_t to) { return (uint32_t)ev("knock", 1, A(to), 1) | 0xdeadbeef00000000; }
+uint64_t knocks_(void) { return (uint32_t)ev("knocks", 0, 0, 1) | 0xdeadbeef00000000; }
 void proc_exit_(void) { ev("proc_exit", 0, 0, 0); longjmp(jb, 2); }
 int main(void) {
   static char l[1 << 17];
@@ -53,6 +55,7 @@ int main(void) {
     else if (!strcmp(f, "starter")) { int r = starter_(); printf("%d%s\n", r, lg); }
     else if (!strcmp(f, "guard")) { int r = guard_(); printf("%d%s\n", r, lg); }
     else if (!strcmp(f, "member")) { int r = member_(); printf("%d%s\n", r, lg); }
+    else if (!strcmp(f, "porter")) { int r = porter_(); printf("%d%s\n", r, lg); }
     else if (!strcmp(f, "types")) { uint64_t r = types_(a); printf("%llu%s\n", (unsigned long long)r, lg); }
     else if (!strcmp(f, "down")) { uint32_t r = down_(a); printf("%u%s\n", r, lg); }
     else { uint64_t r = wait_(a); printf("%llu%s\n", (unsigned long long)r, lg); }

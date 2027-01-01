@@ -2,7 +2,7 @@
 /-
   Programs that use the library of `Library.lean`, as whole Clight programs.
 
-  `ext`: how its eight functions are declared in Rust.  `Keeps P beh`: a behaviour that goes on for ever, and at every moment the history of its calls follows the protocol `P` (`Locks.lean`).
+  `ext`: how its ten functions are declared in Rust.  `Keeps P beh`: a behaviour that goes on for ever, and at every moment the history of its calls follows the protocol `P` (`Locks.lean`).
   Main theorem: `keeps_clight`: what was verified in the logic with `spec P f I` (`Locks.lean`) holds for every behaviour of the Clight program, whatever the answers of the library are.
 -/
 import IOSim
@@ -24,7 +24,9 @@ def ext : Many.Library.Fn → Ext
   | .exit => ⟨"proc_exit", [], .unit⟩
   | .take => ⟨"msg_take", [], .int u32⟩
   | .whom => ⟨"msg_from", [], .int u32⟩
-def fns : List Many.Library.Fn := [.get, .put, .recv, .send, .start, .exit, .take, .whom]
+  | .knock => ⟨"knock", [.int u32], .int u32⟩
+  | .hear => ⟨"knocks", [], .int u32⟩
+def fns : List Many.Library.Fn := [.get, .put, .recv, .send, .start, .exit, .take, .whom, .knock, .hear]
 theorem fns_all (f : Many.Library.Fn) : f ∈ fns := by cases f <;> decide
 /-- all declarations, in this order -/
 def exts : List Ext := fns.map ext
