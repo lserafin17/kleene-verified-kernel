@@ -37,8 +37,12 @@ set_option linter.deprecated false
 namespace KernelRuns
 
 /-! ## Part 1. All processes, in bytes -/
+/-- where the window of `q` is; or, if it is closed, who has closed it, as `Many.lean` writes it: `c + 1` for a message of the process `c`, and else 0 -/
+def spotAt (u : ULay) (b : Proc) (q : Nat) : Nat := if winLen u b q = 0 then (signer u b q + 1) % 17 else winAt u b q
+/-- the process `q` with the program `v`, and its window -/
+def slotAt (u : ULay) (b : Proc) (q : Nat) (v : Solo.View) : Task := ⟨v, spotAt u b q, winLen u b q⟩
 /-- **The process `q`**, whether it runs or not: its registers, what its page tables lead to, and its window -/
-def taskAt (u : ULay) (b : Proc) (q : Nat) : Task := .window (viewOf (regOf u b q) fun va a => sight u b q va a) (winAt u b q) (winLen u b q)
+def taskAt (u : ULay) (b : Proc) (q : Nat) : Task := slotAt u b q (viewOf (regOf u b q) fun va a => sight u b q va a)
 open Classical in
 /-- **All processes that the kernel has**, as the machine of `Many.lean` has them, read from the processor and the bytes of the memory -/
 noncomputable def netAt (u : ULay) (b : Proc) : Net := fun q => if Present u b q then some (taskAt u b q) else none
@@ -48,12 +52,14 @@ section
 variable {u : ULay} {b : Proc} {q : Nat}
 theorem netAt_some (p : Present u b q) : netAt u b q = some (taskAt u b q) := if_pos p
 theorem netAt_none (p : ¬ Present u b q) : netAt u b q = none := if_neg p
+theorem Shown.slot {m : Trap.Mach} (Sh : Shown u b m) (l : q < 16) (v : Solo.View) : slotAt u b q v = Many.slot m q v := by
+  unfold slotAt spotAt Many.slot Many.spot; rw [Sh.at_ l, Sh.len l, Sh.who_ l]
 /-- it is what `Many.lean` says about the state of Trap.lean that the machine shows -/
 theorem Shown.net {m : Trap.Mach} (Sh : Shown u b m) : netAt u b = net m := funext fun q => by
   by_cases l : live 0 m.h q
   · rw [netAt_some ((Sh.there q).2 l), Many.net_live l]
     unfold taskAt Many.task
-    rw [viewOf_congr (fun i hi => Sh.regs l hi) (Sh.sees_ l), Sh.at_ l.1, Sh.len l.1]
+    rw [viewOf_congr (fun i hi => Sh.regs l hi) (Sh.sees_ l), Sh.slot l.1]
   · rw [netAt_none fun p => l ((Sh.there q).1 p), Many.net_dead l]
 end
 
@@ -112,7 +118,7 @@ theorem Moved.steps {M M' : Net} {es : List Trap.Io} (h : Moved e q M es M') : S
 omit [End] in
 /-- `trap` runs once -/
 theorem once_net {m m1 : Trap.Mach} {o1 : List Trap.Io} {H0 : FailKAT.Heap MIR.Val} (Rc : Trap.Reached 0 X H0 m) (nz : m.c ≠ 0) (low : m.r 16 < 2 ^ 47) (O : Once 0 m e.why o1 m1) {M : Net}
-    (ev : (∃ v, e = .irq v) ∧ M = net m ∨ e = .int 128 ∧ ∃ s, Trap.Running 0 m q ∧ s.calls ∧ viewOf m.r (Many.mem m q) = { s with ip := s.ip + 2 } ∧ M = (net m).put q (some (.window s (Trap.buf 0 m.h q) (Trap.len 0 m.h q)))) :
+    (ev : (∃ v, e = .irq v) ∧ M = net m ∨ e = .int 128 ∧ ∃ s, Trap.Running 0 m q ∧ s.calls ∧ viewOf m.r (Many.mem m q) = { s with ip := s.ip + 2 } ∧ M = (net m).put q (some (Many.slot m q s))) :
     ∃ es, Moved e q M es (net m1) ∧ es.filterMap onWire = o1.filterMap onWire := by
   obtain ⟨r1, T, st⟩ := O
   rcases ev with ⟨⟨v, rfl⟩, rfl⟩ | ⟨rfl, s, r, cs, es, rfl⟩
@@ -134,7 +140,7 @@ theorem once_net {m m1 : Trap.Mach} {o1 : List Trap.Io} {H0 : FailKAT.Heap MIR.V
 /-- the machine in `t`, in words of Trap.lean -/
 theorem Begun.shows' (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (big : n < 2 ^ 64) (h : t.x.p.prog.isSome) : ∃ m, Shown u t.x.p m ∧ Trap.Reached 0 X (Trap.image 0 img) m ∧ m.c ≠ 0 := let ⟨m, a, b, c, _⟩ := Bg.shows R big h; ⟨m, a, b, c⟩
 /-- the program that runs, with its view -/
-theorem Begun.runner (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (big : n < 2 ^ 64) (h : t.x.p.prog.isSome) : ∃ q, Who u t.x.p q ∧ (∀ x, Who u t.x.p x → x = q) ∧ netAt u t.x.p q = some (.window (look (tables t.x.p) t.x.p) (winAt u t.x.p q) (winLen u t.x.p q)) := by
+theorem Begun.runner (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (big : n < 2 ^ 64) (h : t.x.p.prog.isSome) : ∃ q, Who u t.x.p q ∧ (∀ x, Who u t.x.p x → x = q) ∧ netAt u t.x.p q = some (slotAt u t.x.p q (look (tables t.x.p) t.x.p)) := by
   obtain ⟨m, Sh, Rc, nz, q, r⟩ := Bg.shows R big h
   have F := (Bg.fit R big h).1
   refine ⟨q, (Sh.runs q).2 r, fun x w => Many.runs_one Rc r ((Sh.runs x).1 w), ?_⟩
@@ -143,13 +149,13 @@ theorem Begun.runner (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (big 
   rw [viewOf_congr (r' := m.r) (S' := found m q) (fun i hi => (Sh.regs r.1 hi).trans (if_pos r.2)) (Sh.sees_ r.1)]
 /-- **What is still to be done for the program that has been interrupted**: nothing, if it was a device; or `N1` has the process `q` in front of its `int 128` -/
 def Due (u : ULay) (t : TFull) (e : Event) (q : Nat) (N1 : Net) : Prop := t.x.p.ip.toNat < 2 ^ 47 ∧ ((∃ v, e = .irq v) ∧ N1 = netAt u t.x.p ∨
-  e = .int 128 ∧ ∃ s, Who u t.x.p q ∧ s.calls ∧ look (tables t.x.p) t.x.p = { s with ip := s.ip + 2 } ∧ N1 = (netAt u t.x.p).put q (some (.window s (winAt u t.x.p q) (winLen u t.x.p q))))
+  e = .int 128 ∧ ∃ s, Who u t.x.p q ∧ s.calls ∧ look (tables t.x.p) t.x.p = { s with ip := s.ip + 2 } ∧ N1 = (netAt u t.x.p).put q (some (slotAt u t.x.p q s)))
 theorem Begun.due (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (big : n < 2 ^ 64) (h : t.x.p.prog.isSome) {m m1 : Trap.Mach} {o1 : List Trap.Io} {N1 : Net} (Sh : Shown u t.x.p m) (Rc : Trap.Reached 0 X (Trap.image 0 img) m) (nz : m.c ≠ 0) (D : Due u t e q N1) (O : Once 0 m e.why o1 m1) :
     ∃ es, Moved e q N1 es (net m1) ∧ es.filterMap onWire = o1.filterMap onWire := by
   obtain ⟨low, ev⟩ := D
   refine once_net Rc nz (by rw [← Sh.cpu (by decide)]; exact low) O (ev.imp (fun ⟨a, b⟩ => ⟨a, b.trans Sh.net⟩) fun ⟨a, s, w, cs, es, b⟩ => ⟨a, s, (Sh.runs q).1 w, cs, ?_, ?_⟩)
   · rw [← es, Sh.look (Bg.fit R big h).1 ((Sh.runs q).1 w)]
-  · rw [b, Sh.net, Sh.at_ w.1, Sh.len w.1]
+  · rw [b, Sh.net, Sh.slot w.1]
 /-- **After an interrupt, when some program runs again**, if none has done anything in between -/
 theorem Begun.due_runs (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (I : Interrupted u t e t1) {N1 : Net} (D : Due u t e q N1) (Q : Passes u Quiet t1 n' k' t') (big : n + n' < 2 ^ 64) (h' : t'.x.p.prog.isSome) :
     ∃ es, Moved e q N1 es (netAt u t'.x.p) ∧ t'.x.p.port.wire = t.x.p.port.wire ++ es.filterMap onWire := by
@@ -208,12 +214,22 @@ theorem Begun.op_net (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (big 
   have Sh := M.shown F ef
   obtain ⟨m', F', r', k⟩ := user_alone Hs F M.user ((Sh.runs q).1 w) P.along M'.user
   have Sh' := M'.shown F' ef'
-  have wa : winAt u t'.x.p q = winAt u t.x.p q := kw _ (by have := w.1; omega) (by omega)
+  have l := w.1
+  have w1 : winAt u t'.x.p q = winAt u t.x.p q := kw _ (by omega) (by omega)
+  have w2 : winLen u t'.x.p q = winLen u t.x.p q := kw _ (by omega) (by omega)
+  have w3 : signer u t'.x.p q = signer u t.x.p q := by
+    have e : kword u t'.x.p (131125 + q) = kword u t.x.p (131125 + q) := kw _ (by omega) (by omega)
+    unfold signer; rw [e]
+  have wa : ∀ v, slotAt u t'.x.p q v = slotAt u t.x.p q v := fun v => by
+    unfold slotAt spotAt; rw [w1, w2, w3]
   have E : netAt u t'.x.p = (netAt u t.x.p).put q (netAt u t'.x.p q) := Many.put_eq (fun x nx => by rw [Sh'.net, Sh.net]; exact k x nx) rfl
   refine ⟨⟨q, w, ?_⟩, we⟩
-  rw [E, nq', lk, a2, wa]
+  rw [E, nq', lk, wa]
+  unfold slotAt at nq ⊢
   generalize look (tables t.x.p) t.x.p = s at nq e1 e ⊢
-  exact Many.Step.own_window nq (.op e1 e)
+  generalize spotAt u t.x.p q = a at nq ⊢
+  generalize winLen u t.x.p q = n at nq ⊢
+  exact Many.Step.own nq (.op e1 e)
 
 /-! ## Part 5. Where the machine is; the wire -/
 /-- **Where the machine is**, in the state `z`: a program runs, and `Many.lean` leads from `N0` to all processes as they are, `es` has been written and read there, and is on the wire; or a program has been interrupted, in `y1`, nobody else has run since, and what it has asked for is still due.  `w0`: the wire at the beginning -/
@@ -402,6 +418,22 @@ theorem Begun.turn_of (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (h :
   obtain ⟨n4, k4, t4, Q4, O4, l4, h4, e4, a4, b4⟩ := go 15 n3 k3 t3 (by omega) (by omega) Q3 O3 x3 a0 b0
   obtain ⟨a, b⟩ := Bg.stays_ R I pr (.inl c) Q4 (by omega) h4
   exact ⟨n4, t4, O4, l4, h4, Bg.who_ (Q4.runs R1) (by omega) h4 a (e4.trans b.symm), a4, b4⟩
+/-- at the beginning nobody has used the window of the first program -/
+theorem Begun.first_signer (Bg : Begun cf N img p X u y t0) (Q : Passes u Quiet t0 n' k' t) (big : n' < 2 ^ 64) (h : t.x.p.prog.isSome) (w : Who u t.x.p q) : signer u t.x.p q = 16 := by
+  obtain ⟨f, ef⟩ := Option.isSome_iff_exists.1 h
+  obtain ⟨Ck, hi, B, Rm, Rd, Fi, s, H, n0⟩ := Bg
+  cases Paths.dawn Ck hi B (Q.paths Ck hi B Rm Rd Fi s H n0 .nil (by omega)) with
+  | kern K => rw [K.calm.prog] at h; cases h
+  | @user _ b1 m1 s0 c K Bo I L we =>
+    have M := Inside.mirror I ef
+    cases L with
+    | step m' => rw [M.user] at m'; cases m'
+    | here Q =>
+      obtain ⟨_, e, _, Fn⟩ := Q
+      cases e
+      have Sh := M.shown Fn ef
+      rw [Sh.who_ w.1]
+      unfold Trap.writer; rw [Bo.mark (by decide) ((Sh.runs q).1 w).1]; rfl
 /-- **All programs together, from the state `t0` on, for ever.**  `t` is the first moment at which a program runs, on any path.  Then there is one process, `q`, with what its image gives.  If on the machine of `Many.lean` all processes that come from it always do something that is known, then on every run on which all programs do what their instructions say, to any later moment `t'`:
     * `wire`: there are steps of that machine in which exactly that is written and read which has gone over the wire since `t0`; also while the kernel is at work;
     * `runs`: if a program runs in `t'`, there are such steps that lead to all processes as they are then, in bytes; and the one that runs has what the processor has and finds;
@@ -427,7 +459,7 @@ theorem Begun.everyone (Bg : Begun cf N img p X u y t0) {k : Nat} (Q : Passes u 
     unfold alone
     split
     · rename_i c; subst c
-      rw [nq, v, z]; rfl
+      rw [nq, v]; unfold slotAt spotAt; rw [z, Bg.first_signer Q big h w]; rfl
     · rename_i c; exact netAt_none fun p => c (o x p)
   have known : Many.Safe (alone q (first img)) → ∀ {n' t'}, Obey u t n' t' → n + n' + 1 < 2 ^ 64 → t'.x.p.prog.isSome → (netAt u t'.x.p).Known := fun S n' t' O big' h' => by
     obtain ⟨es, a, _⟩ := (Bg.where_ R h (fst ▸ S) O (by omega)).settle Bg (by omega) h'

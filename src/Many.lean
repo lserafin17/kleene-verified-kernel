@@ -11,7 +11,7 @@
     Part 1  the machine (`Step`, `Steps`, `Known`, `Safe`)
     Part 2  all processes in a state of Trap.lean (`net`), and that each call of the kernel is one step (`call_net`)
     Part 3  on the machine of UserCode.lean: from an interrupt to the next program (`user_once`), or to the kernel's end (`user_stops`); while a program runs (`user_alone`)
-    Part 4  programs that are known: what a step is (`Step.op`, `Step.call0` to `Step.call10`)
+    Part 4  programs that are known: what a step is (`Step.op`, `Step.call0` to `Step.call11`)
 
   Main theorems: call_net, device_net.
   To be trusted, for programs that are run: nothing here but what `asm/ManyRuns.lean` says about it.  `Step` is a specification; it is proved that the kernel meets it.
@@ -77,9 +77,10 @@ structure Twin (p : Nat) (s s' : Mach) (x : Nat) : Prop where
   sees : ∀ va a, sees p s' x va a = sees p s x va a
   buf : buf p s'.h x = buf p s.h x
   len : len p s'.h x = len p s.h x
-theorem Twin.refl {x} (l : Process.live p s.h x) : Twin p s s x := ⟨l, fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩
+  who : writer p s'.h x = writer p s.h x
+theorem Twin.refl {x} (l : Process.live p s.h x) : Twin p s s x := ⟨l, fun _ _ => rfl, fun _ _ => rfl, rfl, rfl, rfl⟩
 theorem Twin.trans {s2 x} (a : Twin p s s' x) (b : Twin p s' s2 x) : Twin p s s2 x :=
-  ⟨b.live, fun i h => (b.reg i h).trans (a.reg i h), fun v c => (b.sees v c).trans (a.sees v c), b.buf.trans a.buf, b.len.trans a.len⟩
+  ⟨b.live, fun i h => (b.reg i h).trans (a.reg i h), fun v c => (b.sees v c).trans (a.sees v c), b.buf.trans a.buf, b.len.trans a.len, b.who.trans a.who⟩
 /-- **`trap` does nothing to a process that doesn't run**, unless a message is sent to it, from the lower half of the addresses -/
 theorem bystander_low (R : Reached p X H0 s) {why x} (H : Step p s (.trap why) s') (l : live p s.h x) (n : ¬ Running p s x) (m3 : why = 0 → s.r 0 = 3 → s.r 16 < 2 ^ 47 → s.r 5 ≠ x) : Twin p s s' x := by
   obtain ⟨S, K, I, _⟩ := R.inv
@@ -89,7 +90,7 @@ theorem bystander_low (R : Reached p X H0 s) {why x} (H : Step p s (.trap why) s
   have ne : K.cur ≠ x := fun e => n (I.running_iff.2 ⟨lS, e⟩)
   have l' := D.live lS (.inl ne)
   have k : (∀ va, Kept S S' x va) ∧ S'.len x = S.len x := by
-    rcases D with ⟨h0, lo, a, _, A, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, Q, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
+    rcases D with ⟨h0, lo, a, _, A, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, Q, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
     · have m3 : s.r 0 = 3 → s.r 5 ≠ x := fun h => m3 h0.1 h lo
       refine ⟨fun va => ?_, ?_⟩
       · by_cases c : s.r 0 = 3
@@ -122,12 +123,17 @@ theorem bystander_low (R : Reached p X H0 s) {why x} (H : Step p s (.trap why) s
     · exact ⟨fun _ => .refl _ _ _, rfl⟩
     · exact ⟨fun _ => .refl _ _ _, rfl⟩
     · exact ⟨fun _ => .refl _ _ _, rfl⟩
-  refine ⟨I'.live.2 l', fun i hi => ?_, fun va a => ?_, ?_, ?_⟩
+    · exact ⟨fun _ => .refl _ _ _, rfl⟩
+  refine ⟨I'.live.2 l', fun i hi => ?_, fun va a => ?_, ?_, ?_, ?_⟩
   · rw [G x l' i hi, I.regq lS hi]
     exact D.regs lS hi (.inl ne)
   · rw [I.sees lS, I'.sees l', (k.1 va).view, eX]
   · unfold Trap.buf; rw [I'.sys.buf lS.1, I.sys.buf lS.1, (k.1 0).buf]
   · unfold Trap.len; rw [I'.sys.len lS.1, I.sys.len lS.1, k.2]
+  · refine (writer_step I l H fun h => n h.1).2.2 (fun h => ?_) fun h => n h.2.1
+    obtain ⟨e, c, r, h3, h5, low, _⟩ := h
+    injection e with e
+    exact m3 e h3 low h5
 /-- ... wherever that is sent from -/
 theorem bystander (R : Reached p X H0 s) {why x} (H : Step p s (.trap why) s') (l : live p s.h x) (n : ¬ Running p s x) (m3 : why = 0 → s.r 0 = 3 → s.r 5 ≠ x) : Twin p s s' x := bystander_low R H l n fun a b _ => m3 a b
 /-- **An interrupt by a device changes no process at all** -/
@@ -137,17 +143,19 @@ theorem device_twin (R : Reached p X H0 s) {why x} (H : Step p s (.trap why) s')
   have lS := I.live.1 l
   have nE : ¬ Ended why s.r := tick ⟨d, low⟩
   obtain rfl : S' = S := by
-    rcases D with ⟨h, _⟩ | ⟨_, _, h, _⟩ | ⟨h, _⟩ | ⟨_, _, h, _⟩ | ⟨_, _, h, _⟩ | ⟨_, _, h, _⟩
+    rcases D with ⟨h, _⟩ | ⟨_, _, h, _⟩ | ⟨h, _⟩ | ⟨_, _, h, _⟩ | ⟨_, _, h, _⟩ | ⟨_, _, h, _⟩ | ⟨_, _, h, _⟩
     · have := h.1; omega
     · exact h
     · exact absurd h nE
     all_goals exact h
-  refine ⟨I'.live.2 lS, fun i hi => ?_, fun va a => ?_, ?_, ?_⟩
+  refine ⟨I'.live.2 lS, fun i hi => ?_, fun va a => ?_, ?_, ?_, ?_⟩
   · rw [G x lS i hi, I.regq lS hi]
     exact D.regs lS hi (.inr (.inl (by omega)))
   · rw [I.sees lS, I'.sees lS, eX]
   · unfold Trap.buf; rw [I'.sys.buf lS.1, I.sys.buf lS.1]
   · unfold Trap.len; rw [I'.sys.len lS.1, I.sys.len lS.1]
+  · have no : Act.trap why ≠ .trap 0 := fun e => by injection e; omega
+    exact (writer_step I l H fun ⟨_, w, e, E⟩ => nE ((Act.trap.inj e).symm ▸ E)).2.2 (fun h => no h.1) fun h => no h.1
 /-- **What the program that runs does to the others**, without the kernel: nothing -/
 theorem user_twin (R : Reached p X H0 s) {a x} (H : Step p s a s') (n : ∀ why, a ≠ .trap why) (l : live p s.h x) (nr : ¬ Running p s x) : Twin p s s' x := by
   obtain ⟨S, K, I, _⟩ := R.inv
@@ -156,7 +164,7 @@ theorem user_twin (R : Reached p X H0 s) {a x} (H : Step p s a s') (n : ∀ why,
   obtain ⟨S', I', eX, k, _, L⟩ := I.user H n
   have k := fun va => k x va lS ne
   have l' := (L x lS).1
-  refine ⟨I'.live.2 l', fun i hi => by rw [I.regq lS hi, I'.regq l' hi, if_neg ne, if_neg ne], fun va a => by rw [I.sees lS, I'.sees l', (k va).view, eX], ?_, ?_⟩
+  refine ⟨I'.live.2 l', fun i hi => by rw [I.regq lS hi, I'.regq l' hi, if_neg ne, if_neg ne], fun va a => by rw [I.sees lS, I'.sees l', (k va).view, eX], ?_, ?_, (writer_step I l H fun ⟨_, w, e, _⟩ => n w e).2.2 (fun h => n 0 h.1) fun h => n 0 h.1⟩
   · unfold Trap.buf; rw [I'.sys.buf lS.1, I.sys.buf lS.1, (k 0).buf]
   · cases H with
     | comp => rfl
@@ -168,6 +176,27 @@ theorem user_twin (R : Reached p X H0 s) {a x} (H : Step p s a s') (n : ∀ why,
         · exact (num_hset _ _ _ _).trans (if_neg (by have := lS.1; omega))
         · rfl
     | trap => exact absurd rfl (n _)
+/-- a process that doesn't run, and whose window hasn't changed, hasn't got a message -/
+theorem writer_twin (R : Reached p X H0 s) {a x} (H : Step p s a s') (l : live p s.h x) (n : ¬ Running p s x) (e : len p s'.h x = len p s.h x) : writer p s'.h x = writer p s.h x := by
+  obtain ⟨S, K, I, _⟩ := R.inv
+  refine (writer_step I l H fun h => n h.1).2.2 (fun h => ?_) fun h => n h.2.1
+  obtain ⟨c, M⟩ := sends_iff.1 h
+  have k := mails_shuts R H M
+  exact k.1 (e.symm.trans k.2)
+/-- a message that has closed the window was sent in the sense of `Mails` -/
+theorem mails_of (R : Reached p X H0 s) (r : Running p s q) (low : s.r 16 < 2 ^ 47) (H : Step p s (.trap 0) s') (nr : s.r 0 = 3) (lt : live p s.h (s.r 5)) (a : num s.h (p + 131108 + s.r 5) ≠ 0) (b : num s'.h (p + 131108 + s.r 5) = 0) : Mails p q (s.r 5) s (.trap 0) s' := by
+  refine ⟨rfl, r, nr, rfl, low, ?_⟩
+  obtain ⟨S, K, I, _⟩ := R.inv
+  obtain ⟨S', K1, n, I', eX, l, _, A, _⟩ := I.served r low (by omega) H
+  rw [nr] at A
+  have A : Sent S q _ _ _ _ S' := A.served (.inl (by decide))
+  rcases A with ⟨e, _, no⟩ | ⟨_, rfl, _, lt, _⟩ | ⟨_, rfl, _, lt, _⟩ | ⟨_, _, _, _, _, m', _, j, _, _, h | h | h⟩
+  · exact absurd ⟨l, I.live.1 lt⟩ no
+  · rw [I.sys.len lt.1] at a; rw [I'.sys.len lt.1] at b; exact absurd b a
+  · rw [I.sys.len lt.1] at a; rw [I'.sys.len lt.1] at b; exact absurd b a
+  · omega
+  · omega
+  · omega
 /-- **Service 3, a message, exactly.**  The program asks the kernel to send `n = s.r 3` words at `src = s.r 4` to the process `to = s.r 5`.  Either that is refused, for one of four reasons, and nobody's memory or window has changed.  Or the window of `to` is closed, and the first `j` words have been copied, in order:
     all of them, and the answer is 0; or as many as could be, until the sender couldn't read the next one, or the receiver couldn't write it -/
 theorem sends_exactly (R : Reached p X H0 s) (r : Running p s q) (low : s.r 16 < 2 ^ 47) (H : Step p s (.trap 0) s') (nr : s.r 0 = 3) :
@@ -250,13 +279,15 @@ open Machine (Word Reg Flags St)
 open MIR.Calls.Paging.Process.Trap (Io)
 open Solo (View viewOf viewOf_congr byteOf flagsOf view_put view_page user_canon)
 open OneCpu (W)
-/-- **A process**: what its program has (`Solo.View`), and its window for a message: where it is, and how many words of 64 bits it has; 0 and 0 if it is closed -/
+/-- **A process**: what its program has (`Solo.View`), and its window for a message: where it is, and how many words of 64 bits it has (`len`).  If it is closed, `len` is 0, and `at_` says who has closed it: `c + 1` if the process `c` has sent a message, and 0 if the process itself has, or has never opened one -/
 structure Task where
   v : View
   at_ : Nat
   len : Nat
 /-- a process with a window of `n` words at `a` -/
 def Task.window (v : View) (a n : Nat) : Task := ⟨v, if n = 0 then 0 else a, n⟩
+/-- **who has used the window since it was opened**: the number of a process, or 16: nobody -/
+def Task.sender (T : Task) : Nat := if T.len = 0 ∧ T.at_ ≠ 0 then T.at_ - 1 else 16
 /-- **All processes**, by their numbers -/
 abbrev Net := Nat → Option Task
 /-- the process `q` is `T` now; the others are as they were -/
@@ -297,7 +328,7 @@ inductive More (s : View) : View → Prop
   /-- 9: which of the processes that it has started is over; 16: none.  (No more is said here; see `learns` and `told_true` in Trap.lean) -/
   | news {a : Word} : s.calls → s.st.g 0 = 9 → a.toNat ≤ 16 → More s (s.back a)
   /-- there is no such service -/
-  | unknown : s.calls → 10 < arg s 0 → More s (s.back 99)
+  | unknown : s.calls → 11 < arg s 0 → More s (s.back 99)
 /-- **One step of all processes together**: the process `q` does something, and it is said what is written and read in it.  Nothing is said about whose turn it is -/
 inductive Step (N : Net) (q : Nat) : List Io → Net → Prop
   /-- the process `q` executes an instruction, or calls the kernel for itself -/
@@ -306,19 +337,21 @@ inductive Step (N : Net) (q : Nat) : List Io → Net → Prop
   /-- 2: it opens a window for a message: the address is in rdi, the number of words in rsi.  With 0 words it closes it -/
   | opens {T} : N q = some T → T.v.calls → T.v.st.g 0 = 2 → arg T.v 5 < 2 ^ 47 → arg T.v 5 % 8 = 0 → arg T.v 4 ≤ 512 → Step N q [] (N.put q (some (.window (T.v.back 0) (arg T.v 5) (arg T.v 4))))
   | opens_not {T} {a : Word} : N q = some T → T.v.calls → T.v.st.g 0 = 2 → 2 ^ 47 ≤ arg T.v 5 ∨ arg T.v 5 % 8 ≠ 0 ∨ 512 < arg T.v 4 → a ≠ 0 → a.toNat < 100 → Step N q [] (N.put q (some { T with v := T.v.back a }))
-  /-- 3: it sends a message to the process with the number in rdi: as many words as rdx says, from the address in rsi on.  The window of that one is closed, and the first `j` words are there: all, if the answer is 0; else those before the first one that couldn't be read or written -/
+  /-- 3: it sends a message to the process with the number in rdi: as many words as rdx says, from the address in rsi on.  The window of that one is closed by `q`, and the first `j` words are there: all, if the answer is 0; else those before the first one that couldn't be read or written -/
   | sends {T R j} {a : Word} : N q = some T → T.v.calls → T.v.st.g 0 = 3 → arg T.v 5 ≠ q → N (arg T.v 5) = some R → arg T.v 4 < 2 ^ 47 → arg T.v 4 % 8 = 0 → 0 < arg T.v 3 → arg T.v 3 ≤ R.len → a.toNat < 100 →
       (a = 0 ∧ j = arg T.v 3 ∨ a ≠ 0 ∧ j < arg T.v 3 ∧ (T.v.rd (W (arg T.v 4 + 8 * j)) = false ∨ R.v.wr (W (R.at_ + 8 * j)) = false)) → (∀ i, i < 8 * j → T.v.rd (W (arg T.v 4 + i)) = true ∧ R.v.wr (W (R.at_ + i)) = true) →
-      Step N q [] ((N.put q (some { T with v := T.v.back a })).put (arg T.v 5) (some ⟨got R.v T.v (arg T.v 4) R.at_ j, 0, 0⟩))
+      Step N q [] ((N.put q (some { T with v := T.v.back a })).put (arg T.v 5) (some ⟨got R.v T.v (arg T.v 4) R.at_ j, q + 1, 0⟩))
   /-- ... or nothing happens, since there is no such process, or its window is closed or too small, or the message has no words or a bad address -/
   | sends_not {T} {a : Word} : N q = some T → T.v.calls → T.v.st.g 0 = 3 → (∀ R, N (arg T.v 5) = some R → 2 ^ 47 ≤ arg T.v 4 ∨ arg T.v 4 % 8 ≠ 0 ∨ arg T.v 3 = 0 ∨ R.len < arg T.v 3) → a ≠ 0 → a.toNat < 100 → Step N q [] (N.put q (some { T with v := T.v.back a }))
   /-- a message to itself: its window is closed, and nothing is said about what is there now -/
   | itself {T f} {a : Word} : N q = some T → T.v.calls → T.v.st.g 0 = 3 → arg T.v 5 = q → 0 < arg T.v 3 → arg T.v 3 ≤ T.len → a.toNat < 100 → (∀ x : Word, x.toNat < T.at_ ∨ T.at_ + 8 * arg T.v 3 ≤ x.toNat → f x = T.v.st.mem x) →
-      Step N q [] (N.put q (some ⟨{ T.v.back a with st := { (T.v.back a).st with mem := f } }, 0, 0⟩))
+      Step N q [] (N.put q (some ⟨{ T.v.back a with st := { (T.v.back a).st with mem := f } }, q + 1, 0⟩))
   /-- 0: it starts a process, which gets the number `i`; the address is in rdi, and in rsi that of the page to copy -/
   | starts {T i} : N q = some T → T.v.calls → T.v.st.g 0 = 0 → i < 16 → N i = none → arg T.v 5 < 2 ^ 47 → (∀ a : Word, a.toNat / 4096 = arg T.v 4 / 4096 → T.v.rd a = true) →
       Step N q [] ((N.put q (some { T with v := T.v.back (W i) })).put i (some ⟨newborn T.v (arg T.v 5) (arg T.v 4 / 4096), 0, 0⟩))
   | starts_not {T} {a : Word} : N q = some T → T.v.calls → T.v.st.g 0 = 0 → 16 ≤ a.toNat → a.toNat < 100 → Step N q [] (N.put q (some { T with v := T.v.back a }))
+  /-- 11: it asks who has sent the message that has closed its window; 16: nobody has sent one since it has opened it -/
+  | asks {T} : N q = some T → T.v.calls → T.v.st.g 0 = 11 → Step N q [] (N.put q (some { T with v := T.v.back (W T.sender) }))
   /-- 6: it is over -/
   | quits {T} : N q = some T → T.v.calls → T.v.st.g 0 = 6 → Step N q [] (N.put q none)
 /-- any number of steps -/
@@ -383,8 +416,12 @@ open MIR X86 MIR.Calls MIR.Calls.Paging MIR.Calls.Paging.Process MIR.Calls.Pagin
 open MIR.Calls.Paging.Process.Trap.Entry.Port (onWire)
 /-- what the process `q` finds -/
 abbrev mem (m : Mach) (q : Nat) : Nat → Acc → Option Nat := fun va a => sees 0 m q va a
+/-- where the window of `q` is; or, if it is closed, who has closed it -/
+def spot (m : Mach) (q : Nat) : Nat := if len 0 m.h q = 0 then (writer 0 m.h q + 1) % 17 else buf 0 m.h q
+/-- the process `q` with the program `v`, and the window that it has in the state `m` -/
+def slot (m : Mach) (q : Nat) (v : View) : Task := ⟨v, spot m q, len 0 m.h q⟩
 /-- one process -/
-def task (m : Mach) (q : Nat) : Task := .window (viewOf (reg 0 m q) (mem m q)) (buf 0 m.h q) (len 0 m.h q)
+def task (m : Mach) (q : Nat) : Task := slot m q (viewOf (reg 0 m q) (mem m q))
 open Classical in
 /-- **All processes that the kernel has in the state `m`** -/
 noncomputable def net (m : Mach) : Net := fun q => if live 0 m.h q then some (task m q) else none
@@ -398,12 +435,12 @@ theorem net_some {T} (h : net m q = some T) : live 0 m.h q ∧ T = task m q := b
   · cases h
 theorem net_none (h : net m q = none) : ¬ live 0 m.h q := fun l => by rw [net_live l] at h; cases h
 theorem task_twin (T : Twin 0 m m1 x) : task m1 x = task m x := by
-  unfold task; rw [viewOf_congr T.reg T.sees, T.buf, T.len]
+  unfold task slot spot; rw [viewOf_congr T.reg T.sees, T.buf, T.len, T.who]
 theorem net_twin (l : live 0 m.h x) (T : Twin 0 m m1 x) : net m1 x = net m x := by rw [net_live l, net_live T.live, task_twin T]
 /-- only the registers of the program that runs have changed -/
 theorem net_regs {r1} (h : ¬ Running 0 m x) : net { m with r := r1 } x = net m x := by
   by_cases l : live 0 m.h x
-  · refine net_twin l ⟨l, fun i hi => ?_, fun _ _ => rfl, rfl, rfl⟩
+  · refine net_twin l ⟨l, fun i hi => ?_, fun _ _ => rfl, rfl, rfl, rfl⟩
     have n : ¬ m.c = cr3 0 m.h x := fun e => h ⟨l, e⟩
     exact (if_neg n).trans (if_neg n).symm
   · rw [net_dead l]; exact net_dead l
@@ -462,8 +499,8 @@ theorem release_where (R : Reached 0 X H0 m) (r : Running 0 m q) (low : m.r 16 <
       · exact h
     · unfold mem; rw [I.sees l]; unfold St.view uread
       exact fun h => nn m.X (Option.map_eq_none_iff.1 h)
-/-- there are eleven services; any other number gets the answer 99 -/
-theorem unknown_service (R : Reached 0 X H0 m) (r : Running 0 m q) (low : m.r 16 < 2 ^ 47) (H : Trap.Step 0 m (.trap 0) m1) (nr : 10 < m.r 0) :
+/-- there are twelve services; any other number gets the answer 99 -/
+theorem unknown_service (R : Reached 0 X H0 m) (r : Running 0 m q) (low : m.r 16 < 2 ^ 47) (H : Trap.Step 0 m (.trap 0) m1) (nr : 11 < m.r 0) :
     reg 0 m1 q 0 = 99 ∧ (∀ va a, mem m1 q va a = mem m q va a) ∧ buf 0 m1.h q = buf 0 m.h q ∧ len 0 m1.h q = len 0 m.h q := by
   obtain ⟨S, K, I, _⟩ := R.inv
   obtain ⟨S', K1, n, I', eX, l, _, A, _⟩ := I.served r low (by omega) H
@@ -520,7 +557,7 @@ section
 variable {X : PMem} {H0 : FailKAT.Heap Val} {m m1 : Mach} {q : Nat}
 /-- **Every call of the kernel is one step of the machine above**, with all processes in it.  In `m` the program of `q` has executed `int 128`, and `s` is what it had before; then the kernel has written or read what it asked for, and `trap` has run once -/
 theorem call_net (R : Reached 0 X H0 m) (r : Running 0 m q) (low : m.r 16 < 2 ^ 47) {o1 r1} (T : Talks 0 m.h 0 m.r o1 r1) (st : Trap.Step 0 { m with r := r1 } (.trap 0) m1) {s : View} (cs : s.calls)
-    (e : viewOf m.r (mem m q) = { s with ip := s.ip + 2 }) : ∃ es, Step ((net m).put q (some (.window s (buf 0 m.h q) (len 0 m.h q)))) q es (net m1) ∧ es.filterMap onWire = o1.filterMap onWire := by
+    (e : viewOf m.r (mem m q) = { s with ip := s.ip + 2 }) : ∃ es, Step ((net m).put q (some (slot m q s))) q es (net m1) ∧ es.filterMap onWire = o1.filterMap onWire := by
   have bd := R.regs
   have rl : ∀ i, reg 0 m q i = m.r i := fun i => if_pos r.2
   have start : ∀ a : Nat, s.back (W a) = viewOf (upd m.r 0 a) (mem m q) := fun a => by
@@ -549,13 +586,25 @@ theorem call_net (R : Reached 0 X H0 m) (r : Running 0 m q) (low : m.r 16 < 2 ^ 
   have nl : ∀ {a : Nat}, a < 100 → (W a).toNat = a := fun h => OneCpu.W_nat (by omega)
   have nz : ∀ {a : Nat}, a < 100 → a ≠ 0 → W a ≠ 0 := fun h n e => n (by have := congrArg BitVec.toNat e; rwa [nl h] at this)
   -- what the caller has in the end
-  have mine : ∀ {S' : Nat → Acc → Option Nat}, live 0 m1.h q → (∀ i, 1 ≤ i → i < 18 → reg 0 m1 q i = m.r i) → (∀ va a, mem m1 q va a = S' va a) → buf 0 m1.h q = buf 0 m.h q → len 0 m1.h q = len 0 m.h q →
-      net m1 q = some (.window (viewOf (upd m.r 0 (reg 0 m1 q 0)) S') (buf 0 m.h q) (len 0 m.h q)) := fun l g v b n => by
-    rw [net_live l]; unfold task; rw [viewOf_ans g v, b, n]
-  have all : ∀ {v : View}, (∀ x, x ≠ q → net m1 x = net m x) → net m1 q = some (.window v (buf 0 m.h q) (len 0 m.h q)) →
-      net m1 = ((net m).put q (some (.window s (buf 0 m.h q) (len 0 m.h q)))).put q (some { Task.window s (buf 0 m.h q) (len 0 m.h q) with v := v }) := fun h h' => by rw [put_put]; exact put_eq h h'
-  have over : ∀ {T'}, (∀ x, x ≠ q → net m1 x = net m x) → net m1 q = T' → net m1 = ((net m).put q (some (.window s (buf 0 m.h q) (len 0 m.h q)))).put q T' := fun h h' => by rw [put_put]; exact put_eq h h'
-  have over2 : ∀ {i M B}, i ≠ q → (∀ x, x ≠ q → x ≠ i → net m1 x = net m x) → net m1 q = M → net m1 i = B → net m1 = (((net m).put q (some (.window s (buf 0 m.h q) (len 0 m.h q)))).put q M).put i B := fun {i M B} ne h h' h2 => by
+  -- who has used its window is as before, unless it opens it or sends a message to itself
+  have still : ∀ {m0 : Mach}, Trap.Reached 0 X H0 m0 → m0.h = m.h → m0.c = m.c → m0.r 0 = m.r 0 → (m.r 0 = 3 → m0.r 5 = m.r 5) → m0.r 16 < 2 ^ 47 → m.r 0 ≠ 6 → Trap.Step 0 m0 (.trap 0) m1 → (m.r 0 = 3 → m.r 5 = q → len 0 m1.h q = len 0 m.h q) → (m.r 0 = 2 → reg 0 m1 q 0 ≠ 0) →
+      writer 0 m1.h q = writer 0 m.h q := fun {m0} R0 eh ec e0 e5 low6 n6 st h3 h2 => by
+    have r0 : Running 0 m0 q := ⟨by rw [eh]; exact r.1, by rw [ec, eh]; exact r.2⟩
+    rw [← eh]
+    obtain ⟨S, K, I, _⟩ := R0.inv
+    refine (writer_step I r0.1 st (fun ⟨_, w, e, E⟩ => goes_on low6 (by omega) ((Trap.Act.trap.inj e).symm ▸ E))).2.2 (fun h => ?_) fun h => h2 (e0 ▸ h.2.2.1) h.2.2.2.2
+    obtain ⟨c, M⟩ := sends_iff.1 h
+    have k := mails_shuts R0 st M
+    have w := h3 (e0 ▸ M.2.2.1) (e5 (e0 ▸ M.2.2.1) ▸ M.2.2.2.1)
+    rw [← eh] at w
+    exact k.1 (w.symm.trans k.2)
+  have mine : ∀ {S' : Nat → Acc → Option Nat}, live 0 m1.h q → (∀ i, 1 ≤ i → i < 18 → reg 0 m1 q i = m.r i) → (∀ va a, mem m1 q va a = S' va a) → buf 0 m1.h q = buf 0 m.h q → len 0 m1.h q = len 0 m.h q → writer 0 m1.h q = writer 0 m.h q →
+      net m1 q = some (slot m q (viewOf (upd m.r 0 (reg 0 m1 q 0)) S')) := fun l g v b n w => by
+    rw [net_live l]; unfold task slot spot; rw [viewOf_ans g v, b, n, w]
+  have all : ∀ {v : View}, (∀ x, x ≠ q → net m1 x = net m x) → net m1 q = some (slot m q v) →
+      net m1 = ((net m).put q (some (slot m q s))).put q (some { slot m q s with v := v }) := fun h h' => by rw [put_put]; exact put_eq h h'
+  have over : ∀ {T'}, (∀ x, x ≠ q → net m1 x = net m x) → net m1 q = T' → net m1 = ((net m).put q (some (slot m q s))).put q T' := fun h h' => by rw [put_put]; exact put_eq h h'
+  have over2 : ∀ {i M B}, i ≠ q → (∀ x, x ≠ q → x ≠ i → net m1 x = net m x) → net m1 q = M → net m1 i = B → net m1 = (((net m).put q (some (slot m q s))).put q M).put i B := fun {i M B} ne h h' h2 => by
     rw [put_put]
     refine put_eq (fun x nx => ?_) h2
     by_cases xq : x = q
@@ -584,7 +633,9 @@ theorem call_net (R : Reached 0 X H0 m) (r : Running 0 m q) (low : m.r 16 < 2 ^ 
     rw [all (v := viewOf (upd (upd m.r 0 0) 5 x) (mem m q)) ot ?_]
     · exact .own put_same this
     · rw [net_live l1]; unfold task
-      rw [show buf 0 m1.h q = _ from b, show len 0 m1.h q = _ from n, viewOf_congr (r' := upd (upd m.r 0 0) 5 x) (S' := mem m q) (fun i hi => ?_) v]
+      have w := still (T.reached (by cases st; assumption) R) rfl rfl (T.reg (by decide)) (by omega) (by show r1 16 < _; rw [T.reg (by decide)]; exact low) (by omega) st (by omega) (by omega)
+      unfold slot spot
+      rw [show buf 0 m1.h q = _ from b, show len 0 m1.h q = _ from n, w, viewOf_congr (r' := upd (upd m.r 0 0) 5 x) (S' := mem m q) (fun i hi => ?_) v]
       · rfl
       unfold upd; split
       · rename_i h; subst h; exact a5
@@ -598,18 +649,18 @@ theorem call_net (R : Reached 0 X H0 m) (r : Running 0 m q) (low : m.r 16 < 2 ^ 
     refine ⟨[], ?_, quiet T (by omega)⟩
     have d := (Trap.quits R r (.inr (.inr ⟨rfl, n6⟩)) st).1
     rw [over (fun x ne => others R r st ne (by omega) (by omega)) (net_dead d)]
-    exact .quits (T := .window s _ _) put_same cs (g0 n6)
+    exact .quits (T := slot m q s) put_same cs (g0 n6)
   obtain ⟨l1, _, lt, g⟩ := call_returns R r low n6 st
   have ot : ∀ y, y ≠ q → m.r 0 ≠ 0 → m.r 0 ≠ 3 → net m1 y = net m y := fun y ne a b => others R r st ne (fun h => absurd h b) (fun h => absurd h a)
   -- nothing but an answer
-  have plain : m.r 0 ≠ 0 → m.r 0 ≠ 3 → (∀ va a, mem m1 q va a = mem m q va a) → buf 0 m1.h q = buf 0 m.h q → len 0 m1.h q = len 0 m.h q →
-      net m1 = ((net m).put q (some (.window s (buf 0 m.h q) (len 0 m.h q)))).put q (some { Task.window s (buf 0 m.h q) (len 0 m.h q) with v := s.back (W (reg 0 m1 q 0)) }) := fun a b v bb n => by
-    rw [start]; exact all (fun x ne => ot x ne a b) (mine l1 g v bb n)
-  rcases (by omega : m.r 0 = 0 ∨ m.r 0 = 1 ∨ m.r 0 = 2 ∨ m.r 0 = 3 ∨ m.r 0 = 4 ∨ m.r 0 = 5 ∨ m.r 0 = 7 ∨ m.r 0 = 9 ∨ m.r 0 = 10 ∨ 10 < m.r 0) with nr | nr | nr | nr | nr | nr | nr | nr | nr | nr
+  have plain : m.r 0 ≠ 0 → m.r 0 ≠ 3 → (m.r 0 = 2 → reg 0 m1 q 0 ≠ 0) → (∀ va a, mem m1 q va a = mem m q va a) → buf 0 m1.h q = buf 0 m.h q → len 0 m1.h q = len 0 m.h q →
+      net m1 = ((net m).put q (some (slot m q s))).put q (some { slot m q s with v := s.back (W (reg 0 m1 q 0)) }) := fun a b c v bb n => by
+    rw [start]; exact all (fun x ne => ot x ne a b) (mine l1 g v bb n (still R rfl rfl rfl (fun _ => rfl) low n6 st (fun h => absurd h b) c))
+  rcases (by omega : m.r 0 = 0 ∨ m.r 0 = 1 ∨ m.r 0 = 2 ∨ m.r 0 = 3 ∨ m.r 0 = 4 ∨ m.r 0 = 5 ∨ m.r 0 = 7 ∨ m.r 0 = 9 ∨ m.r 0 = 10 ∨ m.r 0 = 11 ∨ 11 < m.r 0) with nr | nr | nr | nr | nr | nr | nr | nr | nr | nr | nr
   · -- 0, a new process
     refine ⟨[], ?_, quiet T (by omega)⟩
     obtain ⟨v, w, z⟩ := launches_all R r low st nr
-    have M := mine l1 g v (w q r.1.1).1 (w q r.1.1).2
+    have M := mine l1 g v (w q r.1.1).1 (w q r.1.1).2 (still R rfl rfl rfl (fun _ => rfl) low n6 st (by omega) (by omega))
     by_cases c : reg 0 m1 q 0 < 16
     · obtain ⟨n1, li, _, f, u, V, W'⟩ := call_starts R r low st nr c
       have h5 : m.r 5 < 2 ^ 47 := by 
@@ -620,15 +671,18 @@ theorem call_net (R : Reached 0 X H0 m) (r : Running 0 m q) (low : m.r 16 < 2 ^ 
       have hy : m.r 4 / 4096 < 2 ^ 52 := by have := bd 4 (by decide); omega
       generalize ei : reg 0 m1 q 0 = i at *
       have B : net m1 i = some ⟨newborn s (m.r 5) (m.r 4 / 4096), 0, 0⟩ := by
-        rw [net_live li]; unfold task Task.window
-        rw [z c, if_pos rfl]
+        have w : writer 0 m1.h i = 16 := by
+          obtain ⟨S, K, I, _⟩ := R.inv
+          unfold writer; rw [mark_born I n1 st li]; rfl
+        rw [net_live li]; unfold task slot spot
+        rw [z c, if_pos rfl, w]
         have : newborn s (m.r 5) (m.r 4 / 4096) = newborn (viewOf m.r (mem m q)) (m.r 5) (m.r 4 / 4096) := by rw [e]; rfl
         rw [this, view_newborn hy V f W']
       rw [over2 ne (fun x xq nx => others R r st xq (by omega) fun _ => by rw [ei]; exact Ne.symm nx) M B]
-      have := Step.starts (N := (net m).put q (some (.window s (buf 0 m.h q) (len 0 m.h q)))) (q := q) (i := i) put_same cs (g0 nr) c ((put_ne ne).trans (net_dead n1)) (A5 ▸ h5) (fun a h => by have h : a.toNat / 4096 = arg s 4 / 4096 := h; rw [A4] at h; show s.rd a = true; rw [rd_]; unfold mem; rw [V _ h]; rfl)
-      rw [show arg (Task.window s _ _).v 5 = _ from A5, show arg (Task.window s _ _).v 4 = _ from A4, show (Task.window s _ _).v.back _ = _ from start _] at this; exact this
-    · have := Step.starts_not (N := (net m).put q (some (.window s (buf 0 m.h q) (len 0 m.h q)))) (a := W (reg 0 m1 q 0)) put_same cs (g0 nr) (by rw [nl lt]; omega) (by rw [nl lt]; exact lt)
-      rw [show (Task.window s _ _).v.back _ = _ from start _] at this
+      have := Step.starts (N := (net m).put q (some (slot m q s))) (q := q) (i := i) put_same cs (g0 nr) c ((put_ne ne).trans (net_dead n1)) (A5 ▸ h5) (fun a h => by have h : a.toNat / 4096 = arg s 4 / 4096 := h; rw [A4] at h; show s.rd a = true; rw [rd_]; unfold mem; rw [V _ h]; rfl)
+      rw [show arg (slot m q s).v 5 = _ from A5, show arg (slot m q s).v 4 = _ from A4, show (slot m q s).v.back _ = _ from start _] at this; exact this
+    · have := Step.starts_not (N := (net m).put q (some (slot m q s))) (a := W (reg 0 m1 q 0)) put_same cs (g0 nr) (by rw [nl lt]; omega) (by rw [nl lt]; exact lt)
+      rw [show (slot m q s).v.back _ = _ from start _] at this
       have ot0 : ∀ x, x ≠ q → net m1 x = net m x := fun x ne => by
         by_cases l : x < 16
         · exact others R r st ne (by omega) fun _ h => c (h ▸ l)
@@ -639,7 +693,7 @@ theorem call_net (R : Reached 0 X H0 m) (r : Running 0 m q) (low : m.r 16 < 2 ^ 
     obtain ⟨a1, a2, a3⟩ := maps_all R r low st nr
     by_cases ok : reg 0 m1 q 0 = 0
     · obtain ⟨b1, b2, b3⟩ := a1 ok
-      have M := mine l1 g b3 (a3 q r.1.1).1 (a3 q r.1.1).2
+      have M := mine l1 g b3 (a3 q r.1.1).1 (a3 q r.1.1).2 (still R rfl rfl rfl (fun _ => rfl) low n6 st (by omega) (by omega))
       rw [ok] at M
       have pg : (s.back 0).page (arg s 5 / 4096) (s.st.g 4 != 0) = viewOf (upd m.r 0 0) (fun va a => if va / 4096 = m.r 5 / 4096 then (if a = .write ∧ m.r 4 = 0 ∨ a = .exec ∧ m.r 4 ≠ 0 then none else some 0) else sees 0 m q va a) := by
         rw [show s.back 0 = _ from start 0, A5]
@@ -655,7 +709,7 @@ theorem call_net (R : Reached 0 X H0 m) (r : Running 0 m q) (low : m.r 16 < 2 ^ 
       first | rw [A5] at ha | rw [A4] at ha
       show s.rd a = _
       rw [rd_, show mem m q a.toNat .read = none from Solo.sees_page ha.symm .read (b2 .read)]; rfl
-    · rw [plain (by omega) (by omega) (a2 ok) (a3 q r.1.1).1 (a3 q r.1.1).2]
+    · rw [plain (by omega) (by omega) (by omega) (a2 ok) (a3 q r.1.1).1 (a3 q r.1.1).2]
       exact .own put_same (.full cs (g0 nr) (nz lt ok) (by rw [nl lt]; exact lt))
   · -- 2, a window
     refine ⟨[], ?_, quiet T (by omega)⟩
@@ -664,12 +718,15 @@ theorem call_net (R : Reached 0 X H0 m) (r : Running 0 m q) (low : m.r 16 < 2 ^ 
     · obtain ⟨b1, b2⟩ := a2 ok
       obtain ⟨c1, c2, c3⟩ := a1.1 ok
       have M : net m1 q = some (.window (s.back 0) (arg s 5) (arg s 4)) := by
-        rw [net_live l1]; unfold task; rw [viewOf_ans g a4, b1, b2, ok, show s.back 0 = _ from start 0, A5, A4]
+        have w : writer 0 m1.h q = 16 := by
+          obtain ⟨S, K, I, _⟩ := R.inv
+          exact (writer_step I r.1 st fun ⟨_, w, e, E⟩ => goes_on low n6 ((Trap.Act.trap.inj e).symm ▸ E)).2.1 ⟨rfl, r, nr, low, ok⟩
+        rw [net_live l1]; unfold task slot spot; rw [viewOf_ans g a4, b1, b2, ok, show s.back 0 = _ from start 0, A5, A4, w]; rfl
       rw [over (fun x ne => ot x ne (by omega) (by omega)) M]
-      exact .opens (T := .window s _ _) put_same cs (g0 nr) (by rw [show arg (Task.window s _ _).v 5 = _ from A5]; exact c1) (by rw [show arg (Task.window s _ _).v 5 = _ from A5]; exact c2) (by rw [show arg (Task.window s _ _).v 4 = _ from A4]; exact c3)
-    · rw [plain (by omega) (by omega) a4 (a3 ok).1 (a3 ok).2]
+      exact .opens (T := slot m q s) put_same cs (g0 nr) (by rw [show arg (slot m q s).v 5 = _ from A5]; exact c1) (by rw [show arg (slot m q s).v 5 = _ from A5]; exact c2) (by rw [show arg (slot m q s).v 4 = _ from A4]; exact c3)
+    · rw [plain (by omega) (by omega) (by omega) a4 (a3 ok).1 (a3 ok).2]
       have no := mt a1.2 ok
-      exact .opens_not put_same cs (g0 nr) (by rw [show arg (Task.window s _ _).v 5 = _ from A5, show arg (Task.window s _ _).v 4 = _ from A4]; omega) (nz lt ok) (by rw [nl lt]; exact lt)
+      exact .opens_not put_same cs (g0 nr) (by rw [show arg (slot m q s).v 5 = _ from A5, show arg (slot m q s).v 4 = _ from A4]; omega) (nz lt ok) (by rw [nl lt]; exact lt)
   · -- 3, a message
     refine ⟨[], ?_, quiet T (by omega)⟩
     have rest : ∀ x, x ≠ q → live 0 m.h x → live 0 m1.h x ∧ ∀ i, i < 18 → reg 0 m1 x i = reg 0 m x i := fun x ne l => by
@@ -686,12 +743,12 @@ theorem call_net (R : Reached 0 X H0 m) (r : Running 0 m q) (low : m.r 16 < 2 ^ 
         by_cases l : live 0 m.h x
         · obtain ⟨a, b⟩ := rest x ne l
           obtain ⟨c, d, f⟩ := same x l
-          exact net_twin l ⟨a, b, c, d, f⟩
+          exact net_twin l ⟨a, b, c, d, f, writer_twin R st l (fun r' => ne (runs_one R r r')) f⟩
         · exact none_ x l
-      rw [all ot3 (mine l1 g M.1 M.2.1 M.2.2), ← start]
+      rw [all ot3 (mine l1 g M.1 M.2.1 M.2.2 (still R rfl rfl rfl (fun _ => rfl) low n6 st (fun _ _ => M.2.2) (by omega))), ← start]
       refine .sends_not put_same cs (g0 nr) (fun T' h => ?_) (nz lt n0) (by rw [nl lt]; exact lt)
-      rw [show arg (Task.window s _ _).v 5 = _ from A5] at h
-      rw [show arg (Task.window s _ _).v 4 = _ from A4, show arg (Task.window s _ _).v 3 = _ from A3]
+      rw [show arg (slot m q s).v 5 = _ from A5] at h
+      rw [show arg (slot m q s).v 4 = _ from A4, show arg (slot m q s).v 3 = _ from A3]
       have key : live 0 m.h (m.r 5) ∧ T'.len = len 0 m.h (m.r 5) := by
         by_cases c : m.r 5 = q
         · rw [c, put_same] at h; cases h; rw [c]; exact ⟨r.1, rfl⟩
@@ -699,19 +756,23 @@ theorem call_net (R : Reached 0 X H0 m) (r : Running 0 m q) (low : m.r 16 < 2 ^ 
       rw [key.2]
       exact why.resolve_left fun h => h key.1
     · have wt := window_ok R lt'
-      have at_ : ∀ v : View, Task.window v (buf 0 m.h (m.r 5)) (len 0 m.h (m.r 5)) = ⟨v, buf 0 m.h (m.r 5), len 0 m.h (m.r 5)⟩ := fun v => by unfold Task.window; rw [if_neg (by omega)]
+      have at_ : ∀ v : View, slot m (m.r 5) v = ⟨v, buf 0 m.h (m.r 5), len 0 m.h (m.r 5)⟩ := fun v => by unfold slot spot; rw [if_neg (by omega)]
+      have w : writer 0 m1.h (m.r 5) = q := by
+        obtain ⟨S, K, I, _⟩ := R.inv
+        exact (writer_step I lt' st fun ⟨_, w, e, E⟩ => goes_on low n6 ((Trap.Act.trap.inj e).symm ▸ E)).1 q (mails_of R r low st nr lt' (by unfold Trap.len at n1; omega) z)
+      have w17 : (writer 0 m1.h (m.r 5) + 1) % 17 = q + 1 := by rw [w]; have := r.1.1; omega
       by_cases c : m.r 5 = q
       · -- to itself
         have ot3 : ∀ x, x ≠ q → net m1 x = net m x := fun x ne => by
           by_cases l : live 0 m.h x
           · obtain ⟨a, b⟩ := rest x ne l
             obtain ⟨c, d, f⟩ := same x l (by rw [c]; exact ne)
-            exact net_twin l ⟨a, b, c, d, f⟩
+            exact net_twin l ⟨a, b, c, d, f, writer_twin R st l (fun r' => ne (runs_one R r r')) f⟩
           · exact none_ x l
-        rw [c] at at_ z flt out n1
-        have M : net m1 q = some ⟨{ s.back (W (reg 0 m1 q 0)) with st := { (s.back (W (reg 0 m1 q 0))).st with mem := fun x => byteOf (mem m1 q x.toNat .read) x } }, 0, 0⟩ := by
-          rw [net_live l1]; unfold task Task.window; rw [z, if_pos rfl, start]
-          refine congrArg (fun v => some (Task.mk v 0 0)) (view_eq (st_eq (funext fun i => ?_) ?_ rfl) ?_ (funext fun a => ?_) (funext fun a => ?_) (funext fun a => ?_))
+        rw [c] at at_ z flt out n1 w17
+        have M : net m1 q = some ⟨{ s.back (W (reg 0 m1 q 0)) with st := { (s.back (W (reg 0 m1 q 0))).st with mem := fun x => byteOf (mem m1 q x.toNat .read) x } }, q + 1, 0⟩ := by
+          rw [net_live l1]; unfold task slot spot; rw [z, if_pos rfl, w17, start]
+          refine congrArg (fun v => some (Task.mk v (q + 1) 0)) (view_eq (st_eq (funext fun i => ?_) ?_ rfl) ?_ (funext fun a => ?_) (funext fun a => ?_) (funext fun a => ?_))
           · show W (reg 0 m1 q i.val) = W (upd m.r 0 _ i.val)
             unfold upd; split
             · rename_i h; rw [h]
@@ -731,9 +792,9 @@ theorem call_net (R : Reached 0 X H0 m) (r : Running 0 m q) (low : m.r 16 < 2 ^ 
       · -- to another one
         obtain ⟨nt, rt⟩ := rest _ c lt'
         have R1 := R.next st
-        have B : net m1 (m.r 5) = some ⟨got (viewOf (reg 0 m (m.r 5)) (mem m (m.r 5))) s (m.r 4) (buf 0 m.h (m.r 5)) j, 0, 0⟩ := by
-          rw [net_live lt1]; unfold task Task.window; rw [z, if_pos rfl]
-          refine congrArg (fun v => some (Task.mk v 0 0)) (view_eq (st_eq (funext fun i => ?_) ?_ (funext fun a => ?_)) ?_ (funext fun a => ?_) (funext fun a => ?_) (funext fun a => ?_))
+        have B : net m1 (m.r 5) = some ⟨got (viewOf (reg 0 m (m.r 5)) (mem m (m.r 5))) s (m.r 4) (buf 0 m.h (m.r 5)) j, q + 1, 0⟩ := by
+          rw [net_live lt1]; unfold task slot spot; rw [z, if_pos rfl, w17]
+          refine congrArg (fun v => some (Task.mk v (q + 1) 0)) (view_eq (st_eq (funext fun i => ?_) ?_ (funext fun a => ?_)) ?_ (funext fun a => ?_) (funext fun a => ?_) (funext fun a => ?_))
           · exact congrArg W (rt _ (by omega))
           · exact congrArg (fun x => flagsOf (W x)) (rt 17 (by decide))
           · by_cases h : buf 0 m.h (m.r 5) ≤ a.toNat ∧ a.toNat < buf 0 m.h (m.r 5) + 8 * j
@@ -755,11 +816,11 @@ theorem call_net (R : Reached 0 X H0 m) (r : Running 0 m q) (low : m.r 16 < 2 ^ 
           · exact congrArg W (rt 16 (by decide))
           all_goals exact some_iff (flt _ _)
         have M := same q r.1 (Ne.symm c)
-        have M := mine l1 g M.1 M.2.1 M.2.2
+        have M := mine l1 g M.1 M.2.1 M.2.2 (still R rfl rfl rfl (fun _ => rfl) low n6 st (fun _ h => absurd h c) (by omega))
         rw [over2 c (fun x xq nx => others R r st xq (fun _ => Ne.symm nx) (by omega)) M B]
         have w4 : ∀ i, i ≤ 8 * m.r 3 → (W (m.r 4 + i)).toNat = m.r 4 + i := fun i h => OneCpu.W_nat (by omega)
         have wb : ∀ i, i ≤ 8 * m.r 3 → (W (buf 0 m.h (m.r 5) + i)).toNat = buf 0 m.h (m.r 5) + i := fun i h => OneCpu.W_nat (by omega)
-        have := Step.sends (N := (net m).put q (some (.window s (buf 0 m.h q) (len 0 m.h q)))) (q := q) (R := .window (viewOf (reg 0 m (m.r 5)) (mem m (m.r 5))) (buf 0 m.h (m.r 5)) (len 0 m.h (m.r 5))) (j := j) (a := W (reg 0 m1 q 0)) put_same cs (g0 nr)
+        have := Step.sends (N := (net m).put q (some (slot m q s))) (q := q) (R := slot m (m.r 5) (viewOf (reg 0 m (m.r 5)) (mem m (m.r 5)))) (j := j) (a := W (reg 0 m1 q 0)) put_same cs (g0 nr)
           (by show arg s 5 ≠ q; rw [A5]; exact c) (by show Net.put _ _ _ (arg s 5) = _; rw [A5, put_ne c, net_live lt']; rfl) (by show arg s 4 < _; rw [A4]; exact s1) (by show arg s 4 % 8 = 0; rw [A4]; exact s2) (by show 0 < arg s 3; rw [A3]; exact n0) (by show arg s 3 ≤ _; rw [A3]; exact n1) (by rw [nl lt]; exact lt)
           (by
             rw [at_]
@@ -779,21 +840,21 @@ theorem call_net (R : Reached 0 X H0 m) (r : Running 0 m q) (low : m.r 16 < 2 ^ 
             refine ⟨Option.isSome_iff_ne_none.2 ?_, Option.isSome_iff_ne_none.2 ?_⟩
             · unfold mem; rw [sees_word R r.1 (va' := m.r 4 + 8 * (i / 8)) (by omega)]; exact (x2 c).1
             · unfold mem; rw [sees_word R lt' (va' := buf 0 m.h (m.r 5) + 8 * (i / 8)) (by omega)]; exact x1)
-        rw [at_, show arg (Task.window s _ _).v 5 = m.r 5 from ag 5, show arg (Task.window s _ _).v 4 = m.r 4 from ag 4, show (Task.window s _ _).v.back _ = _ from start _] at this
+        rw [at_, show arg (slot m q s).v 5 = m.r 5 from ag 5, show arg (slot m q s).v 4 = m.r 4 from ag 4, show (slot m q s).v.back _ = _ from start _] at this
         exact this
   · -- 4, a page to execute
     refine ⟨[], ?_, quiet T (by omega)⟩
     obtain ⟨a1, a2, a3⟩ := publishes_all R r low st nr
     by_cases ok : reg 0 m1 q 0 = 0
     · obtain ⟨b1, b2, v, V, b3⟩ := a1 ok
-      have M := mine l1 g b3 (a3 q r.1.1).1 (a3 q r.1.1).2
+      have M := mine l1 g b3 (a3 q r.1.1).1 (a3 q r.1.1).2 (still R rfl rfl rfl (fun _ => rfl) low n6 st (by omega) (by omega))
       rw [ok] at M
       have hy : m.r 4 / 4096 < 2 ^ 52 := by have := bd 4 (by decide); omega
       have pg : copied (s.back 0) (arg s 5 / 4096) (arg s 4 / 4096) = viewOf (upd m.r 0 0) (fun va a => if va / 4096 = m.r 5 / 4096 then (if a = .write then none else some (v (va % 4096 / 8))) else sees 0 m q va a) := by
         rw [show s.back 0 = _ from start 0, A5, A4]
         exact view_copied hy V fun va a => rfl
       rw [all (fun x ne => ot x ne (by omega) (by omega)) M, ← pg]
-      refine .more put_same (.publish cs (g0 nr) (by rw [show arg (Task.window s _ _).v 5 = _ from A5]; exact b1) (fun a ha => ?_) fun a ha => ?_)
+      refine .more put_same (.publish cs (g0 nr) (by rw [show arg (slot m q s).v 5 = _ from A5]; exact b1) (fun a ha => ?_) fun a ha => ?_)
       · have ha : a.toNat / 4096 = arg s 5 / 4096 := ha
         first | rw [A5] at ha | rw [A4] at ha
         show s.rd a = _
@@ -802,7 +863,7 @@ theorem call_net (R : Reached 0 X H0 m) (r : Running 0 m q) (low : m.r 16 < 2 ^ 
         first | rw [A5] at ha | rw [A4] at ha
         show s.rd a = _
         rw [rd_, show mem m q a.toNat .read = _ from V _ ha]; rfl
-    · rw [plain (by omega) (by omega) (a2 ok) (a3 q r.1.1).1 (a3 q r.1.1).2]
+    · rw [plain (by omega) (by omega) (by omega) (a2 ok) (a3 q r.1.1).1 (a3 q r.1.1).2]
       exact .more put_same (.publish_not cs (g0 nr) (nz lt ok) (by rw [nl lt]; exact lt))
   · -- 5, a page goes back
     refine ⟨[], ?_, quiet T (by omega)⟩
@@ -811,22 +872,22 @@ theorem call_net (R : Reached 0 X H0 m) (r : Running 0 m q) (low : m.r 16 < 2 ^ 
     have wr5 : s.wr (s.st.g 5) = (mem m q (m.r 5) .write).isSome := by rw [wr_, show (s.st.g 5).toNat = m.r 5 from ag 5]
     by_cases ok : reg 0 m1 q 0 = 0
     · obtain ⟨_, _, b3⟩ := call_releases R r low st nr ok
-      have M := mine l1 g b3 w1 w2
+      have M := mine l1 g b3 w1 w2 (still R rfl rfl rfl (fun _ => rfl) low n6 st (by omega) (by omega))
       rw [ok] at M
       have pg : gone (s.back 0) (arg s 5 / 4096) = viewOf (upd m.r 0 0) (fun va a => if va / 4096 = m.r 5 / 4096 then none else sees 0 m q va a) := by
         rw [show s.back 0 = _ from start 0, A5]
         exact view_gone fun va a => rfl
       rw [all (fun x ne => ot x ne (by omega) (by omega)) M, ← pg]
-      exact .more put_same (.release cs (g0 nr) (by rw [show arg (Task.window s _ _).v 5 = _ from A5]; exact (c1 ok).1) (wr5.trans (Option.isSome_iff_ne_none.2 (c1 ok).2)))
-    · rw [plain (by omega) (by omega) (c2 ok).2 w1 w2]
+      exact .more put_same (.release cs (g0 nr) (by rw [show arg (slot m q s).v 5 = _ from A5]; exact (c1 ok).1) (wr5.trans (Option.isSome_iff_ne_none.2 (c1 ok).2)))
+    · rw [plain (by omega) (by omega) (by omega) (c2 ok).2 w1 w2]
       refine .more put_same (.release_not cs (g0 nr) ?_ (nz lt ok) (by rw [nl lt]; exact lt))
-      rw [show arg (Task.window s _ _).v 5 = _ from A5]
+      rw [show arg (slot m q s).v 5 = _ from A5]
       exact (c2 ok).1.imp id fun h => wr5.trans (by rw [h]; rfl)
   · -- 7, a character to write
     obtain ⟨_, a0, _, k⟩ := call_writes R r low st nr
     obtain ⟨_, b, n, v⟩ := k q r.1
     refine ⟨[.out (m.r 5 % 256)], ?_, by rw [eo nr]⟩
-    rw [plain (by omega) (by omega) v b n, a0]
+    rw [plain (by omega) (by omega) (by omega) v b n, a0]
     have := Solo.Step.out cs (g0 nr)
     rw [show (s.st.g 5).toNat = m.r 5 from A5] at this
     exact .own put_same this
@@ -834,18 +895,33 @@ theorem call_net (R : Reached 0 X H0 m) (r : Running 0 m q) (low : m.r 16 < 2 ^ 
     refine ⟨[], ?_, quiet T (by omega)⟩
     obtain ⟨_, le, _, _, k⟩ := call_asks R r low st nr
     obtain ⟨_, b, n, v⟩ := (k q).2 r.1
-    rw [plain (by omega) (by omega) v b n]
+    rw [plain (by omega) (by omega) (by omega) v b n]
     exact .more put_same (.news cs (g0 nr) (by rw [nl lt]; exact le))
   · -- 10, sleep
     refine ⟨[], ?_, quiet T (by omega)⟩
     obtain ⟨le, _, _, _, k⟩ := call_naps R r low st nr
     obtain ⟨_, b, n, v⟩ := (k q).2 r.1
-    rw [plain (by omega) (by omega) v b n]
+    rw [plain (by omega) (by omega) (by omega) v b n]
     exact .own put_same (.sleep cs (g0 nr) (by rw [nl lt]; exact le))
+  · -- 11, who has sent the message
+    refine ⟨[], ?_, quiet T (by omega)⟩
+    obtain ⟨a, _, _, k⟩ := call_tells R r low st nr
+    obtain ⟨_, b, n, v⟩ := (k q).2 r.1
+    have le := writer_le R r.1
+    have e : writer 0 m.h q = (slot m q s).sender := by
+      unfold Task.sender slot spot; dsimp only
+      by_cases z : len 0 m.h q = 0
+      · rw [if_pos z]
+        by_cases c : writer 0 m.h q = 16
+        · rw [c, if_neg (by omega)]
+        · rw [if_pos (by omega)]; omega
+      · rw [if_neg fun h => z h.1]; exact open_nobody R r.1 z
+    rw [plain (by omega) (by omega) (by omega) v b n, a, e]
+    exact .asks put_same cs (g0 nr)
   · refine ⟨[], ?_, quiet T (by omega)⟩
     obtain ⟨a, v, b, n⟩ := unknown_service R r low st nr
-    rw [plain (by omega) (by omega) v b n, a]
-    exact .more put_same (.unknown cs (by rw [show arg (Task.window s _ _).v 0 = _ from A0]; exact nr))
+    rw [plain (by omega) (by omega) (by omega) v b n, a]
+    exact .more put_same (.unknown cs (by rw [show arg (slot m q s).v 0 = _ from A0]; exact nr))
 end
 end Many
 
@@ -918,12 +994,13 @@ theorem Step.op (g : Step N q e N') (t : N q = some T) {o : Machine.Op} {n : Wor
   | itself t' c => cases t.symm.trans t'; exact absurd c nc
   | starts t' c => cases t.symm.trans t'; exact absurd c nc
   | starts_not t' c => cases t.symm.trans t'; exact absurd c nc
+  | asks t' c => cases t.symm.trans t'; exact absurd c nc
   | quits t' c => cases t.symm.trans t'; exact absurd c nc
 /-- closes the cases in which rax has another number -/
 local macro "other_ " t:ident c:ident r:ident : tactic => `(tactic| (first
   | (cases Option.some.inj ($t |>.symm.trans ‹N q = some _›); first
       | exact absurd (($r).symm.trans ‹_›) (by decide)
-      | (exfalso; have h := ‹10 < arg _ 0›; unfold arg at h; rw [$r:ident] at h; revert h; decide)
+      | (exfalso; have h := ‹11 < arg _ 0›; unfold arg at h; rw [$r:ident] at h; revert h; decide)
       | (rename_i h _; exact absurd (View.calls_next $c) (by rw [h]; nofun))
       | (rename_i h; exact absurd (View.calls_next $c) (by rw [h]; nofun)))))
 /-- 0, a new process -/
@@ -959,7 +1036,7 @@ theorem Step.call2 (g : Step N q e N') (t : N q = some T) (c : T.v.calls) (r : T
 /-- 3, a message to another process -/
 theorem Step.call3 (g : Step N q e N') (t : N q = some T) (c : T.v.calls) (r : T.v.st.g 0 = 3) {R : Task} (ne : arg T.v 5 ≠ q) (to : N (arg T.v 5) = some R) :
     e = [] ∧ ((∃ j, ∃ a : Word, arg T.v 3 ≤ R.len ∧ (a = 0 ∧ j = arg T.v 3 ∨ a ≠ 0 ∧ j < arg T.v 3 ∧ (T.v.rd (W (arg T.v 4 + 8 * j)) = false ∨ R.v.wr (W (R.at_ + 8 * j)) = false)) ∧
-        N' = (N.put q (some { T with v := T.v.back a })).put (arg T.v 5) (some ⟨got R.v T.v (arg T.v 4) R.at_ j, 0, 0⟩)) ∨
+        N' = (N.put q (some { T with v := T.v.back a })).put (arg T.v 5) (some ⟨got R.v T.v (arg T.v 4) R.at_ j, q + 1, 0⟩)) ∨
       ∃ a : Word, a ≠ 0 ∧ N' = N.put q (some { T with v := T.v.back a })) := by
   cases g with
   | own t' s => cases s <;> other_ t c r
@@ -967,6 +1044,13 @@ theorem Step.call3 (g : Step N q e N') (t : N q = some T) (c : T.v.calls) (r : T
   | sends t' _ _ _ to' _ _ _ b _ d => cases t.symm.trans t'; cases to.symm.trans to'; exact ⟨rfl, .inl ⟨_, _, b, d, rfl⟩⟩
   | sends_not t' _ _ _ a => cases t.symm.trans t'; exact ⟨rfl, .inr ⟨_, a, rfl⟩⟩
   | itself t' _ _ h => cases t.symm.trans t'; exact absurd h ne
+  | _ => other_ t c r
+/-- 11, who has sent the message -/
+theorem Step.call11 (g : Step N q e N') (t : N q = some T) (c : T.v.calls) (r : T.v.st.g 0 = 11) : e = [] ∧ N' = N.put q (some { T with v := T.v.back (W T.sender) }) := by
+  cases g with
+  | own t' s => cases s <;> other_ t c r
+  | more t' s => cases s <;> other_ t c r
+  | asks t' => cases t.symm.trans t'; exact ⟨rfl, rfl⟩
   | _ => other_ t c r
 /-- 7, 8 and 10: a character out, a character in, sleep -/
 theorem Step.call7 (g : Step N q e N') (t : N q = some T) (c : T.v.calls) (r : T.v.st.g 0 = 7) : e = [.out ((T.v.st.g 5).toNat % 256)] ∧ N' = N.put q (some { T with v := T.v.back 0 }) := by

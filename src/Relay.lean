@@ -240,7 +240,7 @@ theorem code_got {v v' : View} {b : Nat} {l : List Nat} (C : Code v b l) (hb : b
   show (if D ≤ (W (b + j)).toNat ∧ (W (b + j)).toNat < D + 8 * 1 then _ else _ : BitVec 8).toNat = y
   rw [if_neg (by rw [OneCpu.W_nat (by omega)]; omega)]; exact c2
 /-- **A message comes in**, wherever the second program is while its window is open, and whatever it says -/
-theorem K.letter {T : Task} {n j : Nat} {l : List Nat} {m : Nat → BitVec 8} (h : K T n l) (o : 0 < T.len) (jl : j ≤ T.len) : l = [] ∧ T.at_ = D ∧ T.len = 1 ∧ Has T.v ∧ ∀ l', Waits (T.deliver j m) l' → K (T.deliver j m) n l' := by
+theorem K.letter {T : Task} {n s j : Nat} {l : List Nat} {m : Nat → BitVec 8} (h : K T n l) (o : 0 < T.len) (jl : j ≤ T.len) : l = [] ∧ T.at_ = D ∧ T.len = 1 ∧ Has T.v ∧ ∀ l', Waits (T.deliver s j m) l' → K (T.deliver s j m) n l' := by
   have w : ∀ {l}, Waits T l → l = [] ∧ T.at_ = D ∧ T.len = 1 := fun h => by
     rcases h with ⟨c, a, _, b⟩ | ⟨a, _⟩ | ⟨a, _⟩
     · exact ⟨b, a, c⟩
@@ -255,12 +255,12 @@ theorem K.letter {T : Task} {n j : Nat} {l : List Nat} {m : Nat → BitVec 8} (h
   | c74 O h a => exact z h O fun l' w' => .c74 O w' a
   | c76 O h => exact z h O fun l' w' => .c76 O w'
   | _ => omega
-theorem K.mail {T : Task} {n : Nat} {l : List Nat} (h : K T n l) (o : 1 ≤ T.len) : l = [] ∧ T.at_ = D ∧ Has T.v ∧ ∀ v, word v < 256 → K ⟨got T.v v D D 1, 0, 0⟩ n [word v] := by
-  obtain ⟨a, b, _, H, k⟩ := h.letter (j := 1) (m := fun _ => 0) o o
+theorem K.mail {T : Task} {n s : Nat} {l : List Nat} (h : K T n l) (o : 1 ≤ T.len) : l = [] ∧ T.at_ = D ∧ Has T.v ∧ ∀ v, word v < 256 → K ⟨got T.v v D D 1, s + 1, 0⟩ n [word v] := by
+  obtain ⟨a, b, _, H, k⟩ := h.letter (s := s) (j := 1) (m := fun _ => 0) o o
   refine ⟨a, b, H, fun v g => ?_⟩
-  have := (h.letter (j := 1) (m := bytes v D) o o).2.2.2.2 [word v] (.inr (.inl (by rw [← got_deliver, b]; exact ⟨rfl, by rw [word_got]; exact g, by rw [word_got]⟩)))
+  have := (h.letter (s := s) (j := 1) (m := bytes v D) o o).2.2.2.2 [word v] (.inr (.inl (by rw [← got_deliver, b]; exact ⟨rfl, by rw [word_got]; exact g, by rw [word_got]⟩)))
   rwa [← got_deliver, b] at this
-theorem code_deliver {R : Task} {j b : Nat} {m : Nat → BitVec 8} {l : List Nat} (C : Code R.v b l) (hb : b + l.length ≤ D) (a : R.at_ = D) : Code (R.deliver j m).v b l := fun i y h => by
+theorem code_deliver {R : Task} {s j b : Nat} {m : Nat → BitVec 8} {l : List Nat} (C : Code R.v b l) (hb : b + l.length ≤ D) (a : R.at_ = D) : Code (R.deliver s j m).v b l := fun i y h => by
   have hD : D = 6291456 := rfl
   obtain ⟨c1, c2⟩ := C i y h
   have lt := (List.getElem?_eq_some_iff.1 h).1
@@ -667,7 +667,7 @@ theorem first_keeps : (pact q).Keeps n q where
     -- the other one is the second program: its window is where its word is
     obtain ⟨T2, n2, l2, t, C2, ip2, h2, _⟩ : Second γ (some R) := (if_pos e).mp ((if_neg ne).mp iR)
     cases t
-    obtain ⟨_, ta, H2, _⟩ := h2.mail a4
+    obtain ⟨_, ta, H2, _⟩ := h2.mail (s := 0) a4
     obtain ⟨rfl, rfl⟩ : a = 0 ∧ j = 1 := by
       rcases a6 with h | ⟨_, jl, h⟩
       · exact h
@@ -943,8 +943,8 @@ theorem serving_keeps {c n : Nat} : (lonely c).Keeps n c where
     obtain ⟨T, t, k, l, C, ip, h⟩ := i rfl
     cases t
     obtain ⟨_, a, _, _, w⟩ := h.letter (m := m) l0 jl
-    refine ⟨_, rfl, k, if word (R.deliver j m).v < 256 then [word (R.deliver j m).v] else [], code_deliver C (by decide) a, ip, w _ ?_⟩
-    by_cases lt : word (R.deliver j m).v < 256
+    refine ⟨_, rfl, k, if word (R.deliver p j m).v < 256 then [word (R.deliver p j m).v] else [], code_deliver C (by decide) a, ip, w _ ?_⟩
+    by_cases lt : word (R.deliver p j m).v < 256
     · rw [if_pos lt]; exact .inr (.inl ⟨rfl, lt, rfl⟩)
     · rw [if_neg lt]; exact .inr (.inr ⟨rfl, by omega, rfl⟩)
   begins := fun _ _ _ i _ => by obtain ⟨_, t, _⟩ := i rfl; cases t
@@ -1062,12 +1062,12 @@ theorem Ready.carry (R : Ready c v T) (ne : c ≠ q) (lx : x < 256) (lt : c < 16
     (fun i hi => ⟨by show v1.rd (W (arg v1 4 + i)) = true; rw [a4]; exact bytes B.2.2.2.1 i hi, by rw [a1]; exact bytes O.1.2 i hi⟩)
   rw [pair_first, show arg (Task.mk v1 0 0).v 5 = c from a5, pair_second ne, show arg (Task.mk v1 0 0).v 4 = D from a4, a1] at o
   obtain ⟨v2, s2, B2⟩ := sent B
-  have l2 := lift s2 (N := pair q (v1.back 0) c ⟨got T.v v1 D D 1, 0, 0⟩) (q := q) pair_q
+  have l2 := lift s2 (N := pair q (v1.back 0) c ⟨got T.v v1 D D 1, q + 1, 0⟩) (q := q) pair_q
   rw [pair_first] at l2
   obtain ⟨v3, s3, B3⟩ := writes (v := got T.v v1 D D 1) ⟨code_got C2 (by decide), ip2, O⟩ (word_got.trans wx) lx
-  have l3 := lift s3 (N := pair q v2 c ⟨got T.v v1 D D 1, 0, 0⟩) (q := c) (pair_c ne)
+  have l3 := lift s3 (N := pair q v2 c ⟨got T.v v1 D D 1, q + 1, 0⟩) (q := c) (pair_c ne)
   rw [pair_second ne] at l3
-  obtain ⟨T4, l4, a, b, d, e⟩ := opens (q := q) (v := v2) ne (T := ⟨v3, 0, 0⟩) rfl B3
+  obtain ⟨T4, l4, a, b, d, e⟩ := opens (q := q) (v := v2) ne (T := ⟨v3, q + 1, 0⟩) rfl B3
   exact ⟨v2, T4, ⟨B2, a, b, d, e⟩, (((l1.snoc o).trans l2).trans l3).trans l4⟩
 /-- the first program gets its page -/
 theorem prepares (C : Code v PB pb) (ip : v.ip = W (PB + 17)) (h0 : v.st.g 0 = W c) (lt : c < 16) (no : ∀ a : Word, a.toNat / 4096 = D / 4096 → v.rd a = false) : ∃ v', Solo.Steps v [] v' ∧ At1 c v' 48 := by

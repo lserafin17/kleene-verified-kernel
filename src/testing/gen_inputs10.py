@@ -195,5 +195,23 @@ for _ in range(200):
     W = lambda: C([0, 0, 1 | 1 << 34, 1 | 1 << 34, 1 | 1 << 34, 1 | 3 << 33, 1 | N(2**33) | 1 << 34] + ([1, 1 | 1 << 33, U()] if R() < .15 else []))
     q = N(16); o = [f'k 0 {q if R() < .95 else C([15, 16, 17, U()])}'] + [f'k {1 + i} {W()}' for i in range(16)] + [f'k {1 + q} {C([1, 1, 1, 1 | N(2**33), 1 | 1 << 33, 1 | 1 << 34, 0])}'] + [f't {i} {C([0, 1 + N(256), 1 + N(256)])}' for i in range(16)] + ['C 4096'] + [f'R {i} {N(2**47)}' for i in range(18)]
     out.append(' '.join(o + sum((C([call(10), call(10), call(10), call(9), ['T 1'], ['T 3'] + call(10), ['R 0 10', f'T {C([0, 0, 1, 2, 3, 4, U()])}'], [f'R 16 {C([2**47 - 1, 2**47, U()])}'] + call(10)]) for _ in range(C([1, 2, 5]))), [])))
+# programs that ask who has sent them a message (11): with windows open, used, closed by themselves, opened again; messages that arrive, that arrive in part, that are refused, and to oneself; senders that end and whose numbers are used again
+for _ in range(200):
+    pc = N(2**35) << 12; o = [f'B {pc}'] + call(1, 1 << 30, 1); n = 1
+    for _ in range(C([8, 30, 120])):
+        r = R()
+        if r < .18 and n < 16: o += call(0, N(2**35) << 12, C([pc, pc, pc, 0])); n += 1
+        elif r < .22: o += C([call(6), ['T 14']]); n = max(n - 1, 1)
+        elif r < .32: o += call(1, 1 << 30, 1)
+        elif r < .52: o += call(2, C([(1 << 30) + 8 * N(512), (1 << 30) + 8 * N(512), (1 << 30) + 4088, N(2**47), 2**47]), C([1, 1, 2, 4, 512, 0, 513])) + (call(11) if R() < .4 else [])
+        elif r < .74: o += [f'W {(1 << 30) + 8 * N(512)} {U()}'] + call(3, C([N(n + 1), N(n + 1), N(17)]), C([(1 << 30) + 8 * N(512), (1 << 30) + 4088]), C([1, 1, 2, 2, 9, 0]))
+        elif r < .92: o += call(11, U(), U(), U()) * C([1, 1, 2]) + (call(10) if R() < .2 else [])
+        else: o += C([['T 1'], ['T 3']]) * N(6)
+    out.append(' '.join(o + (call(11) + ['T 1']) * 3))
+# any words in `ready`, with any notes about windows, for all services that look at them or change them
+for _ in range(250):
+    W = lambda: C([0, 1, 1 | (16 + N(16)) << 35, 1 | (16 + N(16)) << 35, 1 | (16 + N(16)) << 35 | N(2**35), 1 | (16 + N(16)) << 35 | 1 << 34, 1 | (16 + N(16)) << 35 | 1 << 33, 1 | N(2**40), N(2**40), U()])
+    o = [f'k 0 {N(16)}'] + [f'k {1 + i} {W()}' for i in range(16)] + [f't {i} {C([0, 1 + N(256), 1 + N(256)])}' for i in range(16)] + [f't {32 + i} {C([0, 1, 2, 512])}' for i in range(16)] + ['C 4096'] + [f'R {i} {N(2**47)}' for i in range(18)]
+    out.append(' '.join(o + sum((C([call(11), call(11), call(11), call(10), call(9), call(6), call(2, 8 * N(2**44), N(514)), call(2, N(2**48), N(3)), call(3, N(17), 8 * N(2**44), C([0, 1, 2])), call(3, N(16), 8 * N(2**44), 1), call(0, N(2**47), N(2**47)), ['T 14'], ['T 1'], ['T 3']]) for _ in range(C([1, 2, 8]))), [])))
 wrap = lambda l: ' '.join(str(int(x) % 2**64) if x.isdigit() else x for x in l.split())     # an address plus something may be too large for a usize
 open('inputs10.txt', 'w').write('\n'.join(map(wrap, out)) + '\n')

@@ -488,20 +488,20 @@ theorem Fits.step (Y : Ready K p) (Ro : Roomy S0) (ng : NoGet K p) (F : Fits K p
         · -- it arrives
           obtain ⟨Z, c2, B2, L2⟩ := F.at_ to
           have bo : Z.box = .open_ := (win to c2).resolve_left (fun h => by omega) |>.1
-          have G3 := (B2.good L2).mailed Y bo (v := T.v) (by rw [wo]; exact l4)
+          have G3 := (B2.good L2).mailed (s := q) Y bo (v := T.v) (by rw [wo]; exact l4)
           rw [wo] at G3
-          have B3 : Body K p q0 (low (y.g 5)) ⟨got Rr.v T.v M M 1, 0, 0⟩ { Z with box := .full (low (y.g 4)) } := ⟨G3.k, G3.own, G3.codes, B2.first⟩
-          have ring := Mk.ring (low (y.g 5)) Rr ⟨got Rr.v T.v M M 1, 0, 0⟩ ne to (by rw [e]; exact put_same) (by show 0 ≠ Rr.len; omega)
+          have B3 : Body K p q0 (low (y.g 5)) ⟨got Rr.v T.v M M 1, q + 1, 0⟩ { Z with box := .full (low (y.g 4)) } := ⟨G3.k, G3.own, G3.codes, B2.first⟩
+          have ring := Mk.ring (low (y.g 5)) Rr ⟨got Rr.v T.v M M 1, q + 1, 0⟩ ne to (by rw [e]; exact put_same) (by show 0 ≠ Rr.len; omega)
           have hl2 := Mk.held_others (low (y.g 5)) ne (by rw [to]; nofun)
           have B1 : Body K p q0 q ⟨T.v.back 0, T.at_, T.len⟩ (X.did ⟨.send, low (y.g 5), low (y.g 4), 0⟩) := ⟨B.k, B.own, B.codes, B.first⟩
           have L1 : Lag p S0 ⟨T.v.back 0, T.at_, T.len⟩ (X.did ⟨.send, low (y.g 5), low (y.g 4), 0⟩) (b.up q) (b.note q) (b.held q) (n q) := by rw [hm]; exact .run z rfl (rts_back Rt) (w2 0 (by decide)) up (by show _ ≤ cap X + 2; omega)
-          obtain ⟨m', m1, L3⟩ : ∃ m', m' ≤ 1 ∧ Lag p S0 ⟨got Rr.v T.v M M 1, 0, 0⟩ { Z with box := .full (low (y.g 4)) } (b.up (low (y.g 5))) (b.note (low (y.g 5))) (b.held (low (y.g 5))) m' := by
+          obtain ⟨m', m1, L3⟩ : ∃ m', m' ≤ 1 ∧ Lag p S0 ⟨got Rr.v T.v M M 1, q + 1, 0⟩ { Z with box := .full (low (y.g 4)) } (b.up (low (y.g 5))) (b.note (low (y.g 5))) (b.held (low (y.g 5))) m' := by
             generalize n (low (y.g 5)) = k2 at L2
             cases L2 with
             | open_ _ Hr ml s no l2 =>
               obtain ⟨Rt2, ⟨y2, b2, m2, N2⟩, g52⟩ := Hr
-              have H2 : Hears p S0 ⟨got Rr.v T.v M M 1, 0, 0⟩ { Z with box := .full (low (y.g 4)) } := ⟨Rt2, ⟨y2, b2, m2, N2.other fun x e => if_neg (by omega)⟩, g52⟩
-              have ml2 : Mail ⟨got Rr.v T.v M M 1, 0, 0⟩ (.full (low (y.g 4))) := ⟨rfl, word_got.trans wo, l4⟩
+              have H2 : Hears p S0 ⟨got Rr.v T.v M M 1, q + 1, 0⟩ { Z with box := .full (low (y.g 4)) } := ⟨Rt2, ⟨y2, b2, m2, N2.other fun x e => if_neg (by omega)⟩, g52⟩
+              have ml2 : Mail ⟨got Rr.v T.v M M 1, q + 1, 0⟩ (.full (low (y.g 4))) := ⟨rfl, word_got.trans wo, l4⟩
               rcases s with s | s
               · have upd_ : a.up (low (y.g 5)) := Classical.byContradiction fun n => by
                   have ip := no n

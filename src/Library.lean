@@ -467,7 +467,7 @@ variable {N N' : Net} {q : Nat} {T : Task} {e : List Io}
 local macro "other_ " t:ident c:ident r:ident : tactic => `(tactic| (first
   | (cases Option.some.inj ($t |>.symm.trans ‹N q = some _›); first
       | exact absurd (($r).symm.trans ‹_›) (by decide)
-      | (exfalso; have h := ‹10 < arg _ 0›; unfold arg at h; rw [$r:ident] at h; revert h; decide)
+      | (exfalso; have h := ‹11 < arg _ 0›; unfold arg at h; rw [$r:ident] at h; revert h; decide)
       | (rename_i h _; exact absurd (View.calls_next $c) (by rw [h]; nofun))
       | (rename_i h; exact absurd (View.calls_next $c) (by rw [h]; nofun)))))
 /-- 6: it is over -/
@@ -480,7 +480,7 @@ theorem _root_.Many.Step.call6 (g : Step N q e N') (t : N q = some T) (c : T.v.c
 /-- 3, a message of one word, from the page for messages to that of the process `d`: it arrives exactly if that one has its window open -/
 theorem _root_.Many.Step.word {d : Nat} (g : Step N q e N') (t : N q = some T) (c : T.v.calls) (r : T.v.st.g 0 = 3) (z : T.len = 0) (a5 : arg T.v 5 = d) (a4 : arg T.v 4 = M) (a3 : arg T.v 3 = 1) (rd : ∀ i, i < 8 → T.v.rd (W (M + i)) = true)
     (to : ∀ R, N d = some R → R.len = 0 ∨ R.len = 1 ∧ R.at_ = M ∧ ∀ i, i < 8 → R.v.wr (W (M + i)) = true) :
-    e = [] ∧ ((∃ R, d ≠ q ∧ N d = some R ∧ R.len = 1 ∧ N' = (N.put q (some { T with v := T.v.back 0 })).put d (some ⟨got R.v T.v M M 1, 0, 0⟩)) ∨
+    e = [] ∧ ((∃ R, d ≠ q ∧ N d = some R ∧ R.len = 1 ∧ N' = (N.put q (some { T with v := T.v.back 0 })).put d (some ⟨got R.v T.v M M 1, q + 1, 0⟩)) ∨
       ∃ a : Word, a ≠ 0 ∧ a.toNat < 100 ∧ (d = q ∨ ∀ R, N d = some R → R.len = 0) ∧ N' = N.put q (some { T with v := T.v.back a })) := by
   cases g with
   | own t' s => cases s <;> other_ t c r
@@ -569,7 +569,7 @@ theorem Good.win (Y : Ready K p) {T : Task} {X : Actor} (G : Good K p S0 T X) : 
     | open_ => exact .inr ⟨rfl, w.1, w.2.1, fun i l => ((rich (Y.able G.k) R).m _ (by rw [OneCpu.W_nat (by omega)]; omega)).2⟩
     | full _ => exact .inl ⟨w.1, nofun⟩
 /-- **A message comes in** -/
-theorem Good.mailed (Y : Ready K p) {T : Task} {X : Actor} (G : Good K p S0 T X) (o : X.box = .open_) {v : View} (lt : word v.st.mem < 2 ^ 32) : Good K p S0 ⟨got T.v v M M 1, 0, 0⟩ { X with box := .full (word v.st.mem) } := by
+theorem Good.mailed {s : Nat} (Y : Ready K p) {T : Task} {X : Actor} (G : Good K p S0 T X) (o : X.box = .open_) {v : View} (lt : word v.st.mem < 2 ^ 32) : Good K p S0 ⟨got T.v v M M 1, s + 1, 0⟩ { X with box := .full (word v.st.mem) } := by
   have hM : M = 4325376 := rfl
   have hd : dat / 4096 = 1040 := rfl
   refine ⟨G.k, G.own, Codes.keep Y (fun y j => shelf_k G.k) G.codes fun a l => ⟨rfl, if_neg (by omega)⟩, ?_⟩
@@ -682,7 +682,7 @@ theorem Matches.step (g : Step N q e N') : ∃ C', CStep K (Poss p) C q (read e)
             rcases G2.win Y with ⟨z, _⟩ | ⟨h, _⟩
             · omega
             · exact h
-          have G3 := G2.mailed Y bo (v := T.v) (by rw [wo]; exact l4)
+          have G3 := G2.mailed (s := q) Y bo (v := T.v) (by rw [wo]; exact l4)
           rw [wo] at G3
           exact ⟨_, .sends c b ne c2 bo l4 (has_state (w' 0 (by decide))), (m.put (q := q) (T := ⟨T.v.back 0, T.at_, T.len⟩) (did z R G.codes (w' 0 (by decide)))).put G3⟩
         · refine ⟨_, .sends_not c b ?_ l4 (fun h => a0 (BitVec.eq_of_toNat_eq h)) l (has_state (w' a l)), m.put (did z R G.codes (w' a l))⟩

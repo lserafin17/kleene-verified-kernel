@@ -46,6 +46,8 @@ processes, page tables, messages, a scheduler, programs that sleep, a console an
   whatever the programs in it are: a program about which nothing is known may do anything to itself, and to others
   only send messages into windows that they have opened, so what is proved about one program in this way holds
   whoever the others are (`src/Strangers.lean`, `src/asm/KernelOpen.lean`);
+- a program that has got a message can ask the kernel who has sent it, and what it is told is true for every image,
+  whatever the programs in it are and whatever the message says (`src/Trap.lean`, `src/asm/KernelSigns.lean`);
 - trusted are, among other things: the translation from rustc's MIR (`src/mir2lean.py`), the models of the processor, of
   address translation and of the serial port, which were compared with QEMU, `objdump` or a real processor, that the
   linked file contains the bytes of the theorem, which is a comparison, and the loader.

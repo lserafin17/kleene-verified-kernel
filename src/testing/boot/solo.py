@@ -883,7 +883,7 @@ def strangers(n):
             build(page(FRIEND % m) + cb.ljust(4096, b"\0") + b"".join(pages), div, opt)
             want = bytes(97 + k % 26 for k in range(m)); open("serial.in", "wb").write(b""); q = run.Q(); t = time.time(); size = lambda: os.path.getsize("serial.out")
             while time.time() - t < (20 if silent else 90) and size() < m: time.sleep(0.05)
-            time.sleep(0.5); r = q.hmp("info registers"); w = struct.unpack("<131463Q", q.mem(run.sym("f65"), 131463 * 8)); q.close(); out = open("serial.out", "rb").read()
+            time.sleep(0.5); r = q.hmp("info registers"); w = struct.unpack("<131463Q", q.mem(run.sym("f67"), 131463 * 8)); q.close(); out = open("serial.out", "rb").read()
             there = w[131077] != 0 and w[131178:131180] == (0x600000, 256)                   # the process 1, with what it always has in rbx and rcx
             ok = (out == want if not silent else len(out) < m and want.startswith(out) and w[131109] == 0) and there and not run.ended(r); bad += not ok
             print("strangers, kernel optimized:", opt, "timer", div, "kinds", kinds, "and one that silences it;" if silent else ";", "it is there," if there else "IT IS GONE,", len(out), "of", m, "characters", "ok" if ok else "WRONG: " + repr(out[:60]), flush=True)

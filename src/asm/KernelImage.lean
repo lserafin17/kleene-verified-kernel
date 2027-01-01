@@ -23,12 +23,12 @@ namespace KernelRuns
 /-! ## The checks -/
 theorem spots_fine : spots.Fine 496 := by decide +kernel
 theorem Opt.spots_fine : Opt.spots.Fine 464 := by decide +kernel
-/-- the kernel's structure is number 65 of the program's names -/
-theorem heart_is : posToNat (kid (L0 ()) 1) = 65 := by decide +kernel
+/-- the kernel's structure is number 67 of the program's names -/
+theorem heart_is : posToNat (kid (L0 ()) 1) = 67 := by decide +kernel
 theorem fitsR (img : Nat → Nat) : okR (Linked.fits spots.T kvA (kvA + kvS)) (X86.Asmgen.transf_program (L9 img)) = true := by kernel_true
 theorem Opt.fitsR (img : Nat → Nat) : okR (Linked.fits Opt.spots.T kvA (kvA + kvS)) (X86.Asmgen.transf_program (L9 img)) = true := by kernel_true
-theorem gatesR (img : Nat → Nat) : okR (spots.gatesOK 65) (X86.Asmgen.transf_program (L9 img)) = true := by kernel_true
-theorem Opt.gatesR (img : Nat → Nat) : okR (Opt.spots.gatesOK 65) (X86.Asmgen.transf_program (L9 img)) = true := by kernel_true
+theorem gatesR (img : Nat → Nat) : okR (spots.gatesOK 67) (X86.Asmgen.transf_program (L9 img)) = true := by kernel_true
+theorem Opt.gatesR (img : Nat → Nat) : okR (Opt.spots.gatesOK 67) (X86.Asmgen.transf_program (L9 img)) = true := by kernel_true
 /-- only the program's variables -/
 def varsOf : Errors.res X86.Asm.program → Errors.res (RTL.program)
   | .OK p => .OK { prog_defs := p.prog_defs.filterMap fun d => match d.2 with | .Gvar v => some (d.1, .Gvar v) | _ => none, prog_public := [], prog_main := .xH }

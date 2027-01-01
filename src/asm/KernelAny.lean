@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
-  The running kernel (48 functions, compiled by the verified compiler) uses its return addresses for nothing but returning, without and with CompCert's optimizations, for every image of the first program.
+  The running kernel (50 functions, compiled by the verified compiler) uses its return addresses for nothing but returning, without and with CompCert's optimizations, for every image of the first program.
   This file depends on code under INRIA's non-commercial license (see ../README.md).
 
   Main theorems: `kernel_stills`, `kernel_covered` (computed checks: nothing but the two instructions for frames writes to rsp; every instruction is one of those that `Lower.lean` and `PlainCalls.lean` have on numbers, frames have the form of CompCert's, nobody calls the first function, and it doesn't end with a jump),

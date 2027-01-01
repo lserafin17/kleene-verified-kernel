@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
-  The running kernel (processes, system calls, interrupts, scheduler, console; 48 functions) as one
+  The running kernel (processes, system calls, interrupts, scheduler, console; 50 functions) as one
   given assembly program, without the assumption that compilation succeeds.
   This file depends on code under INRIA's non-commercial license (see ../README.md).
 
@@ -38,7 +38,7 @@ literal L4 := fun (img : Nat → Nat) => RTLgen.transl_program (L3 img) at (fun 
 literal L5 := fun (img : Nat → Nat) => Inlining.transf_program inlineCfg (L4 img) at (fun _ => 0) with gv
 literal L6 := fun (img : Nat → Nat) => Unusedglob.transform_program (Renumber.transf_program (L5 img)) at (fun _ => 0) with gv
 -- register allocation, six definitions at a time: at once it needs more than 6 GB of memory
-pieces A 6 9 := fun _ => Allocation.transf_fundef false cfg H.ra of L6 at (fun _ => 0) with gv
+pieces A 6 10 := fun _ => Allocation.transf_fundef false cfg H.ra of L6 at (fun _ => 0) with gv
 def L7 (img : Nat → Nat) : LTL.program := withDefs (L6 img) (A img)
 theorem L7.eq (img) : Allocation.transf_program false cfg H.ra (L6 img) = .OK (L7 img) := over_partial (A.eq img)
 literal L8 := fun (img : Nat → Nat) => Linearize.transf_program false H.en (Tunneling.tunnel_program (L7 img)) at (fun _ => 0) with gv

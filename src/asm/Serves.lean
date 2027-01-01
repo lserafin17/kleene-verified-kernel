@@ -47,6 +47,8 @@ def regOf (u : ULay) (b : Proc) (q i : Nat) : Nat := if b.cr3 = topOf u b q then
 /-- its window for a message, and how many words it has; the kernel's count of its frames -/
 def winAt (u : ULay) (b : Proc) (q : Nat) : Nat := kword u b (131092 + q)
 def winLen (u : ULay) (b : Proc) (q : Nat) : Nat := kword u b (131108 + q)
+/-- **who has used its window since it has opened it**: the number of a process, or 16: nobody.  The kernel has that in five bits of its word about the process -/
+def signer (u : ULay) (b : Proc) (q : Nat) : Nat := Trap.author (kword u b (131125 + q))
 def count (u : ULay) (b : Proc) (q : Nat) : Nat := kword u b (131447 + q)
 /-- none of the processes in `Q` runs.  (A condition on the step from `b` to `b'`, if a program runs in `b`) -/
 def Idle (u : ULay) (Q : Nat → Prop) (b _ : Proc) : Prop := ∀ q, Q q → ¬ Who u b q
@@ -68,6 +70,7 @@ structure Shown (u : ULay) (b : Proc) (m : Trap.Mach) : Prop where
   at_ : ∀ {q}, q < 16 → winAt u b q = Trap.buf 0 m.h q
   len : ∀ {q}, q < 16 → winLen u b q = Trap.len 0 m.h q
   num_ : ∀ {q}, q < 16 → count u b q = Trap.frames 0 m.h q
+  who_ : ∀ {q}, q < 16 → signer u b q = Trap.writer 0 m.h q
 theorem Mirror.shown {X : X86.PMem} {u : ULay} {b : Proc} {f : Word} {c : Cpu} {m : Trap.Mach} {H0 : FailKAT.Heap MIR.Val} (M : Mirror X u b f c) (F : Trap.Entry.Fine 0 X H0 c m) (h : b.prog = some f) : Shown u b m := by
   have eh : m.h = c.h := F.shows.h
   have w : ∀ i j, i < 131463 → i = j → kword u b i = num m.h j := fun i j hi e => by subst e; rw [eh]; have := M.same.words i hi; rwa [Nat.zero_add] at this
@@ -96,7 +99,7 @@ theorem Mirror.shown {X : X86.PMem} {u : ULay} {b : Proc} {f : Word} {c : Cpu} {
     constructor
     · intro e; have := congrArg BitVec.toNat e; rw [OneCpu.W_nat (small q l), hc] at this; omega
     · intro e; exact BitVec.eq_of_toNat_eq (by rw [OneCpu.W_nat (small q l), hc, e])
-  refine ⟨lv, fun q => ?_, fun {q i} l hi => ?_, cpu, fun {q} l va a => ?_, fun {q va} l hv => ?_, fun {q} hq => w _ _ (by omega) (by omega), fun {q} hq => w _ _ (by omega) (by omega), fun {q} hq => w _ _ (by omega) (by omega)⟩
+  refine ⟨lv, fun q => ?_, fun {q i} l hi => ?_, cpu, fun {q} l va a => ?_, fun {q va} l hv => ?_, fun {q} hq => w _ _ (by omega) (by omega), fun {q} hq => w _ _ (by omega) (by omega), fun {q} hq => w _ _ (by omega) (by omega), fun {q} hq => congrArg Trap.author (w _ _ (by omega) (by omega))⟩
   · constructor
     · intro ⟨a, x, e⟩
       rw [hc, c3 q a] at e
@@ -203,6 +206,14 @@ structure Serves (u : ULay) (t0 : TFull) : Prop where
   /-- **A message that can be delivered is**: the receiver is there, its window is large enough and it can write there, and the sender can read what it sends.  Then the answer is 0 -/
   arrives : ∀ {t t' q q'}, Asked u t0 t t' q 3 (· = q) → (t.x.p.st.g rdi).toNat = q' → q' ≠ q → Present u t.x.p q' → 0 < (t.x.p.st.g rdx).toNat → (t.x.p.st.g rdx).toNat ≤ winLen u t.x.p q' → (t.x.p.st.g rsi).toNat % 8 = 0 → (t.x.p.st.g rsi).toNat < 2 ^ 47 →
     (∀ i, i < (t.x.p.st.g rdx).toNat → sight u t.x.p q ((t.x.p.st.g rsi).toNat + 8 * i) ≠ none) → (∀ i, i < (t.x.p.st.g rdx).toNat → sight u t.x.p q' (winAt u t.x.p q' + 8 * i) .write ≠ none) → regOf u t'.x.p q 0 = 0
+  /-- **11, who has sent it**: the answer is the kernel's note about the window, and nothing else has changed -/
+  tells : ∀ {t t' q}, Asked u t0 t t' q 11 (· = q) → regOf u t'.x.p q 0 = signer u t.x.p q ∧ signer u t.x.p q ≤ 16 ∧ ∀ va a, Beside u t.x.p q va → sight u t'.x.p q va a = sight u t.x.p q va a
+  /-- **This note is right, whatever the message says**: the program `q` has sent a message, or a part of it, and neither of the two has run since; then the note about the receiver is `q` -/
+  signs : ∀ {t t' q q'}, Asked u t0 t t' q 3 (fun x => x = q ∨ x = q') → (t.x.p.st.g rdi).toNat = q' → Present u t.x.p q' → regOf u t'.x.p q 0 = 0 ∨ 5 < regOf u t'.x.p q 0 → signer u t'.x.p q' = q
+  /-- ... it stays, whatever the others do, as long as the process doesn't run -/
+  signed : ∀ {n t n' k' t' q}, RunsT u t0 n t → Passes u (Idle u (· = q)) t n' k' t' → n + n' < 2 ^ 64 → t.x.p.prog.isSome → t'.x.p.prog.isSome → Present u t.x.p q → winLen u t.x.p q = 0 → signer u t'.x.p q = signer u t.x.p q
+  /-- ... and while the window is open, it is 16 -/
+  unsigned : ∀ {n t q}, RunsT u t0 n t → n < 2 ^ 64 → t.x.p.prog.isSome → Present u t.x.p q → winLen u t.x.p q ≠ 0 → signer u t.x.p q = 16
   /-- **0, a new process**, which begins at the address in rdi with a copy of the page at the address in rsi.  For the caller: its memory is as it was, except in its window.  If there is a number for the new process, the addresses are in the lower half and the page is there, then the answer is this number: memory is never missing -/
   launches : ∀ {t t' q}, Asked u t0 t t' q 0 (· = q) → (∀ va a, Beside u t.x.p q va → sight u t'.x.p q va a = sight u t.x.p q va a) ∧
     ((t.x.p.st.g rdi).toNat < 2 ^ 47 → (t.x.p.st.g rsi).toNat < 2 ^ 47 → sight u t.x.p q (t.x.p.st.g rsi).toNat ≠ none → (∃ q', q' < 16 ∧ ¬ Present u t.x.p q') → regOf u t'.x.p q 0 < 16)
@@ -320,6 +331,37 @@ theorem Begun.serves (Bg : Begun cf N img p X u y t0) : Serves u t0 where
     rw [Sh.len l.1] at n1
     rw [Sh.at_ l.1] at wr
     exact Trap.sends_works Rc r low st nr ne l n0 n1 al hv (fun i hi => Sh.sees_ r.1 _ _ ▸ rd i hi) fun i hi => Sh.sees_ l _ _ ▸ wr i hi
+  tells := fun {t t' q} A => by
+    obtain ⟨m, m1, m', Sh, Rc, r, low, nr, st, Sh', Aw⟩ := Bg.asked A (by decide)
+    have l1 := (Trap.trap_keeps Rc r.1 (.inr (Trap.goes_on low (by omega))) st).1
+    obtain ⟨_, g, _, _, _, _, v⟩ := Sh'.stays (Rc.next st) l1 (Aw q rfl)
+    obtain ⟨a1, _, _, k⟩ := Trap.call_tells Rc r low st nr
+    obtain ⟨_, k1, k2, k3⟩ := (k q).2 r.1
+    rw [g 0 (by decide), Sh.who_ r.1.1]
+    exact ⟨a1, Trap.writer_le Rc r.1, fun va a o => by
+      rw [v va a (by rw [show Trap.buf 0 m1.h q = Trap.buf 0 m.h q from k1, show Trap.len 0 m1.h q = Trap.len 0 m.h q from k2, ← Sh.at_ r.1.1, ← Sh.len r.1.1]; exact o), k3, Sh.sees_ r.1]⟩
+  signs := fun {t t' q q'} A to pr ok => by
+    obtain ⟨m, m1, m', Sh, Rc, r, low, nr, st, Sh', Aw⟩ := Bg.asked A (by decide)
+    have nE := Trap.goes_on (r := m.r) low (by omega)
+    have l1 := (Trap.trap_keeps Rc r.1 (.inr nE) st).1
+    rw [(Sh'.stays (Rc.next st) l1 (Aw q (.inl rfl))).2.1 0 (by decide)] at ok
+    have to : m.r 5 = q' := (Sh.reg rdi).symm.trans to
+    have M : Trap.Mails 0 q q' m (.trap 0) m1 := ⟨rfl, r, nr, to, low, ok⟩
+    have l := (Sh.there _).1 pr
+    have l' := (Trap.ends_itself Rc l st M.stays).1
+    obtain ⟨S, K, I, _⟩ := Rc.inv
+    rw [Sh'.who_ l.1, Trap.away_writer (Rc.next st) l' (Trap.mails_shuts Rc st M).2 (Aw _ (.inr rfl))]
+    exact (Trap.writer_step I l st M.stays).1 q M
+  signed := fun {n t n' k' t' q} R P big h h' pr z => by
+    obtain ⟨m, m', Sh, Rc, Sh', A⟩ := Bg.rests_ R P big h h'
+    have l := (Sh.there q).1 pr
+    rw [Sh'.who_ l.1, Sh.who_ l.1]
+    exact Trap.away_writer Rc l ((Sh.len l.1).symm.trans z) (A q rfl)
+  unsigned := fun {n t q} R big h pr z => by
+    obtain ⟨m, Sh, Rc, _⟩ := Bg.shows R big h
+    have l := (Sh.there q).1 pr
+    rw [Sh.who_ l.1]
+    exact Trap.open_nobody Rc l (fun e => z ((Sh.len l.1).trans e))
   launches := fun {t t' q} A => by
     obtain ⟨m, m1, m', Sh, Rc, r, low, nr, st, Sh', Aw⟩ := Bg.asked A (by decide)
     have l1 := (Trap.trap_keeps Rc r.1 (.inr (Trap.goes_on low (by omega))) st).1

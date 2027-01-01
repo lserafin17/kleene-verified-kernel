@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
-  A bound for the stack of the running kernel (48 functions, compiled by the verified compiler), without and with
+  A bound for the stack of the running kernel (50 functions, compiled by the verified compiler), without and with
   CompCert's optimizations, for every image of the first program.
   This file depends on code under INRIA's non-commercial license (see ../README.md).
 

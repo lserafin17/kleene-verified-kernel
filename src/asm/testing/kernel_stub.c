@@ -18,7 +18,7 @@ static uint64_t word(void) {
     default: return 0x10000000 + rnd() % 8 * 4096;
   }
 }
-uint64_t f66(uint64_t *k, uint64_t c) {
+uint64_t f68(uint64_t *k, uint64_t c) {
   uint64_t *f = k + 131141;
   if (left-- <= 0) return 2;                       /* only errors now, so that every process ends */
   for (int i = 0; i < 18; i++) f[i] = word();
@@ -27,6 +27,6 @@ uint64_t f66(uint64_t *k, uint64_t c) {
   return rnd() % 16 ? (rnd() % 4 ? 0 : 1) : 2;
 }
 int left = 0;
-void f67(uint64_t c) { }
-uint64_t f68(void) { return rnd() % 257; }
-void f69(void) { }
+void f69(uint64_t c) { }
+uint64_t f70(void) { return rnd() % 257; }
+void f71(void) { }

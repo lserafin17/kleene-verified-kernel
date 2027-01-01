@@ -150,7 +150,7 @@ def writer(rng, i, n):
     """writes `n` random characters whose upper two bits are `i`, one by one, with system call 7, and garbage in the rest of rdi; every register but rax must be kept"""
     text = bytes(i << 6 | rng.getrandbits(6) for _ in range(n))
     s = f"movq $text, %rbx; movl ${n}, %r12d\n1: movabs ${rng.getrandbits(56) << 8}, %rdi; movb (%rbx), %dil; movq %rdi, %r13; movq $7, %rax; int $0x80\n" + check(0)
-    s += f"cmpq %rdi, %r13; jne 9f; incq %rbx; decl %r12d; jnz 1b\n" + sysc(9) + check(16) + sysc(11) + check(99) + done("0x600d") + "9:\n" + done("0xbad")
+    s += f"cmpq %rdi, %r13; jne 9f; incq %rbx; decl %r12d; jnz 1b\n" + sysc(9) + check(16) + sysc(12) + check(99) + done("0x600d") + "9:\n" + done("0xbad")
     return s + "text: .byte " + ",".join(map(str, text)) + "\n", text
 def parent(rng, n):
     """starts `n` processes from its own page, several at a time, which end in different ways, some after a while, and one kind starts another process before; asks again and again which are over, and must be told about each of its own once, and about no
@@ -229,6 +229,21 @@ def rester(i, to, words, most):
     for j, x in enumerate(words): s += f"movabs ${x}, %rax; movq %rax, ({D+0x400+8*j})\n"
     s += "3:\n" + sysc(3, to, D + 0x400, 8) + "cmpq $5, %rax; je 3b\n" + check(0)
     return s + done("0x600d") + "9:\n" + done("0xbad")
+def server(toks, total):
+    """accepts `total` messages of two words: a number, with which the sender always lies about who it is, and the token of the sender, which the server knows.  Asks the kernel who has sent each of them (11), before it comes, when it is there, and once more; then closes its window itself, and sends itself a message"""
+    s = f"movq ${total}, %r15\n" + sysc(11) + check(0) + "1:\n" + f"movq $0, ({D+0x800}); movq $0, ({D+0x808})\n" + sysc(2, D + 0x800, 2) + check(0) + f"movq ({D+0x808}), %rbx\n" + sysc(11)
+    s += f"cmpq $16, %rax; ja 9f; je 2f; cmpq $0, ({D+0x808}); je 9f; jmp 3f\n2: cmpq $0, %rbx; jne 9f\n"     # 16: nothing had come before; else something is there
+    s += f"3: cmpq $0, ({D+0x808}); jne 4f; movq $10, %rax; int $0x80; cmpq $1, %rax; ja 9f; jmp 3b\n4:\n" + sysc(11) + "cmpq $16, %rax; jae 9f; movq %rax, %r12; movabs $tok, %rbx; movq (%rbx,%rax,8), %rcx\n"
+    s += f"cmpq $0, %rcx; je 9f; cmpq %rcx, ({D+0x808}); jne 9f; cmpq %rax, ({D+0x800}); je 9f\n" + sysc(11) + "cmpq %rax, %r12; jne 9f\ndecq %r15; jnz 1b\n"
+    s += sysc(2, D + 0x800, 0) + check(0) + sysc(11) + check(16) + sysc(2, D + 0x800, 1) + check(0) + sysc(11) + check(16) + sysc(3, 1, D + 0x400, 1) + check(0) + sysc(11) + check(1) + done("0x600d") + "9:\n" + done("0xbad")
+    return s + "tok: .quad " + ",".join(str(toks.get(i, 0)) for i in range(16)) + "\n"
+def liar(rng, me, n, tok):
+    """sends n messages to the process 1, and says each time that it is somebody else.  The last one that has used its own window was the first process, when it was loaded"""
+    s = sysc(11) + check(0) + f"movabs ${tok}, %rax; movq %rax, ({D+0x408})\n"
+    for _ in range(n):
+        s += f"movq ${rng.choice([x for x in range(17) if x != me])}, %rax; movq %rax, ({D+0x400})\nmovl ${rng.choice([1, 1, 500, 20000])}, %ecx; 1: decl %ecx; jnz 1b\n"
+        s += "3:\n" + sysc(3, 1, D + 0x400, 2) + "cmpq $5, %rax; je 3b\n" + check(0)
+    return s + sysc(11) + check(0) + done("0x600d") + "9:\n" + done("0xbad")
 def evil(code): return "movq $0x800000, %rsp\n" + code + "\n" + done("0xbad")
 def privileged(rng):
     """flags that a program can't change stay as they are, also through the kernel"""
@@ -261,6 +276,9 @@ def scenario(name, seed):
     if name in ("rest", "announce"):         # the same, but nobody stays awake: when all sleep, the kernel waits until something is typed.  In `announce` the last one that is awake never reads: the others have to be woken by the port
         n = rng.randrange(1, 5); ws = [[rng.getrandbits(64) | 1 for _ in range(8)] for _ in range(n)]; most = len(incoming(n, seed)) + n + 5
         return [(sleepy(n, 2 * most, True, 50000 if name == "announce" else 0), 0x600d, sum(map(sum, ws)) % 2**64)] + [(rester(i, 1, ws[i], most), 0x600d, ("reads", n, seed)) for i in range(n)]
+    if name == "who":          # a server that asks who has sent each message, and up to five programs that lie about it
+        n = rng.randrange(1, 6); k = [rng.choice([1, 5, 12]) for _ in range(n)]; toks = {i + 2: rng.getrandbits(63) | 1 for i in range(n)}
+        return [(server(toks, sum(k)), 0x600d, None)] + [(liar(rng, i + 2, k[i], toks[i + 2]), 0x600d, None) for i in range(n)]
     if name == "stop": return [(evil(rng.choice(list(EVIL.values()))), 0, None) for _ in range(2)]     # everything is over soon
     if name.startswith("evil"):
         ks = list(EVIL)[int(name[4:]) * 6:][:6]

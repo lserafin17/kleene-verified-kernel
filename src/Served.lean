@@ -9,7 +9,7 @@
     Part 2  what stays of a process that does nothing: its window too (`away_window`)
     Part 3  paths of the machine of UserCode.lean on which some processes don't run, from a call of the kernel on, or from any moment (`user_called`, `user_rests`)
     Part 4  the page tables of any process, not only of the one that runs, as bytes (`sight_same`, `lacks_same`)
-    Part 5  an example: in the running system there are states with all the hypotheses of `sends_works`, and the word arrives (`message_there`)
+    Part 5  an example: in the running system there are states with all the hypotheses of `sends_works`, and the word arrives (`message_there`); then the other one learns who has sent it (`sender_there`)
 
   asm/Serves.lean carries all this to the kernel in the finished file.
 -/
@@ -291,6 +291,20 @@ theorem away_window (R : Reached p X H0 s) {q : Nat} (l : live p s.h q) (A : Awa
     have e1 : num s1.h (p + 131092 + q) = num s.h (p + 131092 + q) := by rw [I1.sys.buf lS.1, I.sys.buf lS.1, k0.buf]
     have e2 : num s1.h (p + 131108 + q) = num s.h (p + 131108 + q) ∨ num s1.h (p + 131108 + q) = 0 := by rw [I1.sys.len lS.1, I.sys.len lS.1]; exact k0.len
     exact ⟨a1.trans e1, by omega⟩
+/-- **Who has closed its window, stays noted** as long as it does nothing: nobody can use a window that is closed -/
+theorem away_writer (R : Reached p X H0 s) {q : Nat} (l : live p s.h q) (z : len p s.h q = 0) (A : Away p q s s') : writer p s'.h q = writer p s.h q := by
+  induction A with
+  | nil => rfl
+  | @cons s a s1 s' m n _ ih =>
+    have no : Running p s q → a ≠ .trap 0 ∧ ∀ why, a = .trap why → ¬ Ended why s.r := fun r => by
+      obtain ⟨b, lo⟩ := n.resolve_left fun h => h r
+      exact ⟨fun e => by subst e; exact absurd (beat_iff.1 b) (by decide), fun why e => by subst e; exact tick ⟨beat_iff.1 b, lo⟩⟩
+    have nq : ¬ Quits p q s a := fun ⟨r, w, e, E⟩ => (no r).2 w e E
+    have nO : ¬ Opens p q s a s1 := fun h => (no h.2.1).1 h.1
+    obtain ⟨S, K, I, _⟩ := R.inv
+    refine (ih (R.next m) (ends_itself R l m nq).1 (shut_stays R l m nO z)).trans ((writer_step I l m nq).2.2 (fun h => ?_) nO)
+    obtain ⟨c, M⟩ := sends_iff.1 h
+    exact (mails_shuts R m M).1 z
 /-- a closed window excludes no address -/
 theorem outside_closed (b va : Nat) : Outside b 0 va := by unfold Outside; omega
 /-- **A process whose window is closed finds everything as it was**, however long the others run -/
@@ -385,7 +399,7 @@ theorem frozen_timer (R : Reached p X H0 s) (low : s.r 16 < 2 ^ 47) (H : Step p 
   obtain ⟨S', K1, n, I', eX, _, D, _, _⟩ := I.trap H
   have lS := I.live.1 l
   obtain rfl : S' = S := by
-    rcases D with ⟨h, _⟩ | ⟨_, _, rfl, _⟩ | ⟨E, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
+    rcases D with ⟨h, _⟩ | ⟨_, _, rfl, _⟩ | ⟨E, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
     · cases h.1
     · rfl
     · exact absurd E (tick ⟨.inl rfl, low⟩)
@@ -513,6 +527,47 @@ theorem message_there (p : Nat) (X : PMem) (img : Nat → Nat) (h : ∀ i, i < 8
   have m := (A.2.2 ok).2.2.2.2.2.1 0 (by decide)
   obtain ⟨v, ev⟩ := Option.ne_none_iff_exists'.1 yq
   exact ⟨sa, sb, q, c, v, Ra, ra, ea, ne, la, d4.trans wa, d5.trans wl, Ha, ok, ev, (d3 _ _).trans z8, m.2.trans ev⟩
+/-- while the programs only compute and the timer ticks, nothing happens to a window -/
+theorem beats_untouched {q : Nat} : ∀ (n : Nat) {s s' : Mach} {bs cs : List Act}, beats n = bs ++ cs → Life p s bs s' → Untouched p q s s'
+  | 0, s, s', bs, cs, h, L => by
+    obtain rfl : bs = [] := (List.append_eq_nil_iff.1 h.symm).1
+    cases L; exact .nil
+  | n + 1, s, s', bs, cs, h, L => by
+    have glue : ∀ {s1 s2 : Mach} {a}, Step p s1 a s2 → ¬ Quits p q s1 a → a ≠ .trap 0 → ∀ {s3}, Untouched p q s2 s3 → Untouched p q s1 s3 := fun m n0 n1 s3 U => by
+      induction U with
+      | nil => exact .step .nil m n0 (fun h => n1 h.1) fun h => n1 h.1
+      | step _ st a b c ih => exact .step ih st a b c
+    cases L with
+    | nil => exact .nil
+    | @cons _ a s1 as _ m L =>
+      injection h with e h
+      subst e
+      have r1 : s1.r = fun _ => 0 := by cases m; rfl
+      refine glue m (fun ⟨_, _, e, _⟩ => by cases e) nofun ?_
+      cases L with
+      | nil => exact .nil
+      | @cons _ a s2 as _ m' L =>
+        injection h with e h
+        subst e
+        refine glue m' (fun ⟨_, w, e, E⟩ => ?_) (fun e => by injection e with e; cases e) (beats_untouched n h L)
+        rw [r1] at E
+        exact tick (r := fun _ => 0) ⟨.inl rfl, by decide⟩ ((show w = 1 by injection e with e; exact e.symm) ▸ E)
+/-- **... and the receiver learns who has sent it**: in the running system there are states with all the hypotheses of `tells_sender`.  After the message of `message_there` the other program gets its turn, asks with service 11, and finds the number of the first one -/
+theorem sender_there (p : Nat) (X : PMem) (img : Nat → Nat) (h : ∀ i, i < 8192 → img i < 2 ^ 64) : ∃ s0 s1 s s' q c, Reached p X (image p img) s0 ∧ Step p s0 (.trap 0) s1 ∧ Mails p q c s0 (.trap 0) s1 ∧ c ≠ q ∧ Reached p X (image p img) s ∧ Running p s c ∧ s.r = regs4 11 0 0 0 ∧
+    Step p s (.trap 0) s' ∧ reg p s' c 0 = q := by
+  obtain ⟨s0, s1, q, c, v, R, r, e, ne, lc, _, _, H, ok, _⟩ := message_there p X img h
+  have M : Mails p q c s0 (.trap 0) s1 := ⟨rfl, r, by rw [e]; rfl, by rw [e]; rfl, by rw [e]; show 0 < 2 ^ 47; decide, .inl ok⟩
+  have l1 := (ends_itself R lc H M.stays).1
+  have w := wakes R H (.inr (.inl (sends_iff.2 ⟨q, M⟩))) l1
+  have R1 := R.next H
+  obtain ⟨_, L⟩ := beats_live 15 R1 l1
+  obtain ⟨bs, cs, s2, hb, L, r2⟩ := turn R1 l1 w L (Nat.le_of_eq (beats_traps 15).symm)
+  obtain ⟨R2, _, W⟩ := (beats_untouched (q := c) 15 hb L).writer R1 l1
+  obtain ⟨s3, s4, R3, r3, e3, h3, _, H3, _⟩ := calls_with R2 r2 11 0 0 0 (by decide) (by decide) (by decide)
+  refine ⟨s0, s1, s3, s4, q, c, R, H, M, ne, R3, r3, e3, H3, ?_⟩
+  obtain ⟨S, K, I, _⟩ := R.inv
+  rw [(call_tells R3 r3 (by rw [e3]; show 0 < 2 ^ 47; decide) H3 (by rw [e3]; rfl)).1, h3, W]
+  exact (writer_step I lc H M.stays).1 q M
 end
 end MIR.Calls.Paging.Process.Trap
 #print axioms MIR.Calls.Paging.Process.Trap.maps_all
@@ -527,3 +582,4 @@ end MIR.Calls.Paging.Process.Trap
 #print axioms OneCpu.sight_same
 #print axioms OneCpu.lacks_same
 #print axioms MIR.Calls.Paging.Process.Trap.message_there
+#print axioms MIR.Calls.Paging.Process.Trap.sender_there

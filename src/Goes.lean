@@ -166,7 +166,7 @@ theorem Matches.next (m : Matches K p S0 N C) (c : C q = some X) (b : X.box = .s
     have o := Step.sends (j := 1) (a := 0) t (D.calls C0 ip (by decide +kernel) (by decide +kernel)) g0 (by rw [a5]; exact ne) (by rw [a5]; exact to) (by rw [a4]; decide) (by rw [a4]; decide) (by rw [a3]; decide) (by rw [a3, rl]; exact Nat.le_refl _) (by decide) (.inl ⟨rfl, a3.symm⟩)
       (fun i hi => ⟨by rw [a4]; exact (ri.m _ (by rw [OneCpu.W_nat (by omega)]; omega)).1, by rw [ra]; exact rw_ i hi⟩)
     rw [a5, a4, ra] at o
-    have G3 := G2.mailed Y oz (v := T.v) (by rw [wo]; exact l4)
+    have G3 := G2.mailed (s := q) Y oz (v := T.v) (by rw [wo]; exact l4)
     rw [wo] at G3
     exact ⟨_, _, s1.snoc o, rfl, rfl, (m1.put (q := q) (T := ⟨T.v.back 0, T.at_, T.len⟩) (did z R G.codes (after_send D H ri r8 Nr B ip (by decide)))).put G3⟩
   | start =>

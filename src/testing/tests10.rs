@@ -414,6 +414,7 @@ pub fn serve(k: &mut Kernel, me: usize, nr: usize, x: usize, y: usize, z: usize)
 /// that isn't canonical.  A process that ends is noted for the one that has started it, which can ask with service 9 (`ended`).
 /// With service 10 a program sleeps (`nap`), until its window has been closed by a message, or some process is over, or the port has interrupted,
 /// because a character is there.
+/// With service 11 it asks who has used its window since it opened it with service 2 (`sender`); `sign` keeps that up to date.
 /// The answer is that of `resume`
 pub fn trap(k: &mut Kernel, why: usize) -> usize {
     let me = k.cur;
@@ -431,14 +432,19 @@ pub fn trap(k: &mut Kernel, why: usize) -> usize {
     } else if why == 0 && k.frame[0] == 10 {
         let r = nap(k, me);
         k.regs[me * 18] = r;
+    } else if why == 0 && k.frame[0] == 11 {
+        let r = sender(k, me);
+        k.regs[me * 18] = r;
     } else if why == 0 {
         let nr = k.frame[0];
         let x = k.frame[5];
         let r = serve(k, me, nr, x, k.frame[4], k.frame[3]);
         k.regs[me * 18] = r;
         if nr == 0 { if r < 16 { start(k, r, x); adopt(k, me, r); } }
-        // the window of `x` is closed now
-        if nr == 3 { if r == 0 || r > 5 { wake(k, x, x + 1); } }
+        // the window of `me` is open now, and nobody has used it
+        if nr == 2 { if r == 0 { sign(k, me, 16); } }
+        // the window of `x` is closed now, by `me`
+        if nr == 3 { if r == 0 || r > 5 { wake(k, x, x + 1); sign(k, x, me); } }
     } else if why == 3 {
         wake(k, 0, 16);
     }
@@ -542,6 +548,14 @@ pub fn nap(k: &mut Kernel, me: usize) -> usize {
     if pick(k, me) == me { return 1; }
     k.ready[me] = w | 17179869184;
     0
+}
+/// process `c` has used the window of process `q`, and has closed it by that; or `q` has opened it, and then `c` is 16
+pub fn sign(k: &mut Kernel, q: usize, c: usize) {
+    k.ready[q] = (k.ready[q] & 34359738367) | ((c ^ 16) << 35);
+}
+/// service 11: the number of the process that has used the window of `me` since `me` has opened it; 16 if nobody has
+pub fn sender(k: &Kernel, me: usize) -> usize {
+    (k.ready[me] >> 35) ^ 16
 }
 
 fn main() {

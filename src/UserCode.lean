@@ -767,7 +767,7 @@ end
 section
 variable {p : Nat} {X : PMem} {H0 : Heap Val} {m : Mach}
 /-- the words about the processes are small -/
-theorem reached_marks (R : Reached p X H0 m) : ∃ S K, Inv p H0 m S K ∧ ∀ q, q < 16 → K.ready q < 2 ^ 35 :=
+theorem reached_marks (R : Reached p X H0 m) : ∃ S K, Inv p H0 m S K ∧ ∀ q, q < 16 → K.ready q < 2 ^ 40 :=
   let ⟨S, K, I, _⟩ := R.inv; ⟨S, K, I, fun q l => (I.ok.word q l).1⟩
 theorem arr_fit {a n : Nat} {f : Nat → Nat} {h : Heap Val} {i : Nat} (hf : ∀ j, j < n → f j < 2 ^ 64) (l : a ≤ i) (r : a + n ≤ i → ∃ k : Nat, h (.ptr i) = some (.int k) ∧ k < 2 ^ 64) :
     ∃ k : Nat, arr a n (fun j => (f j : Int)) h (.ptr i) = some (.int k) ∧ k < 2 ^ 64 := by

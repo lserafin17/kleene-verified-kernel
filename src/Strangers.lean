@@ -74,7 +74,7 @@ theorem stranger_call (R : Reached 0 X H0 m) (r : Running 0 m q) (nk : ¬ (task 
       by_cases l : live 0 m.h x
       · obtain ⟨a, _, b, _⟩ := undisturbed R1 l (.cons st (.inl fun h => ne (runs_one R1 r' h)) .nil)
         obtain ⟨c1, d, f⟩ := same x l
-        exact (net_twin (m := { m with r := r1 }) l ⟨a, b, c1, d, f⟩).trans (net_regs fun h => ne (runs_one R r h))
+        exact (net_twin (m := { m with r := r1 }) l ⟨a, b, c1, d, f, writer_twin R1 st l (fun h => ne (runs_one R1 r' h)) f⟩).trans (net_regs fun h => ne (runs_one R r h))
       · rw [net_dead l]
         refine net_dead fun l' => ?_
         obtain ⟨_, _, _, a, _⟩ := born R1 (q := x) l st l'
@@ -89,10 +89,14 @@ theorem stranger_call (R : Reached 0 X H0 m) (r : Running 0 m q) (nk : ¬ (task 
         have n : ¬ m.c = cr3 0 m.h (r1 5) := fun e => c (runs_one R r ⟨lx, e⟩)
         exact (if_neg n).trans (if_neg n).symm
       have to : net m (r1 5) = some ⟨viewOf (reg 0 m (r1 5)) (mem m (r1 5)), buf 0 m.h (r1 5), len 0 m.h (r1 5)⟩ := by
-        rw [net_live lx]; unfold task Task.window; rw [if_neg (by omega)]
-      have B : net m1 (r1 5) = some (Task.deliver ⟨viewOf (reg 0 m (r1 5)) (mem m (r1 5)), buf 0 m.h (r1 5), len 0 m.h (r1 5)⟩ j fun k => byteOf (mem m1 (r1 5) (buf 0 m.h (r1 5) + k) .read) (W (buf 0 m.h (r1 5) + k))) := by
-        rw [net_live lt1]; unfold task Task.window; rw [z, if_pos rfl]
-        refine congrArg (fun v => some (Task.mk v 0 0)) (view_eq (st_eq (funext fun i => ?_) ?_ (funext fun a => ?_)) ?_ (funext fun a => ?_) (funext fun a => ?_) (funext fun a => ?_))
+        rw [net_live lx]; unfold task slot spot; rw [if_neg (by omega)]
+      have B : net m1 (r1 5) = some (Task.deliver ⟨viewOf (reg 0 m (r1 5)) (mem m (r1 5)), buf 0 m.h (r1 5), len 0 m.h (r1 5)⟩ q j fun k => byteOf (mem m1 (r1 5) (buf 0 m.h (r1 5) + k) .read) (W (buf 0 m.h (r1 5) + k))) := by
+        have w : writer 0 m1.h (r1 5) = q := by
+          obtain ⟨S, K, I, _⟩ := R1.inv
+          have M := mails_of R1 r' lo st n3 lt' (by show len 0 m.h (r1 5) ≠ 0; omega) z
+          exact (writer_step I lt' st M.stays).1 q M
+        rw [net_live lt1]; unfold task slot spot; rw [z, if_pos rfl, w, show (q + 1) % 17 = q + 1 by have := r.1.1; omega]
+        refine congrArg (fun v => some (Task.mk v (q + 1) 0)) (view_eq (st_eq (funext fun i => ?_) ?_ (funext fun a => ?_)) ?_ (funext fun a => ?_) (funext fun a => ?_) (funext fun a => ?_))
         · exact congrArg W ((rt _ (by omega)).trans (rgs _))
         · exact congrArg (fun x => flagsOf (W x)) ((rt 17 (by decide)).trans (rgs _))
         · by_cases h : buf 0 m.h (r1 5) ≤ a.toNat ∧ a.toNat < buf 0 m.h (r1 5) + 8 * j
@@ -131,8 +135,11 @@ theorem stranger_call (R : Reached 0 X H0 m) (r : Running 0 m q) (nk : ¬ (task 
       have z := z c
       generalize reg 0 m1 q 0 = i at *
       have B : net m1 i = some (child (r1 5) (bytes (viewOf r1 (mem { m with r := r1 } q)) (r1 4 / 4096 * 4096))) := by
-        rw [net_live li]; unfold task Task.window
-        rw [z, if_pos rfl, ← newborn_child, ← view_newborn hy V f W']
+        have w : writer 0 m1.h i = 16 := by
+          obtain ⟨S, K, I, _⟩ := R1.inv
+          unfold writer; rw [mark_born I (q := i) n1 st li]; rfl
+        rw [net_live li]; unfold task slot spot
+        rw [z, if_pos rfl, w, ← newborn_child, ← view_newborn hy V f W']
       refine ⟨[], ?_, silent (by omega) (by omega)⟩
       have := Act.starts (o := net m1 q) (pc := r1 5) (m := bytes (viewOf r1 (mem { m with r := r1 } q)) (r1 4 / 4096 * 4096)) t nk c (net_dead n1)
       rw [← B] at this

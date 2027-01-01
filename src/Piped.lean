@@ -559,7 +559,7 @@ theorem Inv.lone (C : Code v base l1) (h : First l1 l2 rd1 B1 s0 v none []) (r1 
     · rw [alone_put]; exact go C' (.child R w')
 omit S in
 /-- the word that the second program finds when a message comes in -/
-theorem Second.mailed (h : Second l2 rd2 B2 s0 T A2 x) (o : 1 ≤ T.len) (C2 : Code T.v base l2) (b : word v.st.mem < 256) : x = [] ∧ T.at_ = M ∧ (∀ j, j < 8 → T.v.wr (W (M + j)) = true) ∧ Code (got T.v v M M 1) base l2 ∧ Second l2 rd2 B2 s0 ⟨got T.v v M M 1, 0, 0⟩ A2 [word v.st.mem] := by
+theorem Second.mailed {y : Nat} (h : Second l2 rd2 B2 s0 T A2 x) (o : 1 ≤ T.len) (C2 : Code T.v base l2) (b : word v.st.mem < 256) : x = [] ∧ T.at_ = M ∧ (∀ j, j < 8 → T.v.wr (W (M + j)) = true) ∧ Code (got T.v v M M 1) base l2 ∧ Second l2 rd2 B2 s0 ⟨got T.v v M M 1, y + 1, 0⟩ A2 [word v.st.mem] := by
   have hd : dat / 4096 = 1040 := rfl
   have hM : M = 4325376 := rfl
   cases h with
@@ -629,7 +629,7 @@ theorem Inv.first (ne : c ≠ q) (lt : c < 16) (C : Code v base l1) (h : First l
         have ans : a = 0 ∧ j = arg v 3 ∨ a ≠ 0 ∧ j < arg v 3 ∧ (v.rd (W (arg v 4 + 8 * j)) = false ∨ T.v.wr (W (T.at_ + 8 * j)) = false) := ans
         rw [a3] at l1' ans; rw [a4] at ans
         have small : word v.st.mem < 256 := by rw [wo]; omega
-        obtain ⟨rfl, ta, w2, C3, h3⟩ := Second.mailed X (v := v) h2 l1' C2 small
+        obtain ⟨rfl, ta, w2, C3, h3⟩ := Second.mailed X (y := q) (v := v) h2 l1' C2 small
         obtain ⟨rfl, rfl⟩ : a = 0 ∧ j = 1 := by
           rcases ans with h | ⟨_, jl, h⟩
           · exact h
@@ -964,13 +964,13 @@ theorem Pipe.pass (ne : c ≠ q) (lt : c < 16) {most2 : List Nat → Nat} (few :
     (fun i hi => ⟨by show v.rd (W (arg v 4 + i)) = true; rw [a4]; exact bytes ((p2_rich X.ha R).may_ (a := M) (by decide)).1 i hi, by rw [a1]; exact bytes ((p2_rich X.hb H.rts).may_ (a := M) (by decide)).2 i hi⟩)
   rw [pair_first, show arg (Task.mk v 0 0).v 5 = c from a5, pair_second ne, show arg (Task.mk v 0 0).v 4 = M from a4, a1] at o
   -- the second one looks at its word
-  obtain ⟨_, _, _, C3, h3⟩ := Second.mailed X (v := v) (.hears H.rts b2 m2 N2 H.g5 (.inl H.ip) (.inl ⟨n1, a1, w1, rfl⟩)) (by omega) H.code small
+  obtain ⟨_, _, _, C3, h3⟩ := Second.mailed X (y := q) (v := v) (.hears H.rts b2 m2 N2 H.g5 (.inl H.ip) (.inl ⟨n1, a1, w1, rfl⟩)) (by omega) H.code small
   have R3 : Rts (got T.v v M M 1) (P2 (nb s0)) := H.rts
   have N3 : Near (got T.v v M M 1).st y := N2.other fun x e => if_neg (by have hM : M = 4325376 := rfl; have hd : dat / 4096 = 1040 := rfl; omega)
-  have l := Step.own (N := pair q (v.back 0) c ⟨got T.v v M M 1, 0, 0⟩) (q := c) (pair_c ne) (.op (any := T.v.st.fl) (codeL_next C3 (by rw [show (got T.v v M M 1).ip = _ from H.ip]; exact cb X.b 21 rfl)) (X.looks R3 H.g5 _))
+  have l := Step.own (N := pair q (v.back 0) c ⟨got T.v v M M 1, q + 1, 0⟩) (q := c) (pair_c ne) (.op (any := T.v.st.fl) (codeL_next C3 (by rw [show (got T.v v M M 1).ip = _ from H.ip]; exact cb X.b 21 rfl)) (X.looks R3 H.g5 _))
   rw [pair_second ne] at l
   have w' := X.b5 R3 b2 m2 N3 (by rw [word_got]; exact small)
-  obtain ⟨es, T', A', s2, r, _, H'⟩ := X.drain (v := v.back 0) ne few _ (T := ⟨looked (got T.v v M M 1), 0, 0⟩) rfl C3 R3 w' (Nat.lt_succ_self _)
+  obtain ⟨es, T', A', s2, r, _, H'⟩ := X.drain (v := v.back 0) ne few _ (T := ⟨looked (got T.v v M M 1), q + 1, 0⟩) rfl C3 R3 w' (Nat.lt_succ_self _)
   refine ⟨_, T', A', ((Steps.nil.snoc o).snoc l).trans s2, by rw [read_app, r]; rfl, ⟨C, R, (X.a6 R k b m N ip).weak⟩, H'⟩
 /-- **The first program gets to its next question for a character**, and the second one waits again: if it can't write for ever without reading -/
 theorem Pipe.to_ask (ne : c ≠ q) (lt : c < 16) {most1 most2 : List Nat → Nat} (few1 : ∀ {T z}, B1 T z → (puts T).length ≤ most1 (gots T)) (few2 : ∀ {T z}, B2 T z → (puts T).length ≤ most2 (gots T)) : ∀ (k : Nat) {v : View} {T : Task} {A1 A2 : List Ask}, Runs1 l1 rd1 B1 s0 c v A1 → Hears2 l2 rd2 B2 s0 T A2 → most1 (gots A1) - (puts A1).length < k →

@@ -125,6 +125,7 @@ theorem _root_.Many.Step.refused {N N' : Net} {e : List Io} {R : Task} {r : Word
   | opens_not t' _ h => cases t.symm.trans t'; exact (no h (by decide)).elim
   | starts t' _ h => cases t.symm.trans t'; exact (no h (by decide)).elim
   | starts_not t' _ h => cases t.symm.trans t'; exact (no h (by decide)).elim
+  | asks t' _ h => cases t.symm.trans t'; exact (no h (by decide)).elim
   | quits t' _ h => cases t.symm.trans t'; exact (no h (by decide)).elim
 variable (X : Pipe l1 l2 rd1 wr1 rd2 wr2 B1 B2)
 include X
@@ -136,7 +137,7 @@ theorem Pipe.calls_b (C : Code v base l2) (h : AtB rd2 B2 A (v.st, v.ip)) : v.ca
 theorem Front.step (S : Starts l1 l2 s0) (F : Front l1 rd1 B1 s0 q k v A a) (ne : k ≠ q) (lt : k < 16) (t : a.net = pair q v k T) (c : Change q a b d) :
     (∃ v' A', Front l1 rd1 B1 s0 q k v' A' b ∧ b.net = pair q v' k T ∧ puts A' = puts A ∧ read b.wire = read a.wire ++ (gots A').drop (gots A).length ∧ gots A <+: gots A' ∧ written b.wire = written a.wire ∧ (a.up k → b.up k) ∧ (a.note k → b.note k) ∧ (d = .call → T.len = 0 ∨ ∃ z, B1 A (z, W getA))) ∨
     d = .call ∧ ∃ z j, ∃ r : Word, B1 A (z, W putA) ∧ may rd1 8 (z.g Machine.rsp) = true ∧ Near v.st z ∧ v.ip = W (base + 3699) ∧ kid v.st.mem = k ∧ word v.st.mem = (z.g 5).toNat % 256 ∧
-      1 ≤ T.len ∧ (r = 0 ∧ j = 1 ∨ r ≠ 0 ∧ j < 1 ∧ T.v.wr (W (T.at_ + 8 * j)) = false) ∧ b.net = pair q (v.back r) k ⟨got T.v v M T.at_ j, 0, 0⟩ ∧ b.wire = a.wire ∧ b.up q ∧ b.up k ∧ (a.up k → b.note k) := by
+      1 ≤ T.len ∧ (r = 0 ∧ j = 1 ∨ r ≠ 0 ∧ j < 1 ∧ T.v.wr (W (T.at_ + 8 * j)) = false) ∧ b.net = pair q (v.back r) k ⟨got T.v v M T.at_ j, q + 1, 0⟩ ∧ b.wire = a.wire ∧ b.up q ∧ b.up k ∧ (a.up k → b.note k) := by
   have tq : a.net q = some ⟨v, 0, 0⟩ := by rw [t]; exact pair_q
   have tk : a.net k = some T := by rw [t]; exact pair_c ne
   have hk : a.net k ≠ none := by rw [tk]; nofun
@@ -676,7 +677,7 @@ theorem Two.second (Ro : Room s0) (ne : k ≠ q) (f : Two l1 l2 rd1 rd2 B1 B2 s0
       · exact (granted gr r0 e).elim
 /-- **The window of the second one is open, and a character arrives** -/
 theorem Back.gets {j : Nat} {rr : Word} (F : Back l2 rd2 B2 s0 k T a A x n) (le : 1 ≤ T.len) (C : Code T.v base l2) (small : word v.st.mem < 256) (uk : b.up k) (nk : a.up k → b.note k) (ans : rr = 0 ∧ j = 1 ∨ rr ≠ 0 ∧ j < 1 ∧ T.v.wr (W (T.at_ + 8 * j)) = false) :
-    n = 0 ∧ x = [] ∧ rr = 0 ∧ T.at_ = M ∧ j = 1 ∧ Code (got T.v v M M 1) base l2 ∧ ∃ n', n' ≤ 2 ∧ Back l2 rd2 B2 s0 k ⟨got T.v v M M 1, 0, 0⟩ b A [word v.st.mem] n' := by
+    n = 0 ∧ x = [] ∧ rr = 0 ∧ T.at_ = M ∧ j = 1 ∧ Code (got T.v v M M 1) base l2 ∧ ∃ n', n' ≤ 2 ∧ Back l2 rd2 B2 s0 k ⟨got T.v v M M 1, q + 1, 0⟩ b A [word v.st.mem] n' := by
   cases F with
   | run z => omega
   | late z => omega
@@ -690,7 +691,7 @@ theorem Back.gets {j : Nat} {rr : Word} (F : Back l2 rd2 B2 s0 k T a A x n) (le 
       · exact h
       · obtain rfl : j = 0 := by omega
         exact absurd (ww.symm.trans h) (by decide)
-    have H' : Hears rd2 B2 s0 ⟨got T.v v M M 1, 0, 0⟩ A := ⟨H.rts, let ⟨y, a, b, N⟩ := H.z; ⟨y, a, b, N.other fun x e => if_neg (by omega)⟩, H.g5⟩
+    have H' : Hears rd2 B2 s0 ⟨got T.v v M M 1, q + 1, 0⟩ A := ⟨H.rts, let ⟨y, a, b, N⟩ := H.z; ⟨y, a, b, N.other fun x e => if_neg (by omega)⟩, H.g5⟩
     have wg : word (got T.v v M M 1).st.mem = word v.st.mem := word_got
     refine ⟨rfl, rfl, rfl, a', rfl, code_got X.b.len C, ?_⟩
     rw [← wg]
@@ -738,7 +739,7 @@ theorem Two.first (S : Starts l1 l2 s0) (Ro : Room s0) (ne : k ≠ q) (lt : k < 
         obtain ⟨rfl, rfl, rfl, a', rfl, C', n', ln, F2'⟩ := Back.gets X (b := b) (v := v) F2 le C2 small uk nk ans
         have pt : puts (A1 ++ [.put ((z.g 5).toNat % 2 ^ 32)]) = puts A1 ++ [(z.g 5).toNat % 2 ^ 32 % 256] := puts_app _ _
         have gt : gots (A1 ++ [.put ((z.g 5).toNat % 2 ^ 32)]) = gots A1 := by rw [gots_app]; exact List.append_nil _
-        refine .inr ⟨dc, v.back 0, ⟨got T.v v M M 1, 0, 0⟩, A1 ++ [.put ((z.g 5).toNat % 2 ^ 32)], [word v.st.mem], n', ⟨by rw [e, a'], .run ⟨F.code, rts_back F.rts, (X.a6 F.rts kd b1 mz N ip).weak, fun h => absurd uq h⟩, C', .run F2' (by omega), ?_, ?_, ?_, ?_⟩, ?_, ln, rfl, rfl⟩
+        refine .inr ⟨dc, v.back 0, ⟨got T.v v M M 1, q + 1, 0⟩, A1 ++ [.put ((z.g 5).toNat % 2 ^ 32)], [word v.st.mem], n', ⟨by rw [e, a'], .run ⟨F.code, rts_back F.rts, (X.a6 F.rts kd b1 mz N ip).weak, fun h => absurd uq h⟩, C', .run F2' (by omega), ?_, ?_, ?_, ?_⟩, ?_, ln, rfl, rfl⟩
         · rw [pt, rr, List.append_nil, wo, show (z.g 5).toNat % 2 ^ 32 % 256 = (z.g 5).toNat % 256 by omega]
         · rw [w', gt]; exact r1
         · rw [w']; exact w1
