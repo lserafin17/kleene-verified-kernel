@@ -8,7 +8,7 @@ The page table of `claude/structs.md` was a data structure without a connection 
 
 `X86.walk` is the processor's translation of an address, and `X86.user` an access in user mode. Physical memory is a function from words to numbers. The model covers four levels, present, writable, user and no-execute bits combined over the levels, large pages with their alignment rule, the reserved bit in the top level, and invalid (non-canonical) addresses. It also says whether the processor would have to set accessed or dirty bits.
 
-Since 2026-12-25 there is also `X86.kern`, an access by the kernel itself: the user bit doesn't matter, the others do (write protection on, SMEP and SMAP off).
+Since 2026-12-25 there is also `X86.kern`, an access by the kernel itself. Until the night of 2026-12-31 the user bit didn't matter for it, only the others did. Now SMEP and SMAP are on, and the kernel can't use a page that programs may use (`claude/rights.md`, also for the flag AC, which can switch SMAP off).
 
 This model is trusted, like the assembly semantics. It assumes paging on, four levels rather than five, the no-execute feature switched on, no protection keys, and 52 physical address bits.
 
@@ -26,6 +26,7 @@ The last entry of every top table, number 511, belongs to the kernel. `new_space
 
 - **`Good.kern`. [Lean]** In every address space the kernel reaches physical address `a` at `KV + a`: for reading everywhere, for executing only below 2 MB, where its code is, and for writing only from 2 MB on; anything else faults. Until 2026-12-31 the theorem said that every kind of access works everywhere. See `claude/rights.md`.
 - **`KTab.kern`. [Lean]** The same with the kernel's own top table, whatever is in the 256 frames.
+- **`space_only`, `own_only`. [Lean]** At all other addresses the kernel reaches nothing, neither with a program's page tables nor with its own (`reach`). For this `KTab` also asks that the other entries of the kernel's own tables are 0.
 - **`high_none`. [Lean]** No program finds anything in the last 512 GB, whatever the tables below say.
 
 An example shows that it is this entry that matters: with a zero in its place the kernel doesn't find itself.
