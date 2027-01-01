@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 name = "katrust"
-defaultTargets = ["Subsume", "FailKAT", "CoreMIR", "Calls", "Auto", "Terminate", "Frames", "Link", "Paging", "Total", "Process", "Share", "Trap", "Entry", "UserCode", "Port", "Unmap", "Tlb", "Discard", "Records", "UserView", "Loud", "Echo", "Tty", "Machine", "OneCpu", "Decode", "StartUp", "Early", "TlbBytes", "Turns", "Served", "Paths", "Solo", "Parrot", "Hosted", "Answers", "Many", "Relay", "Piped", "Soon", "Typed", "Crowd", "Fair", "Awake", "Flow", "Bell"]
+defaultTargets = ["Subsume", "FailKAT", "CoreMIR", "Calls", "Auto", "Terminate", "Frames", "Link", "Paging", "Total", "Process", "Share", "Trap", "Entry", "UserCode", "Port", "Unmap", "Tlb", "Discard", "Records", "UserView", "Loud", "Echo", "Tty", "Machine", "OneCpu", "Decode", "StartUp", "Early", "TlbBytes", "Turns", "Served", "Paths", "Solo", "Parrot", "Hosted", "Answers", "Many", "Relay", "Piped", "Soon", "Typed", "Crowd", "Fair", "Awake", "Flow", "Bell", "Library", "Goes", "Locks", "Mutex", "LocksGo"]
 
 [[lean_lib]]
 name = "FailKAT"
@@ -142,3 +142,18 @@ name = "Flow"
 
 [[lean_lib]]
 name = "Bell"
+
+[[lean_lib]]
+name = "Library"
+
+[[lean_lib]]
+name = "Goes"
+
+[[lean_lib]]
+name = "Locks"
+
+[[lean_lib]]
+name = "Mutex"
+
+[[lean_lib]]
+name = "LocksGo"

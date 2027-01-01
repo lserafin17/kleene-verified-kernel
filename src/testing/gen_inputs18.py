@@ -31,4 +31,20 @@ for k in range(300):
     q = 0 if k % 10 == 0 else .12
     out('tty', 0, [10 if random.random() < q or random.random() < .02 else 8 if random.random() < .15 else random.choice([random.randint(32, 126), random.randint(32, 126), max(0, val('i32'))])
         for _ in range(n)] + ([10, 65, -1] if random.random() < .7 else []))
+for _ in range(400):
+    some = lambda: random.choice([0, 0, 0, 1, random.randint(0, 40), val('u32')])
+    no = lambda: [random.choice([1, 2, val('u32') | 1]) for _ in range(random.choice([0, 0, 1, 3]))] + [0]    # refused so often, and then not
+    if random.random() < .4: out('keeper', 0, [some() for _ in range(random.randint(0, 20))])
+    else:                                                # a queue that gets longer and shorter, and sometimes is full
+        t, n, held = [], 0, False
+        for _ in range(random.randint(1, 60)):
+            if random.random() < random.choice([.1, .5]): m = random.randint(16, 40); held = False
+            else: m = random.randint(0, 15); n = min(n + 1, 15)
+            t.append(m)
+            if not held and n: t += no(); n -= 1; held = True
+        out('keeper', 0, t)
+    out('starter', 0, [some() for _ in range(random.randint(0, 20))])
+    t = [val('u32')]
+    for _ in range(3): t += no() + [random.choice([1, some()])] + no()
+    out('writer', 0, t if random.random() < .6 else t[:random.randint(0, len(t))] if random.random() < .6 else [some() for _ in range(20)])
 open('inputs18.txt', 'w').write('\n'.join(L) + '\n')

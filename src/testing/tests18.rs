@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Test set 18: functions that call external ones (input and output).  `echo` and `filter` are verified in Echo.lean,
-// `tty` in Tty.lean.
+// `tty` in Tty.lean, and `keeper`, `writer` and `starter`, a lock server, its clients and the program that starts them, in Locks.lean.
 // Reads lines "function argument / answers"; the answers are what the external functions return, one after another.
 // Prints the result, "panic", or "stop" if the answers run out, and then every external call with its arguments and answer.
 extern "C-unwind" {
@@ -16,6 +16,10 @@ extern "C-unwind" {
     fn b64(x: u64) -> u64;
     fn flag(b: bool, n: u16);
     fn two(x: i16, y: u64, z: u8) -> u32;
+    fn msg_recv() -> u32;
+    fn msg_send(to: u32, w: u32) -> u32;
+    fn proc_start(page: u32) -> u32;
+    fn proc_exit();
 }
 pub unsafe fn echo() -> i32 {
     loop {
@@ -79,6 +83,49 @@ pub unsafe fn tty(b: *mut [u8; 80]) -> i32 {
         else if n < 80 { (*b)[n] = c; n += 1; }
     }
 }
+// a lock server and its clients, with the library of Library.lean; each is a program of its own
+pub unsafe fn post(to: u32, w: u32) { while msg_send(to, w) != 0 {} }
+pub unsafe fn keeper() -> i32 {
+    let mut held = false;
+    let mut queue: u64 = 0;
+    let mut top: u64 = 1;
+    let mut n: u32 = 0;
+    loop {
+        let m = msg_recv();
+        if m >= 16 { held = false; }
+        else if n < 15 { queue += m as u64 * top; top <<= 4; n += 1; }
+        if !held && n > 0 {
+            let c = (queue % 16) as u32;
+            queue /= 16; top /= 16; n -= 1;
+            held = true;
+            post(c, 1);
+        }
+    }
+}
+pub unsafe fn writer() -> i32 {
+    let x = msg_recv();
+    let me = x % 16;
+    let k = x / 16;
+    let mut n: u32 = 0;
+    while n < 3 {
+        post(k, me);
+        msg_recv();
+        let mut i: u32 = 0;
+        while i < 20 { con_put(97 + me as u8); i += 1; }
+        con_put(10);
+        post(k, 16 + me);
+        n += 1;
+    }
+    loop { proc_exit(); }
+}
+pub unsafe fn starter() -> i32 {
+    let mut k = proc_start(1);
+    while k >= 16 { k = proc_start(1); }
+    loop {
+        let c = proc_start(2);
+        if c < 16 { post(c, c + 16 * k); }
+    }
+}
 fn main() {
     std::panic::set_hook(Box::new(|_| {}));
     for l in std::io::stdin().lines() {
@@ -93,7 +140,7 @@ fn main() {
         let r = std::panic::catch_unwind(|| unsafe {
             match f.as_str() {
                 "echo" => echo() as i128, "filter" => filter() as i128, "types" => types(a) as i128,
-                "tty" => { let mut b = [0u8; 80]; tty(&mut b) as i128 } "down" => down(a) as i128, "wait" => wait(a) as i128, _ => unreachable!(),
+                "tty" => { let mut b = [0u8; 80]; tty(&mut b) as i128 } "down" => down(a) as i128, "keeper" => keeper() as i128, "writer" => writer() as i128, "starter" => starter() as i128, "wait" => wait(a) as i128, _ => unreachable!(),
             }
         });
         let s = match r {
@@ -128,4 +175,9 @@ mod dev {
     #[no_mangle] extern "C-unwind" fn b64(x: u64) -> u64 { ev("b64", &[x as i128], true) as u64 }
     #[no_mangle] extern "C-unwind" fn flag(b: bool, n: u16) { ev("flag", &[b as i128, n as i128], false); }
     #[no_mangle] extern "C-unwind" fn two(x: i16, y: u64, z: u8) -> u32 { ev("two", &[x as i128, y as i128, z as i128], true) as u32 }
+    #[no_mangle] extern "C-unwind" fn msg_recv() -> u32 { ev("msg_recv", &[], true) as u32 }
+    #[no_mangle] extern "C-unwind" fn msg_send(to: u32, w: u32) -> u32 { ev("msg_send", &[to as i128, w as i128], true) as u32 }
+    #[no_mangle] extern "C-unwind" fn proc_start(page: u32) -> u32 { ev("proc_start", &[page as i128], true) as u32 }
+    // the program is over
+    #[no_mangle] extern "C-unwind" fn proc_exit() { ev("proc_exit", &[], false); std::panic::panic_any(super::Stop) }
 }

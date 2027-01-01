@@ -224,10 +224,9 @@ theorem Fits.all (F : Fits cf T l hi N p) : (covered p = true ∧ Loads.loadable
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨a1, a2⟩, a4⟩, a5⟩, a6⟩, a7⟩, a8⟩, a9⟩, b1⟩, b2⟩, b3⟩, b4⟩, b5, b6⟩, b7⟩, b8⟩, b9⟩, c1⟩, _⟩ := this
   exact ⟨⟨a1, a2, a4, a5, a6, a7, a8⟩, ⟨a9, b1, b2, b3, b4, b5, b6⟩, b7, b8, b9, c1⟩
 /-- **All that `PlainWorld.lean` asks for**, for each state in which the program can begin -/
-theorem Fits.ready (F : Fits cf T l hi N p) : ∃ m0, @Loads.Plan p (mainB p) (Linked.base T) (Linked.off T) (Linked.adr T) fin m0 top N (Rt hi N) (Rt hi N) (Linked.room T) ∧ ∀ {s}, Begin s →
+theorem ready_of (a1 : covered p = true) (a2 : Loads.loadable p = true) (a5 : Linked.fits T dat hi p = true) (a6 : Linked.sepAll T = true) (a7 : Linked.clear T top N = true) (a8 : Linked.free T 0 = true) (a9 : zeros p = true) (b8 : dat + 8 ≤ hi) (b9 : hi ≤ dat + 4096) (c1 : N + 16 ≤ 4096) : ∃ m0, @Loads.Plan p (mainB p) (Linked.base T) (Linked.off T) (Linked.adr T) fin m0 top N (Rt hi N) (Rt hi N) (Linked.room T) ∧ ∀ {s}, Begin s →
     @Ready fin (Rt hi N) (Rt hi N) p (mainB p) top N (Loads.sym p (Linked.adr T)) (Loads.ent p (mainB p) (Linked.base T) (Linked.off T)) (Cp T p) (codeP T p) (gateP T p) m0 (Linked.adr T) s := by
   letI := fin
-  obtain ⟨⟨a1, a2, a4, a5, a6, a7, a8⟩, ⟨a9, b1, b2, b3, b4, b5, b6⟩, b7, b8, b9, c1⟩ := F.all
   obtain ⟨m0, hm⟩ := Loads.has_memory a2
   obtain ⟨sb, hs⟩ := Loads.main_there a2
   have mb : mainB p = sb := by unfold mainB; rw [hs]; rfl
@@ -270,6 +269,10 @@ theorem Fits.ready (F : Fits cf T l hi N p) : ∃ m0, @Loads.Plan p (mainB p) (L
       | succ n ih => intro j h; unfold rdN; rw [z j (by omega), show OneCpu.W (top - 8 + j) + 1 = OneCpu.W (top - 8 + (j + 1)) from OneCpu.W_add _ 1, ih (j + 1) (by omega)]; rfl
     show BitVec.ofNat 64 (rdN s.mem 8 (OneCpu.W (top - 8))) = 0
     rw [show rdN s.mem 8 (OneCpu.W (top - 8)) = 0 from r 8 0 (by omega)]; rfl
+theorem Fits.ready (F : Fits cf T l hi N p) : ∃ m0, @Loads.Plan p (mainB p) (Linked.base T) (Linked.off T) (Linked.adr T) fin m0 top N (Rt hi N) (Rt hi N) (Linked.room T) ∧ ∀ {s}, Begin s →
+    @Ready fin (Rt hi N) (Rt hi N) p (mainB p) top N (Loads.sym p (Linked.adr T)) (Loads.ent p (mainB p) (Linked.base T) (Linked.off T)) (Cp T p) (codeP T p) (gateP T p) m0 (Linked.adr T) s := by
+  obtain ⟨⟨a1, a2, a4, a5, a6, a7, a8⟩, ⟨a9, b1, b2, b3, b4, b5, b6⟩, b7, b8, b9, c1⟩ := F.all
+  exact ready_of a1 a2 a5 a6 a7 a8 a9 b8 b9 c1
 /-- what it has shown is the beginning of a behaviour, it gets to the next call or to its end, and at the end the program ends in CompCert's semantics too -/
 theorem Fits.runs (F : Fits cf T l hi N p) {s t z} (B : Begin s) (g : CRun (Rt hi N) (Rt hi N) (codeP T p) (gateP T p) (SOut (Rt hi N)) (s, Cp T p (mainB p) Ptrofs.zero) t z) :
     (∃ beh, program_behaves (Any.semantics cf io need (shows (Cp T p)) N p) beh ∧ behavior_prefix t beh) ∧ @Speaks (Rt hi N) (Rt hi N) (codeP T p) (gateP T p) (SOut (Rt hi N)) fin z ∧
@@ -282,10 +285,8 @@ theorem pos_block (b : Values.block) : posOfNat (posToNat b - 1 + 1) = b := by
   have := CompCert4Lean.Foundation.Numbers.Rocq.Coq.posToNat_positive b
   exact CompCert4Lean.Foundation.Numbers.Rocq.Coq.posToNat_injective (by rw [CompCert4Lean.Foundation.Numbers.Rocq.Coq.posToNat_posOfNat (by omega)]; omega)
 /-- **The bytes are the instructions of the compiled program** -/
-theorem Fits.code (F : Fits cf T l hi N p) {a x} (h : codeP T p a = some x) : codeL l a = some x := by
+theorem code_of (a2 : Loads.loadable p = true) (a5 : Linked.fits T dat hi p = true) (b4 : codeOK T l p = true) {m0 : mem} (P : @Loads.Plan p (mainB p) (Linked.base T) (Linked.off T) (Linked.adr T) fin m0 top N (Rt hi N) (Rt hi N) (Linked.room T)) {a x} (h : codeP T p a = some x) : codeL l a = some x := by
   letI := fin
-  obtain ⟨m0, P, _⟩ := F.ready
-  obtain ⟨⟨_, a2, _, a5, _⟩, ⟨_, _, _, _, b4, _⟩, _⟩ := F.all
   obtain ⟨sb, hs⟩ := Loads.main_there a2
   have mb : mainB p = sb := by unfold mainB; rw [hs]; rfl
   obtain ⟨fb, j, rfl, lt⟩ := Loads.code_no h
@@ -298,6 +299,10 @@ theorem Fits.code (F : Fits cf T l hi N p) {a x} (h : codeP T p a = some x) : co
   dsimp only at c
   rw [pos_block] at c
   exact of_decide_eq_true (List.all_eq_true.1 c ((Loads.flat p (mainB p) (Linked.base T) (Linked.off T) (Linked.adr T) fb)[j], j) (List.mem_zipIdx_iff_getElem?.2 (by simp [lt])))
+theorem Fits.code (F : Fits cf T l hi N p) {a x} (h : codeP T p a = some x) : codeL l a = some x := by
+  obtain ⟨_, P, _⟩ := F.ready
+  obtain ⟨⟨_, a2, _, a5, _⟩, ⟨_, _, _, _, b4, _⟩, _⟩ := F.all
+  exact code_of a2 a5 b4 P h
 /-- where the external functions are -/
 theorem Fits.gate_at (F : Fits cf T l hi N p) {a ef} (h : gateP T p a = some ef) : ef = getF ∧ a = OneCpu.W getA ∨ ef = putF ∧ a = OneCpu.W putA := by
   obtain ⟨⟨_, _, a4, a5, _⟩, ⟨_, b1, _⟩, _⟩ := F.all

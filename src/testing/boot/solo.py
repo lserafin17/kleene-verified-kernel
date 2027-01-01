@@ -12,6 +12,7 @@ python3 solo.py heard [RUNS]    the same two programs: what is typed must be fet
 python3 solo.py crowd [RUNS]    the same two programs, each started by another one, as one of up to 16 processes, among programs that compute for ever and programs that call random services with random arguments: what `Unstarved` and `TtyAmong` in asm/KernelAmong.lean say about the number of entries must be true.  QEMU's log shows who runs, by CR3
 python3 solo.py flow [RUNS]     the two programs of `pipe`: whatever the first one has read at some moment must come out of the second one, as often as `user` is entered at most as `FlowsOn` in asm/KernelFlow.lean says; counted in QEMU's log, as with `turns`
 python3 solo.py keys [RUNS]     the same two programs: whatever has been typed at some moment must come out, as often as `user` is entered at most as `PoursOn` in asm/KernelKeys.lean says; and the port must tell of each character by an interrupt (`Announces` in asm/Ringing.lean): the log shows when the line of its interrupt goes up
+python3 solo.py locks [RUNS]    a lock server and its clients, compiled Rust programs with the library of Library.lean, as in asm/GuestLocks.lean (the same `lake env lean --run testing/GuestMain.lean` first): only whole lines may come out, each of one process, as asm/KernelLocks.lean says; and it has to go on, with every client in turn
 """
 import os, random, re, socket, struct, subprocess, sys, time
 import programs, run
@@ -185,6 +186,67 @@ nap: mov $10,%eax
 int $128
 jmp look
 """
+LIBRARY = """jmp start
+.org 72
+main:
+.org 3584
+start: mov $1,%eax
+mov $0x420000,%edi
+mov $1,%esi
+int $128
+test %rax,%rax
+jne start
+data: mov $1,%eax
+mov $0x410000,%edi
+mov $1,%esi
+int $128
+test %rax,%rax
+jne data
+mov $0x410ff8,%esp
+jmp main
+get: mov $8,%eax
+int $128
+cmp $255,%rdi
+ja wait
+mov %rdi,%rax
+ret
+wait: mov $10,%eax
+int $128
+jmp get
+put: mov $7,%eax
+int $128
+ret
+recv: mov $0x420000,%edi
+mov $-1,%rax
+mov %rax,(%rdi)
+mov $1,%esi
+mov $2,%eax
+int $128
+look: mov (%rdi),%rax
+cmp $-1,%rax
+je nap
+ret
+nap: mov $10,%eax
+int $128
+jmp look
+send: mov %esi,%eax
+mov $0x420000,%esi
+mov %rax,(%rsi)
+mov %edi,%edi
+mov $1,%edx
+mov $3,%eax
+int $128
+ret
+begin: mov %edi,%esi
+shl $12,%rsi
+add $0x400000,%rsi
+mov $0x400000,%edi
+mov $0,%eax
+int $128
+ret
+exit: mov $6,%eax
+int $128
+"""
 def known(name, file, src):
     """a list of bytes in a Lean file, compared with what the assembler makes of the source"""
     code = bytes(int(x, 0) for x in re.search(r"def " + name + r" : List Nat := \[(.*?)\]", open("../../" + file).read(), re.S)[1].replace(" ", "").replace("\n", "").split(","))
@@ -284,6 +346,31 @@ def pipe(n):
         out, early, r, slow = typed(text, lambda k: c[k], rng)
         ok = out == c[-1] and not early and not run.ended(r); bad += not ok; total += len(text)
         print("pipe, programs optimized:", first, second, "kernel optimized:", opt, "timer", div, len(text), "characters", "one at a time" if slow else "in bursts", len(out), "came back", "ok" if ok else "WRONG", flush=True)
+    print(f"{8 * n} runs, {bad} wrong, {total} characters"); return bad
+def locks(n, change=None):
+    """what comes out are whole lines; `change`: something to do to the three programs first"""
+    bs = [bytes(int(x) for x in re.search(r"def " + x + r" : List Nat := \[(.*?)\]", open("../../Library.lean").read(), re.S)[1].replace("\n", "").split(",")) for x in ("head", "tail")]
+    whole = bs[0].ljust(3584, b"\0") + bs[1]; assert programs.assemble(LIBRARY)[:len(whole)] == whole
+    bad = total = ended = 0
+    for i in range(8 * n):
+        optimized = [("false", "true")[i >> k & 1] for k in range(3)]; opt = ("false", "true")[(i >> 1 ^ i >> 3) & 1]
+        rng = random.Random(7000 + i); div = [40, 2000, 100, 11932, 15, 60][i % 6]
+        ps = [bytearray(open(f"locks_{k}_{o}.bin", "rb").read()) for k, o in enumerate(optimized)]
+        if change: change(ps)
+        build(b"".join(bytes(p) + rng.randbytes(4096 - len(p)) for p in ps) + rng.randbytes(65536 - 3 * 4096), div, opt)
+        q = Q(); t = time.time(); want = 21 * rng.choice([60, 300, 1000])
+        try:
+            q.line.setblocking(True); q.line.settimeout(0.05)
+            while len(q.out) < want and time.time() - t < 20:
+                try: q.out += q.line.recv(65536)
+                except (BlockingIOError, TimeoutError, socket.timeout): pass
+            r = q.hmp("info registers")
+        finally: q.line.close(); q.close()
+        *ls, last = q.out.split(b"\n"); ls = [l + b"\n" for l in ls]
+        line = lambda c: bytes([c]) * 20 + b"\n"
+        ok = all(l == line(l[0]) and 97 <= l[0] < 113 for l in ls) and (not last or line(last[0]).startswith(last)) and not run.ended(r)
+        who = {l[0] for l in ls}; stuck = len(q.out) < want; bad += not ok or stuck; total += len(q.out)
+        print("locks, programs optimized:", *optimized, "kernel optimized:", opt, "timer", div, len(ls), "lines by", len(who), "processes", "ok" if ok and not stuck else "STUCK" if ok else "WRONG", flush=True)
     print(f"{8 * n} runs, {bad} wrong, {total} characters"); return bad
 R = "rax rbx rcx rdx rsi rdi rbp rsp r8 r9 r10 r11 r12 r13 r14 r15".split()
 R32 = "eax ebx ecx edx esi edi ebp esp r8d r9d r10d r11d r12d r13d r14d r15d".split()
@@ -671,4 +758,4 @@ def keys(n):
 if __name__ == "__main__":
     k = int(sys.argv[2]) if len(sys.argv) > 2 else 5
     ttytrace = lambda k: trace(k, lambda rng, i: open(f"tty_{['true', 'false'][i // 2 % 2]}.bin", "rb").read(), lambda rng: lines(rng, 400)[:400])
-    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "pipe": pipe, "ttytrace": ttytrace, "turns": turns, "heard": heard, "crowd": crowd, "flow": flow, "keys": keys}[sys.argv[1]](k) > 0)
+    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "pipe": pipe, "ttytrace": ttytrace, "turns": turns, "heard": heard, "crowd": crowd, "flow": flow, "keys": keys, "locks": locks}[sys.argv[1]](k) > 0)

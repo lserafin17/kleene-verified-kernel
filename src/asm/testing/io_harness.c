@@ -31,6 +31,10 @@ int64_t a64_(int64_t x) { return ev("a64", 1, A(x), 1); }
 uint64_t b64_(uint64_t x) { return ev("b64", 1, A(x), 1); }
 void flag_(uint32_t b, uint32_t n) { ev("flag", 2, A(b, n), 0); }
 uint64_t two_(int32_t x, uint64_t y, uint32_t z) { return (uint32_t)ev("two", 3, A(x, y, z), 1) | 0xdeadbeef00000000; }
+uint64_t msg_recv_(void) { return (uint32_t)ev("msg_recv", 0, 0, 1) | 0xdeadbeef00000000; }
+uint64_t msg_send_(uint32_t to, uint32_t w) { return (uint32_t)ev("msg_send", 2, A(to, w), 1) | 0xdeadbeef00000000; }
+uint64_t proc_start_(uint32_t p) { return (uint32_t)ev("proc_start", 1, A(p), 1) | 0xdeadbeef00000000; }
+void proc_exit_(void) { ev("proc_exit", 0, 0, 0); longjmp(jb, 2); }
 int main(void) {
   static char l[1 << 14];
   while (fgets(l, sizeof l, stdin)) {
@@ -42,6 +46,9 @@ int main(void) {
     else if (!strcmp(f, "echo")) printf("%d%s\n", (int)echo_(), lg);
     else if (!strcmp(f, "filter")) { int r = filter_(); printf("%d%s\n", r, lg); }
     else if (!strcmp(f, "tty")) { static uint8_t b[80]; int r = tty_(b); printf("%d%s\n", r, lg); }
+    else if (!strcmp(f, "keeper")) { int r = keeper_(); printf("%d%s\n", r, lg); }
+    else if (!strcmp(f, "writer")) { int r = writer_(); printf("%d%s\n", r, lg); }
+    else if (!strcmp(f, "starter")) { int r = starter_(); printf("%d%s\n", r, lg); }
     else if (!strcmp(f, "types")) { uint64_t r = types_(a); printf("%llu%s\n", (unsigned long long)r, lg); }
     else if (!strcmp(f, "down")) { uint32_t r = down_(a); printf("%u%s\n", r, lg); }
     else { uint64_t r = wait_(a); printf("%llu%s\n", (unsigned long long)r, lg); }

@@ -19,9 +19,9 @@ def line (l : String) : String :=
   match l.splitOn "/" with
   | [p, t] => match (p.splitOn " ").filter (· ≠ "") with
     | [f, a] =>
-      let vs := if f = "echo" ∨ f = "filter" then [] else if f = "tty" then [Val.ptr 0] else [Val.int a.toInt!]
-      let (c, w) := Calls.exec prog 100000 (((t.trimAscii.toString.splitOn " ").filter (· ≠ "")).map String.toInt!) (Calls.enter prog f (some 0) (arr 0 80 (fun _ => 0) hempty) (argL vs) []) []
-      (match c with | .done _ s => (match s 0 with | .int n => toString n | _ => "?") | .panic => "panic" | .ub => "ub" | .run .. => "stop") ++ String.join (w.map showEv)
+      let vs := if f ∈ ["echo", "filter", "keeper", "writer", "starter"] then [] else if f = "tty" then [Val.ptr 0] else [Val.int a.toInt!]
+      let (c, w) := Calls.exec prog (if f = "writer" then 4000 else 100000) (((t.trimAscii.toString.splitOn " ").filter (· ≠ "")).map String.toInt!) (Calls.enter prog f (some 0) (arr 0 80 (fun _ => 0) hempty) (argL vs) []) []
+      (match c with | .done _ s => (match s 0 with | .int n => toString n | _ => "?") | .panic => "panic" | .ub => "ub" | .run .. => "stop") ++ String.join ((match w.findIdx? fun e : Ev => e.1 = "proc_exit" with | some i => w.take (i + 1) | none => w).map showEv)   -- after `proc_exit` there is nothing
     | _ => "?"
   | _ => "?"
 partial def loop (h : IO.FS.Stream) : IO Unit := do

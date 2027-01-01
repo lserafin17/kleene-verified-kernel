@@ -37,6 +37,10 @@ processes, page tables, messages, a scheduler, programs that sleep, a console an
 - two programs in Rust, each verified and compiled by itself, can be connected by a pipe, as in a shell: the line editor
   and a filter run as two processes on that kernel, and at every moment what has gone out over the serial line is the
   beginning of what the composition of their specifications says (`src/Piped.lean`, `src/asm/GuestPipe.lean`, `src/asm/KernelPipe.lean`);
+- a Rust program can call the kernel's services for messages and processes itself, so one can serve several others; the
+  example is a lock server with a queue and up to 14 clients at a time: each of the programs is verified by itself against
+  a protocol, and from the protocols alone follows that only whole lines are written, each by one client, down to the
+  serial line; that they get on isn't proved, only tested (`src/Library.lean`, `src/Locks.lean`, `src/Mutex.lean`, `src/asm/KernelLocks.lean`);
 - trusted are, among other things: the translation from rustc's MIR (`src/mir2lean.py`), the models of the processor, of
   address translation and of the serial port, which were compared with QEMU, `objdump` or a real processor, that the
   linked file contains the bytes of the theorem, which is a comparison, and the loader.

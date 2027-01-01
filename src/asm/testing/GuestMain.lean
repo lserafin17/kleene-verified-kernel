@@ -1,9 +1,11 @@
 -- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /- Writes the bytes of the theorems in GuestTty.lean, `Guest.Tty.text` and `Guest.Tty.Opt.text`, to testing/boot/tty_false.bin and tty_true.bin, for `solo.py tty` and `solo.py ttytrace`,
    and those of GuestPipe.lean, the two programs of the pipe, to pipe_first_*.bin and pipe_second_*.bin, for `solo.py pipe`,
-   and looks whether the program without optimizations, printed, is the one that the tests with external calls run (`compare_io.sh`).  (The other one is compiled a little differently there, with jumps instead of calls at the end of functions.)  From asm/, after `lake build GuestPipe AsmPrint`: lake env lean --run testing/GuestMain.lean -/
+   and those of GuestLocks.lean, the program that starts the others, the lock server and a client, to locks_0_*.bin to locks_2_*.bin, for `solo.py locks`,
+   and looks whether the program without optimizations, printed, is the one that the tests with external calls run (`compare_io.sh`).  (The other one is compiled a little differently there, with jumps instead of calls at the end of functions.)  From asm/, after `lake build GuestPipe GuestLocks AsmPrint`: lake env lean --run testing/GuestMain.lean -/
 import AsmPrint
 import GuestPipe
+import GuestLocks
 open MIR.Cl CompCert4Lean
 def main : IO Unit := do
  for (opt, tp, l, st) in [(false, Guest.Tty.ttyAsm, Guest.Tty.text, Guest.Tty.stack), (true, Guest.Tty.Opt.ttyAsm, Guest.Tty.Opt.text, Guest.Tty.Opt.stack)] do
@@ -16,4 +18,8 @@ def main : IO Unit := do
   for (name, l) in [("first", Many.Piped.dress Many.Piped.headA Many.Piped.tailA (Guest.Pipe.lines opt)), ("second", Many.Piped.dress Many.Piped.headB Many.Piped.tailB (Guest.Pipe.filt opt))] do
     IO.FS.writeBinFile s!"../testing/boot/pipe_{name}_{opt}.bin" ⟨(l.map UInt8.ofNat).toArray⟩
     IO.println s!"pipe, {name}, optimized: {opt}: {l.length} bytes"
+  for (k, n) in [(0, if opt then GuestLocks.Starter.Opt.stack else GuestLocks.Starter.stack), (1, if opt then GuestLocks.Keeper.Opt.stack else GuestLocks.Keeper.stack), (2, if opt then GuestLocks.Writer.Opt.stack else GuestLocks.Writer.stack)] do
+    let l := (GuestLocks.prog opt opt opt k).l
+    IO.FS.writeBinFile s!"../testing/boot/locks_{k}_{opt}.bin" ⟨(l.map UInt8.ofNat).toArray⟩
+    IO.println s!"locks, page {k}, optimized: {opt}: {l.length} bytes, {n} bytes of stack"
   IO.println s!"the filter: {(Guest.Pipe.filt opt).length} bytes, {if opt then Guest.Filter.Opt.stack else Guest.Filter.stack} bytes of stack"
