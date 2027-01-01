@@ -80,8 +80,8 @@ structure Twin (p : Nat) (s s' : Mach) (x : Nat) : Prop where
 theorem Twin.refl {x} (l : Process.live p s.h x) : Twin p s s x := ⟨l, fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩
 theorem Twin.trans {s2 x} (a : Twin p s s' x) (b : Twin p s' s2 x) : Twin p s s2 x :=
   ⟨b.live, fun i h => (b.reg i h).trans (a.reg i h), fun v c => (b.sees v c).trans (a.sees v c), b.buf.trans a.buf, b.len.trans a.len⟩
-/-- **`trap` does nothing to a process that doesn't run**, unless a message is sent to it -/
-theorem bystander (R : Reached p X H0 s) {why x} (H : Step p s (.trap why) s') (l : live p s.h x) (n : ¬ Running p s x) (m3 : why = 0 → s.r 0 = 3 → s.r 5 ≠ x) : Twin p s s' x := by
+/-- **`trap` does nothing to a process that doesn't run**, unless a message is sent to it, from the lower half of the addresses -/
+theorem bystander_low (R : Reached p X H0 s) {why x} (H : Step p s (.trap why) s') (l : live p s.h x) (n : ¬ Running p s x) (m3 : why = 0 → s.r 0 = 3 → s.r 16 < 2 ^ 47 → s.r 5 ≠ x) : Twin p s s' x := by
   obtain ⟨S, K, I, _⟩ := R.inv
   obtain ⟨S', K1, n', I', eX, hc, D, _, G⟩ := I.trap H
   obtain ⟨T, Go⟩ := I.sys.good
@@ -89,8 +89,8 @@ theorem bystander (R : Reached p X H0 s) {why x} (H : Step p s (.trap why) s') (
   have ne : K.cur ≠ x := fun e => n (I.running_iff.2 ⟨lS, e⟩)
   have l' := D.live lS (.inl ne)
   have k : (∀ va, Kept S S' x va) ∧ S'.len x = S.len x := by
-    rcases D with ⟨h0, _, a, _, A, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, Q, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
-    · have m3 : s.r 0 = 3 → s.r 5 ≠ x := m3 h0.1
+    rcases D with ⟨h0, lo, a, _, A, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, Q, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
+    · have m3 : s.r 0 = 3 → s.r 5 ≠ x := fun h => m3 h0.1 h lo
       refine ⟨fun va => ?_, ?_⟩
       · by_cases c : s.r 0 = 3
         · -- a message to somebody else
@@ -128,6 +128,8 @@ theorem bystander (R : Reached p X H0 s) {why x} (H : Step p s (.trap why) s') (
   · rw [I.sees lS, I'.sees l', (k.1 va).view, eX]
   · unfold Trap.buf; rw [I'.sys.buf lS.1, I.sys.buf lS.1, (k.1 0).buf]
   · unfold Trap.len; rw [I'.sys.len lS.1, I.sys.len lS.1, k.2]
+/-- ... wherever that is sent from -/
+theorem bystander (R : Reached p X H0 s) {why x} (H : Step p s (.trap why) s') (l : live p s.h x) (n : ¬ Running p s x) (m3 : why = 0 → s.r 0 = 3 → s.r 5 ≠ x) : Twin p s s' x := bystander_low R H l n fun a b _ => m3 a b
 /-- **An interrupt by a device changes no process at all** -/
 theorem device_twin (R : Reached p X H0 s) {why x} (H : Step p s (.trap why) s') (l : live p s.h x) (d : why = 1 ∨ why = 3) (low : s.r 16 < 2 ^ 47) : Twin p s s' x := by
   obtain ⟨S, K, I, _⟩ := R.inv

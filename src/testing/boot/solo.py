@@ -13,6 +13,7 @@ python3 solo.py crowd [RUNS]    the same two programs, each started by another o
 python3 solo.py flow [RUNS]     the two programs of `pipe`: whatever the first one has read at some moment must come out of the second one, as often as `user` is entered at most as `FlowsOn` in asm/KernelFlow.lean says; counted in QEMU's log, as with `turns`
 python3 solo.py keys [RUNS]     the same two programs: whatever has been typed at some moment must come out, as often as `user` is entered at most as `PoursOn` in asm/KernelKeys.lean says; and the port must tell of each character by an interrupt (`Announces` in asm/Ringing.lean): the log shows when the line of its interrupt goes up
 python3 solo.py locks [RUNS]    a lock server and its clients, compiled Rust programs with the library of Library.lean, as in asm/GuestLocks.lean (the same `lake env lean --run testing/GuestMain.lean` first): only whole lines may come out, each of one process, as asm/KernelLocks.lean says; and it has to go on, with every client in turn
+python3 solo.py strangers [RUNS]   the second program of Relay.lean among programs that do what they like (random bytes, forbidden instructions and accesses, calls with odd arguments): as `Unharmed` in asm/KernelOpen.lean says, nobody can harm it, and what its friend sends to it comes out, and nothing else
 """
 import os, random, re, socket, struct, subprocess, sys, time
 import programs, run
@@ -755,7 +756,80 @@ def keys(n):
         print("keys, programs optimized:", first, second, "kernel optimized:", opt, "timer", div, "typed with pauses;" if slow else "from a file;", come, "of", len(text), "characters;", naps, "times asked to sleep;", told, "interrupts of the port,", woken, "while another program slept,", again, "times told again; told after at most", tell,
               "entries; at most", most, "interrupts between two calls;", checked, "moments, at most", longest, "entries until all was out, %.3f of the bound" % tight, "ok" if ok else f"WRONG: {wrong}, {len(out)} of {len(want(text))} came back" + ("" if wait is None else ", the last character wasn't told"), flush=True)
     print(f"{8 * n} runs, {bad} wrong, {total} characters"); return bad
+# the first program in `strangers`: starts the second program of Relay.lean, then sends it some characters, a to z again and again, and before each one starts another stranger, from the pages 2 to 15 in turn; at the end it sleeps
+FRIEND = """first: mov $0x500000, %%edi
+mov $0x401000, %%esi
+mov $0, %%eax
+int $128
+cmp $15, %%rax
+ja first
+mov %%rax, %%rbx
+page: mov $1, %%eax
+mov $0x600000, %%edi
+mov $1, %%esi
+int $128
+test %%rax, %%rax
+jne page
+mov $%d, %%r12d
+mov $0, %%r13d
+mov $2, %%r14d
+next: mov $0x500000, %%edi
+mov %%r14, %%rsi
+shl $12, %%rsi
+add $0x400000, %%rsi
+mov $0, %%eax
+int $128
+inc %%r14
+cmp $16, %%r14
+jne 1f
+mov $2, %%r14d
+1: lea 97(%%r13), %%rdi
+mov $0x600000, %%esi
+mov %%rdi, (%%rsi)
+send: mov %%rbx, %%rdi
+mov $1, %%edx
+mov $3, %%eax
+int $128
+test %%rax, %%rax
+jne send
+inc %%r13
+cmp $26, %%r13
+jne 2f
+mov $0, %%r13d
+2: dec %%r12
+jne next
+end: mov $10, %%eax
+int $128
+jmp end
+"""
+# what strangers do: each in a page of its own, at 0x500000.  None of them calls 7 or 8, and none sends a message to the process 1, which is the second program
+STRANGERS = ["jmp .", "ud2", "hlt", "cli\njmp .", "int3", "int $32", "int $36", "int $14", "int $8", "xor %ecx, %ecx\ndiv %ecx", "mov %eax, (0x500000)", "mov %rax, %cr3", "mov %cr3, %rax", "mov $0x3f8, %edx\nmov $88, %eax\nout %al, %dx", "in $0x60, %al", "push %rax", "ret", "iretq", "sysretq", "syscall", "swapgs",
+    "lidt (0x500000)", "invlpg (0x500000)", "wrmsr", "rdmsr", "movabs $0xffffffff80100000, %rax\nmov (%rax), %rbx", "movabs $0xffffffff80100000, %rax\njmp *%rax", "movabs $0xffffffff81000000, %rax\nmov %rbx, (%rax)", "movabs $0x800000000000, %rax\njmp *%rax", "movabs $0x7fffffffffff, %rax\njmp *%rax",
+    "xor %eax, %eax\nmov (%rax), %rbx", "fninit\nfld1\njmp .", "xorps %xmm0, %xmm0\njmp .", "std\nstac\njmp .", "mov $6, %eax\nint $128", "mov $9, %eax\nint $128\njmp .", "self: mov $10, %eax\nint $128\njmp self",
+    # an `int 128` in the last two bytes of the lower half: its answer would be in the upper one
+    "movabs $0x7ffffffff000, %rdi\nmov $0x500000, %esi\nmov $4, %eax\nint $128\nmov $99, %eax\nmovabs $0x7ffffffffffe, %rcx\njmp *%rcx\n.org 4094\nint $128",
+    "movabs $0x7ffffffff000, %rdi\nmov $0x500000, %esi\nmov $4, %eax\nint $128\nmov $2, %edi\nmov $0x500000, %esi\nmov $1, %edx\nmov $3, %eax\nmovabs $0x7ffffffffffe, %rcx\njmp *%rcx\n.org 4094\nint $128",
+    # all memory; all numbers; messages to everybody else, of any length, from anywhere; windows anywhere
+    "mov $0x600000, %ebx\n1: mov %rbx, %rdi\nmov $1, %esi\nmov $1, %eax\nint $128\nadd $4096, %rbx\njmp 1b", "1: mov $0x500000, %edi\nmov $0x500000, %esi\nmov $0, %eax\nint $128\njmp 1b",
+    "mov $2, %ebx\n1: mov %rbx, %rdi\nmov %rbx, %rsi\nshl $20, %rsi\nmov %rbx, %rdx\nmov $3, %eax\nint $128\ninc %rbx\nand $1023, %rbx\nor $2, %rbx\njmp 1b", "mov $1, %ebx\n1: mov %rbx, %rdi\nmov $512, %esi\nmov $2, %eax\nint $128\nimul $1103515245, %rbx, %rbx\nadd $8, %rbx\njmp 1b"]
+def strangers(n):
+    """the second program of Relay.lean among programs that do what they like: `Unharmed` in asm/KernelOpen.lean.  What its friend sends to it must come out, and nothing else; and after one message that isn't a character, nothing more, though it is still there"""
+    cb = known("cb", "Relay.lean", SECOND); bad = 0; page = lambda src: programs.assemble(src + "\n").ljust(4096, b"\0")[:4096]; seen = set()
+    for opt in ("true", "false"):
+        for i in range(n):
+            rng = random.Random(3000 + 100 * i + len(opt)); div = [100, 2000, 40, 11932, 60][i % 5]; m = [150, 60, 300, 40, 300][i % 5]
+            silent = i % 4 == 3; kinds = [rng.randrange(len(STRANGERS) + 6) for _ in range(14)]; seen |= {min(k, len(STRANGERS)) for k in kinds}      # the last six: random bytes
+            pages = [rng.randbytes(4096) if k >= len(STRANGERS) else page(STRANGERS[k]) for k in kinds]
+            if silent: pages[0] = page("mov $%d, %%ecx\n0: dec %%rcx\njne 0b\nmovabs $0x500800, %%rsi\n1: mov $1, %%edi\nmov $1, %%edx\nmov $3, %%eax\nint $128\njmp 1b\n.org 2048\n.quad 256" % (1 << rng.randrange(8, 22)))      # some time later: 256, which to the second program means that nothing has come
+            build(page(FRIEND % m) + cb.ljust(4096, b"\0") + b"".join(pages), div, opt)
+            want = bytes(97 + k % 26 for k in range(m)); open("serial.in", "wb").write(b""); q = run.Q(); t = time.time(); size = lambda: os.path.getsize("serial.out")
+            while time.time() - t < (20 if silent else 90) and size() < m: time.sleep(0.05)
+            time.sleep(0.5); r = q.hmp("info registers"); w = struct.unpack("<131463Q", q.mem(run.sym("f65"), 131463 * 8)); q.close(); out = open("serial.out", "rb").read()
+            there = w[131077] != 0 and w[131178:131180] == (0x600000, 256)                   # the process 1, with what it always has in rbx and rcx
+            ok = (out == want if not silent else len(out) < m and want.startswith(out) and w[131109] == 0) and there and not run.ended(r); bad += not ok
+            print("strangers, kernel optimized:", opt, "timer", div, "kinds", kinds, "and one that silences it;" if silent else ";", "it is there," if there else "IT IS GONE,", len(out), "of", m, "characters", "ok" if ok else "WRONG: " + repr(out[:60]), flush=True)
+    print(f"{2 * n} runs, {bad} wrong; kinds of strangers used: {len(seen)} of {len(STRANGERS) + 1}"); return bad
 if __name__ == "__main__":
     k = int(sys.argv[2]) if len(sys.argv) > 2 else 5
     ttytrace = lambda k: trace(k, lambda rng, i: open(f"tty_{['true', 'false'][i // 2 % 2]}.bin", "rb").read(), lambda rng: lines(rng, 400)[:400])
-    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "pipe": pipe, "ttytrace": ttytrace, "turns": turns, "heard": heard, "crowd": crowd, "flow": flow, "keys": keys, "locks": locks}[sys.argv[1]](k) > 0)
+    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "pipe": pipe, "ttytrace": ttytrace, "turns": turns, "heard": heard, "crowd": crowd, "flow": flow, "keys": keys, "locks": locks, "strangers": strangers}[sys.argv[1]](k) > 0)

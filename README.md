@@ -41,6 +41,11 @@ processes, page tables, messages, a scheduler, programs that sleep, a console an
   example is a lock server with a queue and up to 14 clients at a time: each of the programs is verified by itself against
   a protocol, and from the protocols alone follows that only whole lines are written, each by one client, down to the
   serial line; that they get on isn't proved, only tested (`src/Library.lean`, `src/Locks.lean`, `src/Mutex.lean`, `src/asm/KernelLocks.lean`);
+- several programs can be verified one by one, each against what they agree on, by a law that holds in every Kleene
+  algebra with tests (`src/Rely.lean`, `src/Pact.lean`); and the kernel is a machine with processes for every image,
+  whatever the programs in it are: a program about which nothing is known may do anything to itself, and to others
+  only send messages into windows that they have opened, so what is proved about one program in this way holds
+  whoever the others are (`src/Strangers.lean`, `src/asm/KernelOpen.lean`);
 - trusted are, among other things: the translation from rustc's MIR (`src/mir2lean.py`), the models of the processor, of
   address translation and of the serial port, which were compared with QEMU, `objdump` or a real processor, that the
   linked file contains the bytes of the theorem, which is a comparison, and the loader.
