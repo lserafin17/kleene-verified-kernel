@@ -648,6 +648,49 @@ theorem Begun.beats_all (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (h
       have h1 : y1.x.p.prog.isSome := by rw [e1]; exact pr
       obtain ⟨z1, I, pe⟩ := Bg.interrupts_ (e := .int 128) R1 big h1 (show 128 < 256 by decide) (show 128 < 256 by decide)
       exact ⟨z1, .call, .prog wq nofun (.call pr wq L cs g ow e1 I), nofun, .inl (by rw [pe, e1]), trivial⟩
+/-- **Each program leaves the processor some time**, also without the timer, if each of them calls the kernel now and then, as it does on the machine of `Many.lean` (`to`) -/
+theorem Begun.leaves_all (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (h : t.x.p.prog.isSome) (S : Many.Safe (netAt u t.x.p)) (to : ∀ es M, Many.Steps (netAt u t.x.p) es M → ∀ q T, M q = some T → Many.Toward T) (O : Obey u t n1 (r 0)) (E : Everybody u (n + n1) r k) : ∀ q, TicksTo u q (n + n1) r := by
+  -- the program that runs gets to a call
+  intro q i big pr _
+  have net : ∀ {i}, n + n1 + ent u (procs r) i < 2 ^ 64 → (r i).x.p.prog.isSome → RunsT u t0 (n + n1 + ent u (procs r) i) (r i) ∧ (look (tables (r i).x.p) (r i).x.p).Known ∧ ∃ es, Many.Steps (netAt u t.x.p) es (netAt u (r i).x.p) := fun {i} big pr => by
+    have O1 := E.obey O i big
+    have := Bg.known_all R h S O1 (by omega) pr
+    obtain ⟨es, a, _⟩ := (Bg.where_ R h S O1 (by omega)).settle Bg (by omega) pr
+    rw [← Nat.add_assoc] at this
+    exact ⟨this.1, this.2, es, a⟩
+  have go : ∀ {T : Task}, Many.Toward T → ∀ {i q}, n + n1 + ent u (procs r) i < 2 ^ 64 → Here u q (r i) → netAt u (r i).x.p q = some T → ∃ j, i ≤ j ∧ (r j).x.p.prog = none := fun {T} Tw => by
+    induction Tw with
+    | @call T cs | @op T nc _ ih =>
+      intro i q big hq tq
+      obtain ⟨R1, Kn, es, St⟩ := net big hq.1
+      obtain ⟨q', wq, one, nq⟩ := Bg.runner R1 big hq.1
+      obtain rfl := one q hq.2
+      cases tq.symm.trans nq
+      have only := (Bg.fit R1 big hq.1).2.1
+      have M := E i big
+      generalize k i = ki at M
+      cases M with
+      | kernel _ pn => exact ⟨i, Nat.le_refl _, pn⟩
+      | @prog x _ wx no M =>
+        obtain rfl := one x wx
+        cases M with
+        | other => exact absurd rfl no
+        | device _ I => exact ⟨i + 1, Nat.le_succ _, I.none⟩
+        | call _ _ _ _ _ _ _ I => exact ⟨i + 1, Nat.le_succ _, I.none⟩
+        | wild _ _ L no nc' => obtain rfl := only _ L; exact (not_wild Kn no nc').elim
+        | @op T0 any o nx st ip pr _ L ex e2 W Dd =>
+          obtain rfl := only T0 L
+          first
+            | exact absurd cs (fun c => by rw [show (look (tables (r i).x.p) (r i).x.p).next = none from Solo.View.calls_next c] at ex; cases ex)
+            | (obtain ⟨⟨x', wx', s⟩, _⟩ := Bg.op_net R1 big pr ex e2 W Dd
+               obtain rfl := one x' wx'
+               obtain ⟨v, sv, en⟩ := s.own_op tq nc
+               obtain ⟨w2, _⟩ := Bg.executed R1 big pr hq.2 e2 W Dd
+               obtain ⟨j, lj, pj⟩ := ih v sv (i := i + 1) (q := x') (by show n + n1 + (ent u (procs r) i + entries u (r i).x.p) < _; rw [entries_none pr]; exact big) ⟨W.prog, w2⟩ (by rw [en]; exact Many.put_same)
+               exact ⟨j, by omega, pj⟩)
+  obtain ⟨R1, _, es, St⟩ := net big pr
+  obtain ⟨x', wx, _, nx⟩ := Bg.runner R1 big pr
+  exact go (to _ _ St x' _ nx) big ⟨pr, wx⟩ nx
 /-- **From every moment on there is an endless run on which every program does what its instructions say**, no device interrupts anybody, and the port has always sent the last character; and any text is typed meanwhile, each character as soon as there is room for it.
     For that each program has to call the kernel now and then, as it does on the machine of `Many.lean` (`to`), and one is always there (`al`) -/
 theorem Begun.lives_all (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (h : t.x.p.prog.isSome) (S : Many.Safe (netAt u t.x.p)) (al : ∀ es M, Many.Steps (netAt u t.x.p) es M → M ≠ nobody) (to : ∀ es M, Many.Steps (netAt u t.x.p) es M → ∀ q T, M q = some T → Many.Toward T)
@@ -667,49 +710,7 @@ theorem Begun.lives_all (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (h
         | call a _ b c d e g I => exact O.call a b c d e g I
         | wild a _ b c d e => exact O.wild a b c d e) ⟨n1, rfl, O⟩ x
   have E : Everybody u (n + n1) r k := mv
-  refine ⟨r, k, e0, E, ⟨Ki, fun q i big pr _ => ?_, fun q a x _ => ?_⟩, Un, Ty⟩
-  · -- the program that runs gets to a call
-    subst e0
-    have net : ∀ {i}, n + n1 + ent u (procs r) i < 2 ^ 64 → (r i).x.p.prog.isSome → RunsT u t0 (n + n1 + ent u (procs r) i) (r i) ∧ (look (tables (r i).x.p) (r i).x.p).Known ∧ ∃ es, Many.Steps (netAt u t.x.p) es (netAt u (r i).x.p) := fun {i} big pr => by
-      have O1 := E.obey O i big
-      have := Bg.known_all R h S O1 (by omega) pr
-      obtain ⟨es, a, _⟩ := (Bg.where_ R h S O1 (by omega)).settle Bg (by omega) pr
-      rw [← Nat.add_assoc] at this
-      exact ⟨this.1, this.2, es, a⟩
-    have go : ∀ {T : Task}, Many.Toward T → ∀ {i q}, n + n1 + ent u (procs r) i < 2 ^ 64 → Here u q (r i) → netAt u (r i).x.p q = some T → ∃ j, i ≤ j ∧ (r j).x.p.prog = none := fun {T} Tw => by
-      induction Tw with
-      | @call T cs | @op T nc _ ih =>
-        intro i q big hq tq
-        obtain ⟨R1, Kn, es, St⟩ := net big hq.1
-        obtain ⟨q', wq, one, nq⟩ := Bg.runner R1 big hq.1
-        obtain rfl := one q hq.2
-        cases tq.symm.trans nq
-        have only := (Bg.fit R1 big hq.1).2.1
-        have M := E i big
-        have nd := nd i
-        generalize k i = ki at M nd
-        cases M with
-        | kernel _ pn => exact ⟨i, Nat.le_refl _, pn⟩
-        | @prog x _ wx no M =>
-          obtain rfl := one x wx
-          cases M with
-          | other => exact absurd rfl no
-          | device _ I => exact ⟨i + 1, Nat.le_succ _, I.none⟩
-          | call _ _ _ _ _ _ _ I => exact ⟨i + 1, Nat.le_succ _, I.none⟩
-          | wild _ _ L no nc' => obtain rfl := only _ L; exact (not_wild Kn no nc').elim
-          | @op T0 any o nx st ip pr _ L ex e2 W Dd =>
-            obtain rfl := only T0 L
-            first
-              | exact absurd cs (fun c => by rw [show (look (tables (r i).x.p) (r i).x.p).next = none from Solo.View.calls_next c] at ex; cases ex)
-              | (obtain ⟨⟨x', wx', s⟩, _⟩ := Bg.op_net R1 big pr ex e2 W Dd
-                 obtain rfl := one x' wx'
-                 obtain ⟨v, sv, en⟩ := s.own_op tq nc
-                 obtain ⟨w2, _⟩ := Bg.executed R1 big pr hq.2 e2 W Dd
-                 obtain ⟨j, lj, pj⟩ := ih v sv (i := i + 1) (q := x') (by show n + n1 + (ent u (procs r) i + entries u (r i).x.p) < _; rw [entries_none pr]; exact big) ⟨W.prog, w2⟩ (by rw [en]; exact Many.put_same)
-                 exact ⟨j, by omega, pj⟩)
-    obtain ⟨R1, _, es, St⟩ := net big pr
-    obtain ⟨x', wx, _, nx⟩ := Bg.runner R1 big pr
-    exact go (to _ _ St x' _ nx) big ⟨pr, wx⟩ nx
+  refine ⟨r, k, e0, E, ⟨Ki, Bg.leaves_all R h S to (e0 ▸ O) E, fun q a x _ => ?_⟩, Un, Ty⟩
   · have : ∀ x, devs (mine u r k q) a x = 0 := fun x => by
       induction x with
       | zero => rfl

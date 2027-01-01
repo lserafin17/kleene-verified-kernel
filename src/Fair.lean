@@ -10,7 +10,7 @@
   `asm/Fairness.lean` proves that the runs of the kernel in the finished file are like that, if the devices do their part.
 
     Part 1  such runs (`Moment`, `Change`, `Fair`)
-    Part 2  a rule for proofs (`Turn`, `Fair.does`, `Fair.ranks`): if, as long as the goal hasn't been reached, there is always one process whose next call brings all nearer to it, and nobody else can undo that, then the goal is reached, and it is known after how many turns
+    Part 2  a rule for proofs (`Turn`, `Fair.does`, `Fair.ranks`): if, as long as the goal hasn't been reached, there is always one process whose next call brings all nearer to it, and nobody else can undo that, then the goal is reached, and it is known after how many turns.  `TurnAt`, `Fair.does_at`, `Fair.ranks_at`: the same for what is known of a moment of the run, not only of the state then
 
   Main theorems: Fair.does, Fair.ranks.
 -/
@@ -107,8 +107,23 @@ structure Turn (q : Nat) (J Good : Moment → Prop) : Prop where
   keep : ∀ {a b x d}, J a → Change x a b d → (x = q → d ≠ .call) → J b
   goes : ∀ {a T}, J a → a.net q = some T → T.v.calls → Goes q a .call
   call : ∀ {a b}, J a → Change q a b .call → Good b
+/-- **From one turn to the next one**: the next moment after `i` at which somebody has its turn is `j` -/
+structure Next (L : Nat) (run : Nat → Nat → Prop) (t : Nat → Nat) (i j : Nat) : Prop where
+  lt : i < j
+  runs : ∃ x, run j x
+  none : ∀ m, i < m → m < j → ∀ x, ¬ run m x
+  few : t j ≤ t i + 1
+  big : t i + 1 < L
+/-- **`Turn` for what is known of a moment of the run**, rather than of the state at this moment: so it can speak of other things that go on, such as what has been typed.  And what others do may also lead to `Good` at once -/
+structure TurnAt (L : Nat) (s : Nat → Moment) (run : Nat → Nat → Prop) (w : Nat → Nat → Deed) (t : Nat → Nat) (q : Nat) (J Good : Nat → Prop) : Prop where
+  there : ∀ {i}, J i → (s i).up q ∧ ∃ T, (s i).net q = some T ∧ T.len = 0 ∧ Toward T
+  keep : ∀ {i j x}, J i → run i x → Next L run t i j → Change x (s i) (s j) (w x i) → (x = q → w x i ≠ .call) → J j ∨ Good j
+  goes : ∀ {i T}, J i → run i q → (s i).net q = some T → T.v.calls → Goes q (s i) .call
+  call : ∀ {i j}, J i → run i q → Next L run t i j → w q i = .call → Change q (s i) (s j) .call → Good j
+theorem Turn.at_ {L : Nat} {s : Nat → Moment} {run : Nat → Nat → Prop} {w : Nat → Nat → Deed} {t : Nat → Nat} {q : Nat} {J Good : Moment → Prop} (H : Turn q J Good) : TurnAt L s run w t q (fun i => J (s i)) fun i => Good (s i) :=
+  ⟨fun a => H.there a, fun a _ _ c n => .inl (H.keep a c n), fun a _ => H.goes a, fun a _ _ _ c => H.call a c⟩
 section
-variable {K L : Nat} {s : Nat → Moment} {run : Nat → Nat → Prop} {w : Nat → Nat → Deed} {t : Nat → Nat} {q : Nat} {J Good : Moment → Prop}
+variable {K L : Nat} {s : Nat → Moment} {run : Nat → Nat → Prop} {w : Nat → Nat → Deed} {t : Nat → Nat} {q : Nat} {J Good : Nat → Prop}
 /-- while it doesn't run, no device interrupts it -/
 theorem devices_same {g : Nat → Deed} {a b : Nat} (le : a ≤ b) (h : ∀ m, a ≤ m → m < b → g m ≠ .device) : devices g b = devices g a := by
   induction le with
@@ -117,71 +132,77 @@ theorem devices_same {g : Nat → Deed} {a b : Nat} (le : a ≤ b) (h : ∀ m, a
     show devices g b + (if g b = .device then 1 else 0) = _
     rw [ite_eq_right (h b le (Nat.lt_succ_self _))]
     exact ih fun m l1 l2 => h m l1 (by omega)
-/-- **It gets its turn**, and until then nothing has changed for it -/
-theorem Fair.comes (F : Fair K L s run w t) (H : Turn q J Good) {T : Task} {j : Nat} (rj : run j q) (big : t j + 1 < L) : ∀ (d : Nat) {i : Nat}, j - i = d → i ≤ j → J (s i) → (∃ x, run i x) → (s i).net q = some T → T.len = 0 →
-    ∃ k, i ≤ k ∧ k ≤ j ∧ run k q ∧ J (s k) ∧ (s k).net q = some T ∧ ∀ m, i ≤ m → m < k → w q m = .none := fun d => by
+/-- **It gets its turn**, and until then nothing has changed for it; or `Good` holds before -/
+theorem Fair.comes (F : Fair K L s run w t) (H : TurnAt L s run w t q J Good) {T : Task} {j : Nat} (rj : run j q) (big : t j + 1 < L) : ∀ (d : Nat) {i : Nat}, j - i = d → i ≤ j → J i → (∃ x, run i x) → (s i).net q = some T → T.len = 0 →
+    (∃ k, i < k ∧ k ≤ j ∧ (∃ x, run k x) ∧ Good k) ∨ ∃ k, i ≤ k ∧ k ≤ j ∧ run k q ∧ J k ∧ (s k).net q = some T ∧ ∀ m, i ≤ m → m < k → w q m = .none := fun d => by
   induction d using Nat.strongRecOn with
   | ind d ih =>
     intro i ed le a ⟨x, rx⟩ tq z
     by_cases r : run i q
-    · exact ⟨i, Nat.le_refl _, le, r, a, tq, fun m l1 l2 => by omega⟩
+    · exact .inr ⟨i, Nat.le_refl _, le, r, a, tq, fun m l1 l2 => by omega⟩
     have ne : x ≠ q := fun e => r (e ▸ rx)
     have lt : i < j := Nat.lt_of_le_of_ne le fun e => r (e ▸ rj)
     have ti := F.mono le
-    obtain ⟨k, lk, rk, no, _, _, c⟩ := F.next rx (by omega) (.inl ⟨q, Ne.symm ne, by rw [tq]; nofun, (H.there a).1⟩)
-    generalize w x i = d' at c
+    obtain ⟨k, lk, rk, no, fw, _, c⟩ := F.next rx (by omega) (.inl ⟨q, Ne.symm ne, by rw [tq]; nofun, (H.there a).1⟩)
     have kj : k ≤ j := Nat.le_of_not_lt fun h => no j lt h q rj
-    have a' := H.keep a c fun e => absurd e ne
+    rcases H.keep a rx ⟨lk, rk, no, fw, by omega⟩ c fun e => absurd e ne with a' | g
+    rotate_left
+    · exact .inl ⟨k, lk, kj, rk, g⟩
+    generalize w x i = d' at c
     have tq' : (s k).net q = some T := by
       cases c with
       | op _ _ _ g => exact g.spares ne tq z
       | device _ e => rw [e]; exact tq
       | call _ _ _ g => exact g.spares ne tq z
-    obtain ⟨m, l1, l2, r', b, tb, wn⟩ := ih (j - k) (by omega) rfl kj a' rk tq' z
-    refine ⟨m, by omega, l2, r', b, tb, fun m' l3 l4 => ?_⟩
+    rcases ih (j - k) (by omega) rfl kj a' rk tq' z with ⟨m, l1, h⟩ | ⟨m, l1, l2, r', b, tb, wn⟩
+    · exact .inl ⟨m, by omega, h⟩
+    refine .inr ⟨m, by omega, l2, r', b, tb, fun m' l3 l4 => ?_⟩
     have tm : t m' < L := by have := F.mono (show m' ≤ j by omega); omega
     by_cases e : m' = i
     · subst e; exact F.none tm r
     · by_cases e : m' < k
       · exact F.none tm (no m' (by omega) e q)
       · exact wn m' (by omega) l4
-/-- it executes its instructions, until a device interrupts it, or it calls the kernel -/
-theorem Fair.walks (F : Fair K L s run w t) (H : Turn q J Good) {T : Task} (Tw : Toward T) : ∀ {k : Nat}, T.len = 0 → run k q → J (s k) → (s k).net q = some T → t k + 1 < L →
-    ∃ j T', k ≤ j ∧ run j q ∧ J (s j) ∧ (s j).net q = some T' ∧ (w q j = .device ∨ w q j = .call) ∧ t j = t k ∧ ∀ m, k ≤ m → m < j → w q m ≠ .call ∧ w q m ≠ .device := by
+/-- it executes its instructions, until a device interrupts it, or it calls the kernel; or `Good` holds before -/
+theorem Fair.walks (F : Fair K L s run w t) (H : TurnAt L s run w t q J Good) {T : Task} (Tw : Toward T) : ∀ {k : Nat}, T.len = 0 → run k q → J k → (s k).net q = some T → t k + 1 < L →
+    (∃ j, k < j ∧ (∃ x, run j x) ∧ t j = t k ∧ Good j) ∨ ∃ j T', k ≤ j ∧ run j q ∧ J j ∧ (s j).net q = some T' ∧ (w q j = .device ∨ w q j = .call) ∧ t j = t k ∧ ∀ m, k ≤ m → m < j → w q m ≠ .call ∧ w q m ≠ .device := by
   induction Tw with
   | @call T cs =>
     intro k z r a tq big
     obtain ⟨_, T', tq', h⟩ := F.awake (by omega) r
     cases tq.symm.trans tq'
-    exact ⟨k, T, Nat.le_refl _, r, a, tq, h.elim .inl fun h => h.elim (fun h => .inr h.1) fun h => absurd cs h.2, rfl, fun m l1 l2 => by omega⟩
+    exact .inr ⟨k, T, Nat.le_refl _, r, a, tq, h.elim .inl fun h => h.elim (fun h => .inr h.1) fun h => absurd cs h.2, rfl, fun m l1 l2 => by omega⟩
   | @op T nc _ ih =>
     intro k z r a tq big
     obtain ⟨_, T', tq', h⟩ := F.awake (by omega) r
     cases tq.symm.trans tq'
     rcases h with h | h | h
-    · exact ⟨k, T, Nat.le_refl _, r, a, tq, .inl h, rfl, fun m l1 l2 => by omega⟩
+    · exact .inr ⟨k, T, Nat.le_refl _, r, a, tq, .inl h, rfl, fun m l1 l2 => by omega⟩
     · exact absurd h.2 nc
-    · obtain ⟨j, lj, _, no, _, t0, c⟩ := F.next r big (.inr (.inl (by rw [h.1]; nofun)))
+    · obtain ⟨j, lj, rx, no, fw, t0, c⟩ := F.next r big (.inr (.inl (by rw [h.1]; nofun)))
       obtain ⟨t0, rj⟩ := t0 h.1
+      rcases H.keep a r ⟨lj, rx, no, fw, big⟩ c fun _ => by rw [h.1]; nofun with a' | g
+      rotate_left
+      · exact .inl ⟨j, lj, rx, t0, g⟩
       rw [h.1] at c
-      have a' := H.keep a c fun _ => by nofun
       cases c with
       | @op T1 _ tq1 _ g _ _ _ =>
         cases tq.symm.trans tq1
         obtain ⟨v, st, e⟩ := g.own_op tq nc
         have tj : (s j).net q = some { T with v := v } := by rw [e]; exact put_same
-        obtain ⟨j2, T2, l2, r2, a2, tq2, h2, t2, n2⟩ := ih v st z rj a' tj (by omega)
-        refine ⟨j2, T2, by omega, r2, a2, tq2, h2, by omega, fun m l3 l4 => ?_⟩
+        rcases ih v st z rj a' tj (by omega) with ⟨j2, l2, h2, t2, g⟩ | ⟨j2, T2, l2, r2, a2, tq2, h2, t2, n2⟩
+        · exact .inl ⟨j2, by omega, h2, by omega, g⟩
+        refine .inr ⟨j2, T2, by omega, r2, a2, tq2, h2, by omega, fun m l3 l4 => ?_⟩
         by_cases e1 : m = k
         · subst e1; rw [h.1]; exact ⟨nofun, nofun⟩
         by_cases e2 : m < j
         · rw [F.none (by have := F.mono (show m ≤ j by omega); omega) (no m (by omega) e2 q)]; exact ⟨nofun, nofun⟩
         · exact n2 m (by omega) l4
-/-- **The process whose turn it is gets to its next call**, after at most `16 (K + 1)` turns of anybody, this call included; and then `Good` holds -/
-theorem Fair.does (F : Fair K L s run w t) (H : Turn q J Good) {i : Nat} (a : J (s i)) (rx : ∃ x, run i x) (big : t i + 16 * (K + 1) < L) : ∃ j, i < j ∧ (∃ x, run j x) ∧ t j ≤ t i + 16 * (K + 1) ∧ Good (s j) := by
+/-- **The process whose turn it is gets to its next call**, after at most `16 (K + 1)` turns of anybody, this call included; and then `Good` holds, if not before.  `Fair.does` for what is known of a moment of the run -/
+theorem Fair.does_at (F : Fair K L s run w t) (H : TurnAt L s run w t q J Good) {i : Nat} (a : J i) (rx : ∃ x, run i x) (big : t i + 16 * (K + 1) < L) : ∃ j, i < j ∧ (∃ x, run j x) ∧ t j ≤ t i + 16 * (K + 1) ∧ Good j := by
   -- `f` interrupts are still to come; from the moment `m`, at which somebody runs
-  have key : ∀ (f : Nat) {m T}, i ≤ m → (∀ m', i ≤ m' → m' < m → w q m' ≠ .call) → devices (w q) i + K = devices (w q) m + f → J (s m) → (∃ x, run m x) → (s m).net q = some T → t m + 15 + 16 * f + 1 < L →
-      ∃ j, i < j ∧ (∃ x, run j x) ∧ t j ≤ t m + 15 + 16 * f + 1 ∧ Good (s j) := by
+  have key : ∀ (f : Nat) {m T}, i ≤ m → (∀ m', i ≤ m' → m' < m → w q m' ≠ .call) → devices (w q) i + K = devices (w q) m + f → J m → (∃ x, run m x) → (s m).net q = some T → t m + 15 + 16 * f + 1 < L →
+      ∃ j, i < j ∧ (∃ x, run j x) ∧ t j ≤ t m + 15 + 16 * f + 1 ∧ Good j := by
     intro f
     induction f with
     | zero | succ f ih =>
@@ -190,9 +211,11 @@ theorem Fair.does (F : Fair K L s run w t) (H : Turn q J Good) {i : Nat} (a : J 
       cases tq.symm.trans tq'
       obtain ⟨x, rx'⟩ := rx
       obtain ⟨j, lj, rj, tj⟩ := F.turn rx' (by rw [tq]; nofun) up (by omega)
-      obtain ⟨k, l1, l2, rk, ak, tk, wn⟩ := F.comes H rj (by omega) _ rfl lj a ⟨x, rx'⟩ tq z
+      rcases F.comes H rj (by omega) _ rfl lj a ⟨x, rx'⟩ tq z with ⟨k, l1, l2, rk, g⟩ | ⟨k, l1, l2, rk, ak, tk, wn⟩
+      · exact ⟨k, by omega, rk, by have := F.mono l2; omega, g⟩
       have tkj := F.mono l2
-      obtain ⟨j, T2, l3, r2, a2, tq2, h2, t2, n2⟩ := F.walks H Tw z rk ak tk (by omega)
+      rcases F.walks H Tw z rk ak tk (by omega) with ⟨j, l3, r2, t2, g⟩ | ⟨j, T2, l3, r2, a2, tq2, h2, t2, n2⟩
+      · exact ⟨j, by omega, r2, by omega, g⟩
       have quiet : ∀ m', m ≤ m' → m' < j → w q m' ≠ .call ∧ w q m' ≠ .device := fun m' b1 b2 => by
         by_cases h : m' < k
         · rw [wn m' b1 h]; exact ⟨nofun, nofun⟩
@@ -205,7 +228,6 @@ theorem Fair.does (F : Fair K L s run w t) (H : Turn q J Good) {i : Nat} (a : J 
       rcases h2 with h2 | h2
       · -- a device interrupts it
         obtain ⟨j2, l4, rx2, no, t3, _, c⟩ := F.next r2 (by omega) (.inr (.inl (by rw [h2]; nofun)))
-        rw [h2] at c
         have d1 : devices (w q) (j + 1) = devices (w q) j + 1 := by show devices (w q) j + (if w q j = .device then 1 else 0) = _; rw [ite_eq_left h2]
         have nc3 : ∀ m', i ≤ m' → m' < j2 → w q m' ≠ .call := fun m' b1 b2 => by
           by_cases h : m' < j
@@ -216,34 +238,48 @@ theorem Fair.does (F : Fair K L s run w t) (H : Turn q J Good) {i : Nat} (a : J 
         have d2 : devices (w q) j2 = devices (w q) (j + 1) := devices_same l4 fun m' b1 b2 => by
           rw [F.none (by have := F.mono (show m' ≤ j2 by omega); omega) (no m' (by omega) b2 q)]; nofun
         have sl := F.slow q (a := i) (b := j2) (by omega) (by omega) nc3
+        rcases H.keep a2 r2 ⟨l4, rx2, no, t3, by omega⟩ c fun _ => by rw [h2]; nofun with a3 | g
+        rotate_left
+        · exact ⟨j2, by omega, rx2, by omega, g⟩
+        rw [h2] at c
         have tq3 : (s j2).net q = some T2 := by cases c with | device _ e => rw [e]; exact tq2
         first
           | omega
-          | (obtain ⟨j3, b⟩ := ih (m := j2) (T := T2) (by omega) nc3 (by omega) (H.keep a2 c fun _ => by nofun) rx2 tq3 (by omega)
+          | (obtain ⟨j3, b⟩ := ih (m := j2) (T := T2) (by omega) nc3 (by omega) a3 rx2 tq3 (by omega)
              exact ⟨j3, b.1, b.2.1, by have := b.2.2.1; omega, b.2.2.2⟩)
       · obtain ⟨_, T3, tq3, h3⟩ := F.awake (by omega) r2
         have cs : T3.v.calls := by rcases h3 with h | h | h <;> first | exact h.2 | (rw [h] at h2; cases h2) | (rw [h.1] at h2; cases h2)
-        obtain ⟨j2, l4, rx2, _, t3, _, c⟩ := F.next r2 (by omega) (by rw [h2]; exact H.goes a2 tq3 cs)
+        obtain ⟨j2, l4, rx2, no, t3, _, c⟩ := F.next r2 (by omega) (by rw [h2]; exact H.goes a2 r2 tq3 cs)
         rw [h2] at c
-        exact ⟨j2, by omega, rx2, by omega, H.call a2 c⟩
+        exact ⟨j2, by omega, rx2, by omega, H.call a2 r2 ⟨l4, rx2, no, t3, by omega⟩ h2 c⟩
   obtain ⟨_, T, tq, _⟩ := H.there a
   obtain ⟨j, b⟩ := key K (Nat.le_refl _) (fun m' a1 a2 => by omega) rfl a rx tq (by omega)
   exact ⟨j, b.1, b.2.1, by have := b.2.2.1; omega, b.2.2.2⟩
-/-- **The rule**: `Rank c` says that the goal is at most `c` calls away.  If then there is always a process whose turn it is, and whose next call brings all nearer to the goal, the goal is reached, after at most `16 c (K + 1)` turns -/
-theorem Fair.ranks (F : Fair K L s run w t) {Rank : Nat → Moment → Prop} {Goal : Moment → Prop} (zero : ∀ {a}, Rank 0 a → Goal a)
-    (step : ∀ {c a}, Rank (c + 1) a → Goal a ∨ ∃ q J, J a ∧ Turn q J fun b => Goal b ∨ Rank c b) : ∀ (c : Nat) {i : Nat}, Rank c (s i) → (∃ x, run i x) → t i + c * (16 * (K + 1)) < L → ∃ j, i ≤ j ∧ (∃ x, run j x) ∧ t j ≤ t i + c * (16 * (K + 1)) ∧ Goal (s j) := fun c => by
+/-- **The rule, for what is known of a moment of the run** -/
+theorem Fair.ranks_at (F : Fair K L s run w t) {Rank : Nat → Nat → Prop} {Goal : Nat → Prop} (zero : ∀ {i}, Rank 0 i → Goal i)
+    (step : ∀ {c i}, Rank (c + 1) i → (∃ x, run i x) → t i + 1 < L → Goal i ∨ ∃ q J, J i ∧ TurnAt L s run w t q J fun j => Goal j ∨ Rank c j) : ∀ (c : Nat) {i : Nat}, Rank c i → (∃ x, run i x) → t i + c * (16 * (K + 1)) < L → ∃ j, i ≤ j ∧ (∃ x, run j x) ∧ t j ≤ t i + c * (16 * (K + 1)) ∧ Goal j := fun c => by
   induction c with
   | zero => exact fun {i} a rx _ => ⟨i, Nat.le_refl _, rx, by omega, zero a⟩
   | succ c ih =>
     intro i a rx big
     rw [Nat.succ_mul] at big ⊢
-    rcases step a with g | ⟨q, J, a, H⟩
+    rcases step a rx (by omega) with g | ⟨q, J, a, H⟩
     · exact ⟨i, Nat.le_refl _, rx, by omega, g⟩
-    obtain ⟨j, lj, rj, tj, g | g⟩ := F.does H a rx (by omega)
+    obtain ⟨j, lj, rj, tj, g | g⟩ := F.does_at H a rx (by omega)
     · exact ⟨j, by omega, rj, by omega, g⟩
     · obtain ⟨k, lk, rk, tk, g⟩ := ih g rj (by omega)
       exact ⟨k, by omega, rk, by omega, g⟩
 end
+section
+variable {K L : Nat} {s : Nat → Moment} {run : Nat → Nat → Prop} {w : Nat → Nat → Deed} {t : Nat → Nat} {q : Nat} {J Good : Moment → Prop}
+/-- **The process whose turn it is gets to its next call**, after at most `16 (K + 1)` turns of anybody, this call included; and then `Good` holds -/
+theorem Fair.does (F : Fair K L s run w t) (H : Turn q J Good) {i : Nat} (a : J (s i)) (rx : ∃ x, run i x) (big : t i + 16 * (K + 1) < L) : ∃ j, i < j ∧ (∃ x, run j x) ∧ t j ≤ t i + 16 * (K + 1) ∧ Good (s j) := F.does_at H.at_ a rx big
+/-- **The rule**: `Rank c` says that the goal is at most `c` calls away.  If then there is always a process whose turn it is, and whose next call brings all nearer to the goal, the goal is reached, after at most `16 c (K + 1)` turns -/
+theorem Fair.ranks (F : Fair K L s run w t) {Rank : Nat → Moment → Prop} {Goal : Moment → Prop} (zero : ∀ {a}, Rank 0 a → Goal a)
+    (step : ∀ {c a}, Rank (c + 1) a → Goal a ∨ ∃ q J, J a ∧ Turn q J fun b => Goal b ∨ Rank c b) (c : Nat) {i : Nat} (a : Rank c (s i)) (rx : ∃ x, run i x) (big : t i + c * (16 * (K + 1)) < L) : ∃ j, i ≤ j ∧ (∃ x, run j x) ∧ t j ≤ t i + c * (16 * (K + 1)) ∧ Goal (s j) :=
+  F.ranks_at (Rank := fun c i => Rank c (s i)) (Goal := fun i => Goal (s i)) zero (fun h _ _ => (step h).imp id fun ⟨q, J, a, H⟩ => ⟨q, _, a, H.at_⟩) c a rx big
+end
 end Many
 #print axioms Many.Fair.does
 #print axioms Many.Fair.ranks
+#print axioms Many.Fair.ranks_at

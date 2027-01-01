@@ -166,7 +166,7 @@ theorem Front.step (S : Starts l1 l2 s0) (F : Front l1 rd1 B1 s0 q k v A a) (ne 
       have fl := Solo.Parrot.flag y
       by_cases l : y.toNat < 256
       · have r1 : read [Io.inp y.toNat] = [y.toNat] := List.filterMap_cons_some (if_pos l)
-        refine .inl ⟨{ v.back 0 with st := (v.back 0).st.put 5 y }, A ++ [.got y.toNat], ⟨F.code, F.rts, X.a4 F.rts kd b1 m N ip l, fun n => absurd up n⟩, e, ?_, ?_, ?_, ?_, ok.1, ok.2, fun _ => .inr ⟨z, b1⟩⟩
+        refine .inl ⟨{ v.back 0 with st := (v.back 0).st.put 5 y }, A ++ [.got y.toNat], ⟨F.code, F.rts, (X.a4 F.rts kd b1 m N ip l).weak, fun n => absurd up n⟩, e, ?_, ?_, ?_, ?_, ok.1, ok.2, fun _ => .inr ⟨z, b1⟩⟩
         · rw [puts_app]; exact List.append_nil _
         · rw [w, wr.1, r1, gots_app, List.drop_left]; rfl
         · rw [gots_app]; exact List.prefix_append _ _
@@ -211,7 +211,7 @@ theorem Front.step (S : Starts l1 l2 s0) (F : Front l1 rd1 B1 s0 q k v A a) (ne 
           refine .one (ca X.a 35 rfl) fun _ => ⟨_, rfl, .one (ca X.a 36 rfl) fun _ => ⟨_, rfl, ?_⟩⟩
           dsimp only
           rw [if_pos (Classical.byContradiction fun f => r0 ((test0 r).2.1 (by simpa [St.get, View.back, St.put] using not_true f)))]
-          exact to_send X.a ri b1 m ((Solo.Hosted.Near.set N 0 r (by decide)).fl _) g4 kd wo
+          exact (to_send X.a ri b1 m ((Solo.Hosted.Near.set N 0 r (by decide)).fl _) g4 kd wo).weak
         · rw [w, wr.1]; exact (List.append_nil _).trans (same (n := 0))
         · rw [w, wr.2]; exact List.append_nil _
         · have rf := refused
@@ -738,7 +738,7 @@ theorem Two.first (S : Starts l1 l2 s0) (Ro : Room s0) (ne : k ≠ q) (lt : k < 
         obtain ⟨rfl, rfl, rfl, a', rfl, C', n', ln, F2'⟩ := Back.gets X (b := b) (v := v) F2 le C2 small uk nk ans
         have pt : puts (A1 ++ [.put ((z.g 5).toNat % 2 ^ 32)]) = puts A1 ++ [(z.g 5).toNat % 2 ^ 32 % 256] := puts_app _ _
         have gt : gots (A1 ++ [.put ((z.g 5).toNat % 2 ^ 32)]) = gots A1 := by rw [gots_app]; exact List.append_nil _
-        refine .inr ⟨dc, v.back 0, ⟨got T.v v M M 1, 0, 0⟩, A1 ++ [.put ((z.g 5).toNat % 2 ^ 32)], [word v.st.mem], n', ⟨by rw [e, a'], .run ⟨F.code, rts_back F.rts, X.a6 F.rts kd b1 mz N ip, fun h => absurd uq h⟩, C', .run F2' (by omega), ?_, ?_, ?_, ?_⟩, ?_, ln, rfl, rfl⟩
+        refine .inr ⟨dc, v.back 0, ⟨got T.v v M M 1, 0, 0⟩, A1 ++ [.put ((z.g 5).toNat % 2 ^ 32)], [word v.st.mem], n', ⟨by rw [e, a'], .run ⟨F.code, rts_back F.rts, (X.a6 F.rts kd b1 mz N ip).weak, fun h => absurd uq h⟩, C', .run F2' (by omega), ?_, ?_, ?_, ?_⟩, ?_, ln, rfl, rfl⟩
         · rw [pt, rr, List.append_nil, wo, show (z.g 5).toNat % 2 ^ 32 % 256 = (z.g 5).toNat % 256 by omega]
         · rw [w', gt]; exact r1
         · rw [w']; exact w1
@@ -768,7 +768,7 @@ theorem Two.first (S : Starts l1 l2 s0) (Ro : Room s0) (ne : k ≠ q) (lt : k < 
           exact few⟩)
       obtain ⟨e0, ⟨_, e⟩ | ⟨r', r0, e⟩⟩ := g.call1 tq cs g0
       · rw [t, pair_first, page_is h (by decide)] at e
-        exact ⟨_, [], 0, ⟨e, .run ⟨code_page (v := v.back 0) X.a.len C (by decide), rts_page (rts_back R), X.a3 R h, fun n => absurd up n⟩, C2, f2.still ok.1 ok.2 hkk, rr, by rw [wire_same wi e0]; exact r1, by rw [wire_same wi e0]; exact w1, hs⟩, rfl, Nat.zero_le _, fun n => absurd rfl n, fun _ => ⟨rfl, nofun⟩⟩
+        exact ⟨_, [], 0, ⟨e, .run ⟨code_page (v := v.back 0) X.a.len C (by decide), rts_page (rts_back R), (X.a3 R h).weak, fun n => absurd up n⟩, C2, f2.still ok.1 ok.2 hkk, rr, by rw [wire_same wi e0]; exact r1, by rw [wire_same wi e0]; exact w1, hs⟩, rfl, Nat.zero_le _, fun n => absurd rfl n, fun _ => ⟨rfl, nofun⟩⟩
       · exact (granted gr r0 e).elim
 
 /-! ## Part 3. How many calls are missing -/

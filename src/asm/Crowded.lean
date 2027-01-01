@@ -26,8 +26,8 @@ namespace KernelRuns
 section
 variable {cf : Config.CompilerConfig} {N : Nat} {img : Nat → Nat} {p : X86.Asm.program} {X : X86.PMem} {u : ULay} {y : PLay} {t0 t t1 t2 z : TFull} {n n1 n2 k q : Nat}
 variable [End]
-/-- **The timer can interrupt a program at any moment**, and the port does what one wants just before -/
-theorem Begun.timer_ (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (big : n < 2 ^ 64) (h : t.x.p.prog.isSome) {d : Uart} (o : Trap.Entry.Port.Own t.x.p.port d) : ∃ t1, Interrupted u t (.irq 32) t1 ∧ t1.x.p.port = d := by
+/-- **The timer and the serial port can interrupt a program at any moment** (`v`: 32 or 36), and the port does what one wants just before -/
+theorem Begun.strikes_ {v : Nat} (hv : v = 32 ∨ v = 36) (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (big : n < 2 ^ 64) (h : t.x.p.prog.isSome) {d : Uart} (o : Trap.Entry.Port.Own t.x.p.port d) : ∃ t1, Interrupted u t (.irq v) t1 ∧ t1.x.p.port = d := by
   obtain ⟨Ck, hi, B, Rm, F, Fi, s, H, n0⟩ := Bg
   obtain ⟨R', s⟩ := tlb_runs Ck hi B Rm F Fi s H n0 R (by omega)
   have Mi := (R'.inv Ck hi B (by omega)).mid (by omega)
@@ -37,14 +37,18 @@ theorem Begun.timer_ (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (big 
   have S := Fi.set s1 V1
   have I := Mi.usual h
   obtain ⟨f, ef⟩ := Option.isSome_iff_exists.1 h
-  have c : (other t d).x.comes (.irq 32) := ⟨by omega, .inr (.inr (.inl (by
+  have c : (other t d).x.comes (.irq v) := ⟨by omega, .inr (.inr (.inl (by
     rw [s1.regs.pic1]
-    exact ⟨0, by decide, rfl, .inl (by decide)⟩)))⟩
-  have ok : (Event.irq 32).ok := ⟨by omega, by omega, by omega⟩
-  have g : StartUp.Step t.x _ := .mk (d := d) o (.event (x := t.x.uart d) (f := f) (e := .irq 32) (cs := 0) (ss := 0) (err := 0) ef c)
-  have q : (t.x.uart d).enter f (.irq 32) 0 0 0 = some (OneCpu.Proc.deliver u { t.x.p with port := d } f (.irq 32) 0 0 0) := StartUp.enter_is S I V1 ok
+    rcases hv with rfl | rfl
+    · exact ⟨0, by decide, rfl, .inl (by decide)⟩
+    · exact ⟨4, by decide, rfl, .inl (by decide)⟩)))⟩
+  have ok : (Event.irq v).ok := ⟨by omega, by omega, by omega⟩
+  have g : StartUp.Step t.x _ := .mk (d := d) o (.event (x := t.x.uart d) (f := f) (e := .irq v) (cs := 0) (ss := 0) (err := 0) ef c)
+  have q : (t.x.uart d).enter f (.irq v) 0 0 0 = some (OneCpu.Proc.deliver u { t.x.p with port := d } f (.irq v) 0 0 0) := StartUp.enter_is S I V1 ok
   rw [q] at g
   exact ⟨_, ⟨.step g, f, d, 0, 0, 0, ef, o, ok, rfl⟩, rfl⟩
+/-- the timer -/
+theorem Begun.timer_ (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (big : n < 2 ^ 64) (h : t.x.p.prog.isSome) {d : Uart} (o : Trap.Entry.Port.Own t.x.p.port d) : ∃ t1, Interrupted u t (.irq 32) t1 ∧ t1.x.p.port = d := Bg.strikes_ (.inl rfl) R big h o
 /-- **From every moment there is a step of the run on which the port does what one wants**; no device interrupts `q`, and another program that runs is interrupted at once -/
 theorem Begun.beats (Bg : Begun cf N img p X u y t0) (Me : Member u t0 q n t) (O : Obeys u q t n1 t1) (big : n + n1 < 2 ^ 64) {d : Uart} (ow : Trap.Entry.Port.Own t1.x.p.port d) :
     ∃ z k, Move u q t1 z k ∧ k ≠ .device ∧ Leaves y d t1.x.p z.x.p ∧ (t1.x.p.prog.isSome → ¬ Who u t1.x.p q → z.x.p.prog = none) := by
@@ -121,6 +125,44 @@ theorem beat_move {s : TFull × List (Fin 256)} (h : ∃ z k, Beats y Ex Mv s.1 
 noncomputable def beating (y : PLay) (Ex : TFull → TFull → Prop) (Mv : TFull → TFull → What → Prop) (s : TFull × List (Fin 256)) : Nat → TFull × List (Fin 256)
   | 0 => s
   | i + 1 => (beat y Ex Mv (beating y Ex Mv s i)).2
+/-- **What a typist does on a run**: `l i` is what is still to be typed at the moment `i`; in each step the next character comes in if there is room for it, and the last one that was to be sent has gone out.  Then the port sends what it is given, nobody types over a character, and exactly `l 0` is typed -/
+theorem tape {r : Nat → TFull} {l : Nat → List (Fin 256)} (L : ∀ i, Leaves y (fill (l i) (procs r i).port) (procs r i) (procs r (i + 1))) (ls : ∀ i, l (i + 1) = left (l i) (procs r i).port) : Kindly y (procs r) ∧ Unhurried (procs r) ∧ Types ((l 0).map Fin.val) (procs r) := by
+  have tl : ∀ i, typed (r i).x.p.port ++ (l i).map Fin.val = typed (r 0).x.p.port ++ (l 0).map Fin.val := by
+    intro i
+    induction i with
+    | zero => rfl
+    | succ i ih =>
+      rw [show typed (r (i + 1)).x.p.port = _ from (L i).turns.typed, ls, ← ih]
+      exact OneCpu.typed_fill
+  refine ⟨fun i ⟨_, fr, q', lq, ip⟩ => ?_, fun i c h => ?_, fun i => ?_, fun i h => ?_⟩
+  · -- the last character has gone out before the next step but one
+    have ready : ∀ {j}, (procs r (j + 1)).port.free = true ∨ (procs r j).ip ≠ W (y.loc 7) ∧ ∀ q, q < 8 → (procs r j).ip = W (y.loc q) → (procs r (j + 1)).ip = W (y.loc 7) := fun {j} => by
+      rcases L j with h | ⟨_, _, h⟩ | ⟨h, _⟩
+      · exact .inl (by rw [h]; rfl)
+      · exact .inl (by rw [h]; rfl)
+      · exact .inr h
+    rcases ready (j := i) with h | ⟨_, h⟩
+    · exact ⟨i + 1, Nat.le_succ _, h⟩
+    · rcases ready (j := i + 1) with h' | ⟨h', _⟩
+      · exact ⟨i + 2, by omega, h'⟩
+      · exact absurd (h q' lq ip) h'
+  · have fg := OneCpu.fill_got (x := l i) h
+    rcases L i with e | ⟨c', e', e⟩ | ⟨_, _, e⟩
+    · exact .inl (by rw [e]; exact fg)
+    · rw [fg] at e'; cases e'; exact .inr (by rw [e]; rfl)
+    · exact .inl (by rw [e]; exact fg)
+  · exact ⟨_, tl i⟩
+  · cases e : (l i) with
+    | nil => have := tl i; rw [e] at this; exact .inl ((List.append_nil _).symm.trans this)
+    | cons c xs =>
+      right
+      have a : typed (procs r (i + 1)).port = typed (fill (l i) (procs r i).port) := (L i).turns.typed
+      have b := congrArg List.length (OneCpu.typed_fill (x := l i) (d := (procs r i).port))
+      have f : OneCpu.left (l i) (procs r i).port = xs := by unfold OneCpu.left; rw [h, e]; rfl
+      rw [a]
+      rw [f, e] at b
+      simp only [List.length_append, List.length_map, List.length_cons] at b
+      rw [e]; omega
 /-- **Steps that can always be chosen give a run**: `Ok n a` is known of the state `a` after `n` entries of `user`, and from every such state there is a step with all that `Beats` asks -/
 theorem chosen_run (Es : ∀ a d, Ex a (stopped a d)) (Ok : Nat → TFull → Prop) (st : ∀ {n a} {d : Uart}, Ok n a → n < 2 ^ 64 → Trap.Entry.Port.Own a.x.p.port d → ∃ z k, Beats y Ex Mv a d z k) (kp : ∀ {n a z k}, Ok n a → n < 2 ^ 64 → Mv a z k → Ok (n + entries u a.x.p) z) {t1 : TFull} (O : Ok n t1) (x : List (Fin 256)) :
     ∃ (r : Nat → TFull) (w : Nat → What), r 0 = t1 ∧ (∀ i, n + ent u (procs r) i < 2 ^ 64 → Mv (r i) (r (i + 1)) (w i)) ∧ (∀ i, w i ≠ .device) ∧ Kindly y (procs r) ∧ (∀ i, Ex (r i) (r (i + 1))) ∧ Unhurried (procs r) ∧ Types (x.map Fin.val) (procs r) := by
@@ -138,42 +180,8 @@ theorem chosen_run (Es : ∀ a d, Ex a (stopped a d)) (Ok : Nat → TFull → Pr
       have e : ent u (procs r) (i + 1) = ent u (procs r) i + entries u (r i).x.p := rfl
       have := kp (ih (by omega)) (by omega) (mv i (by omega) (ih (by omega)))
       rwa [Nat.add_assoc] at this
-  have tl : ∀ i, typed (r i).x.p.port ++ (g i).2.map Fin.val = typed (r 0).x.p.port ++ x.map Fin.val := by
-    intro i
-    induction i with
-    | zero => rfl
-    | succ i ih =>
-      rw [show typed (r (i + 1)).x.p.port = _ from (L i).turns.typed, ← ih]
-      exact OneCpu.typed_fill
-  refine ⟨r, w, rfl, fun i big => mv i big (go i big), fun i => (beat_ok Es (g i)).1, fun i ⟨_, fr, q', lq, ip⟩ => ?_, fun i => (beat_ok Es (g i)).2.2, fun i c h => ?_, fun i => ?_, fun i h => ?_⟩
-  · -- the last character has gone out before the next step but one
-    have ready : ∀ {j}, (procs r (j + 1)).port.free = true ∨ (procs r j).ip ≠ W (y.loc 7) ∧ ∀ q, q < 8 → (procs r j).ip = W (y.loc q) → (procs r (j + 1)).ip = W (y.loc 7) := fun {j} => by
-      rcases L j with h | ⟨_, _, h⟩ | ⟨h, _⟩
-      · exact .inl (by rw [h]; rfl)
-      · exact .inl (by rw [h]; rfl)
-      · exact .inr h
-    rcases ready (j := i) with h | ⟨_, h⟩
-    · exact ⟨i + 1, Nat.le_succ _, h⟩
-    · rcases ready (j := i + 1) with h' | ⟨h', _⟩
-      · exact ⟨i + 2, by omega, h'⟩
-      · exact absurd (h q' lq ip) h'
-  · have fg := OneCpu.fill_got (x := (g i).2) h
-    rcases L i with e | ⟨c', e', e⟩ | ⟨_, _, e⟩
-    · exact .inl (by rw [e]; exact fg)
-    · rw [fg] at e'; cases e'; exact .inr (by rw [e]; rfl)
-    · exact .inl (by rw [e]; exact fg)
-  · exact ⟨_, tl i⟩
-  · cases e : (g i).2 with
-    | nil => have := tl i; rw [e] at this; exact .inl ((List.append_nil _).symm.trans this)
-    | cons c xs =>
-      right
-      have a : typed (procs r (i + 1)).port = typed (fill (g i).2 (procs r i).port) := (L i).turns.typed
-      have b := congrArg List.length (OneCpu.typed_fill (x := (g i).2) (d := (procs r i).port))
-      have f : OneCpu.left (g i).2 (procs r i).port = xs := by unfold OneCpu.left; rw [h, e]; rfl
-      rw [a]
-      rw [f, e] at b
-      simp only [List.length_append, List.length_map, List.length_cons] at b
-      rw [e]; omega
+  obtain ⟨a, b, c⟩ := tape (r := r) (l := fun i => (g i).2) L (fun _ => rfl)
+  exact ⟨r, w, rfl, fun i big => mv i big (go i big), fun i => (beat_ok Es (g i)).1, a, fun i => (beat_ok Es (g i)).2.2, b, c⟩
 /-- then no program but `q` keeps the processor -/
 theorem cuts_tick {r : Nat → TFull} (h : ∀ i, Cuts u q (r i) (r (i + 1))) : Ticks u q r := fun i a b => ⟨i + 1, Nat.le_succ _, h i a b⟩
 variable [End]

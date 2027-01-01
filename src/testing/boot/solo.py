@@ -11,6 +11,7 @@ python3 solo.py turns [RUNS]    the program of Parrot.lean and the line editor: 
 python3 solo.py heard [RUNS]    the same two programs: what is typed must be fetched, as asm/KernelHeard.lean says.  QEMU's log shows each time that the kernel looks at the port or takes a character: one that is there when the program asks must be the answer, one that is there stays until it is taken, and between two characters `user` is entered at most as often as `EchoesTyped` and `EditsTyped` allow
 python3 solo.py crowd [RUNS]    the same two programs, each started by another one, as one of up to 16 processes, among programs that compute for ever and programs that call random services with random arguments: what `Unstarved` and `TtyAmong` in asm/KernelAmong.lean say about the number of entries must be true.  QEMU's log shows who runs, by CR3
 python3 solo.py flow [RUNS]     the two programs of `pipe`: whatever the first one has read at some moment must come out of the second one, as often as `user` is entered at most as `FlowsOn` in asm/KernelFlow.lean says; counted in QEMU's log, as with `turns`
+python3 solo.py keys [RUNS]     the same two programs: whatever has been typed at some moment must come out, as often as `user` is entered at most as `PoursOn` in asm/KernelKeys.lean says; and the port must tell of each character by an interrupt (`Announces` in asm/Ringing.lean): the log shows when the line of its interrupt goes up
 """
 import os, random, re, socket, struct, subprocess, sys, time
 import programs, run
@@ -567,27 +568,32 @@ def crowd(n):
         print("crowd", "parrot" if echo else "tty " + prog, "kernel optimized:", opt, "timer", div, f"{spin} compute, {hogs} call;", "typed with pauses;" if slow else "from a file;", len(who), "programs seen;", len(come), "characters;", turns, "turns, at most", gap, "entries until the next one;", typed_, "times woken; at most", most, "interrupts between two calls,", row, "in a row;", checked, "moments, at most", longest, "entries until it asks",
               "ok" if ok else f"WRONG: {wrong} {why[:4]}, {len(out)} of {len(want(text))} came back", flush=True)
     print(f"{4 * n} runs, {bad} wrong, {total} characters"); return bad
+up = lambda b: bytes(c - 32 if 97 <= c <= 122 else c for c in b)
+def logged(i, seed, trace=()):
+    """run number `i` of the two programs of `pipe`, with each entry of `user`, each interrupt and each call in turns.log; `trace`: what else of QEMU is to be there.  Every second time, more or less, somebody types with pauses"""
+    first, second, opt = [("false", "true")[i >> k & 1] for k in range(3)]; slow = i // 8 % 2 == 1 or i % 3 == 1
+    rng = random.Random(seed + i); div = [40, 2000, 100, 11932, 15, 60][i % 6]; a, b = open(f"pipe_first_{first}.bin", "rb").read(), open(f"pipe_second_{second}.bin", "rb").read()
+    build(a + rng.randbytes(4096 - len(a)) + b + rng.randbytes(65536 - 4096 - len(b)), div, opt)
+    m = 60 if slow else 400; text = lines(rng, m)[:m - 1] + b"\n"; want = lambda x: up(cook(x)[-1]); open("serial.in", "wb").write(text); got = 0x400000 + 38
+    extra = ["-d", "int,exec,cpu,nochain", "-D", "turns.log", "-dfilter", "0x%x+1,0x%x+1" % (run.sym("ustub_48") + V, got), *trace]; t = time.time()
+    if slow:                                                              # typed with pauses, so that both programs sleep now and then
+        q = Q(extra); q.line.settimeout(0.02); out = b""
+        for k in range(len(text)):
+            q.line.send(text[k:k + 1]); time.sleep(rng.choice([0, 0.001, 0.01, 0.03]))
+        while time.time() - t < 60 and len(out) < len(want(text)):
+            try: out += q.line.recv(65536)
+            except (TimeoutError, socket.timeout): pass
+        time.sleep(0.2); q.line.close(); q.close()
+    else:
+        q = run.Q(extra)
+        while time.time() - t < 60 and os.path.getsize("serial.out") < len(want(text)): time.sleep(0.05)
+        time.sleep(0.2); q.close(); out = open("serial.out", "rb").read()
+    return first, second, opt, div, slow, text, want, got, out
 def flow(n):
     """two programs that wait for each other get on.  In QEMU's log: each entry of `user`, and each interrupt and call of a program, with its CR3; the first program is the one that asks for characters"""
-    bad = total = 0; f = lambda x, l: int(re.search(r"\b" + x + r" *=(\w+)", l)[1], 16); up = lambda b: bytes(c - 32 if 97 <= c <= 122 else c for c in b)
+    bad = total = 0; f = lambda x, l: int(re.search(r"\b" + x + r" *=(\w+)", l)[1], 16)
     for i in range(8 * n):
-        first, second, opt = [("false", "true")[i >> k & 1] for k in range(3)]; slow = i // 8 % 2 == 1 or i % 3 == 1
-        rng = random.Random(3000 + i); div = [40, 2000, 100, 11932, 15, 60][i % 6]; a, b = open(f"pipe_first_{first}.bin", "rb").read(), open(f"pipe_second_{second}.bin", "rb").read()
-        build(a + rng.randbytes(4096 - len(a)) + b + rng.randbytes(65536 - 4096 - len(b)), div, opt)
-        m = 60 if slow else 400; text = lines(rng, m)[:m - 1] + b"\n"; c = [up(x) for x in cook(text)]; want = lambda x: up(cook(x)[-1]); open("serial.in", "wb").write(text); got = 0x400000 + 38
-        extra = ["-d", "int,exec,cpu,nochain", "-D", "turns.log", "-dfilter", "0x%x+1,0x%x+1" % (run.sym("ustub_48") + V, got)]; t = time.time()
-        if slow:                                                              # typed with pauses, so that both programs sleep now and then
-            q = Q(extra); q.line.settimeout(0.02); out = b""
-            for k in range(len(text)):
-                q.line.send(text[k:k + 1]); time.sleep(rng.choice([0, 0.001, 0.01, 0.03]))
-            while time.time() - t < 60 and len(out) < len(want(text)):
-                try: out += q.line.recv(65536)
-                except (TimeoutError, socket.timeout): pass
-            time.sleep(0.2); q.line.close(); q.close()
-        else:
-            q = run.Q(extra)
-            while time.time() - t < 60 and os.path.getsize("serial.out") < len(want(text)): time.sleep(0.05)
-            time.sleep(0.2); q.close(); out = open("serial.out", "rb").read()
+        first, second, opt, div, slow, text, want, got, out = logged(i, 3000)
         come = gone = b""; ev = []; at = pend = None; k = {}; most = late = sends = naps = 0       # events: entries of `user`, and what has come in and gone out until then
         for b in re.split(r"(?m)^(?=Trace |\s*\d+: v=)", open("turns.log", errors="replace").read()):
             m = re.match(r"\s*\d+: v=(\w+) e=\w+ i=(\d) cpl=(\d) IP=\w+:(\w+)", b)
@@ -617,7 +623,52 @@ def flow(n):
         print("flow, programs optimized:", first, second, "kernel optimized:", opt, "timer", div, "typed with pauses;" if slow else "from a file;", len(come), "of", len(text), "characters;", sends, "messages tried,", naps, "times asked to sleep,", entries[-1], "entries; at most", most, "interrupts between two calls;", checked, "moments, at most", longest, "entries until all was out, %.3f of the bound" % tight,
               "ok" if ok else f"WRONG: {wrong}, {len(out)} of {len(want(text))} came back", flush=True)
     print(f"{8 * n} runs, {bad} wrong, {total} characters"); return bad
+def keys(n):
+    """what is typed comes out of the pipe.  In QEMU's log, besides what `flow` looks at: each time that the line of the serial port's interrupt goes up, which it does when a character has come in, and each time that the kernel takes a character"""
+    bad = total = 0; f = lambda x, l: int(re.search(r"\b" + x + r" *=(\w+)", l)[1], 16)
+    for i in range(8 * n):
+        first, second, opt, div, slow, text, want, got, out = logged(i, 5000, ("-trace", "serial_read", "-trace", "pic_set_irq"))
+        gone = b""; ev = []; k = {}; most = come = wrong = told = woken = again = tell = naps = entries = 0; level = there = seen = False; wait = None; asleep = set()
+        for b in re.split(r"(?m)^(?=Trace |\s*\d+: v=|\S*serial_read |\S*pic_set_irq )", open("turns.log", errors="replace").read()):
+            m = re.match(r"\s*\d+: v=(\w+) e=\w+ i=(\d) cpl=(\d) IP=\w+:(\w+)", b); s = re.match(r"\S*serial_read .*?addr (0x\w+) val (0x\w+)", b); p = re.match(r"\S*pic_set_irq .*?master (\d+) irq (\d+) level (\d+)", b)
+            if p:
+                if (p[1], p[2]) != ("1", "4"): continue
+                up_ = p[3] != "0"
+                if up_ and not level:
+                    if there: again += 1                                      # `rest` lets the port tell of it once more
+                    else: there = True; wait = 0
+                level = up_
+            elif s:
+                if int(s[1], 16) or not seen: continue
+                wrong += not there; come += 1; there = False; wait = None
+            elif m and re.search(r"CR3=\w+ CR4=\w+", b):
+                v, soft, cpl, who = int(m[1], 16), m[2] == "1", m[3], f("CR3", b)
+                if cpl == "0": continue
+                seen = True
+                if soft:
+                    a = f("RAX", b); k[who] = 0; gone += bytes([f("RDI", b) & 255]) if a == 7 else b""; naps += a == 10
+                    asleep |= {who} if a == 10 else set()
+                else:
+                    k[who] = k.get(who, 0) + 1; most = max(most, k[who])
+                    if v == 36:
+                        told += 1; woken += bool(asleep - {who}); asleep = set()
+                        if wait is not None: tell = max(tell, wait); wait = None
+            elif b.startswith("Trace") and "%016x" % got not in b.split("\n")[0]:
+                if ev and ev[-1][0]: continue                                 # QEMU sometimes begins the same block twice
+                entries += 1; who = re.search(r"CR3=(\w+)", b); asleep.discard(who and int(who[1], 16)); wait = None if wait is None else wait + 1; ev.append((True, entries, come + there, gone)); continue
+            else: continue
+            ev.append((False, entries, come + there, gone))
+        checked = longest = j2 = 0; tight = 0.0; done = {}
+        for j, e in enumerate(ev):                                            # from each moment until all that has been typed by then is out
+            w = done.setdefault(e[2], want(text[:e[2]])); o = len(w) - len(e[3]); j2 = max(j2, j)
+            while j2 < len(ev) and len(ev[j2][3]) < len(w): j2 += 1
+            if j2 == len(ev): wrong += 1; break
+            bound = tell + 2 + (8 * max(o, 0) + 17) * 16 * (most + 1); d = ev[j2][1] - e[1]; checked += 1; longest = max(longest, d); tight = max(tight, d / bound); wrong += d > bound
+        ok = not wrong and come == len(text) and out == want(text) and wait is None and checked > 0; bad += not ok; total += come
+        print("keys, programs optimized:", first, second, "kernel optimized:", opt, "timer", div, "typed with pauses;" if slow else "from a file;", come, "of", len(text), "characters;", naps, "times asked to sleep;", told, "interrupts of the port,", woken, "while another program slept,", again, "times told again; told after at most", tell,
+              "entries; at most", most, "interrupts between two calls;", checked, "moments, at most", longest, "entries until all was out, %.3f of the bound" % tight, "ok" if ok else f"WRONG: {wrong}, {len(out)} of {len(want(text))} came back" + ("" if wait is None else ", the last character wasn't told"), flush=True)
+    print(f"{8 * n} runs, {bad} wrong, {total} characters"); return bad
 if __name__ == "__main__":
     k = int(sys.argv[2]) if len(sys.argv) > 2 else 5
     ttytrace = lambda k: trace(k, lambda rng, i: open(f"tty_{['true', 'false'][i // 2 % 2]}.bin", "rb").read(), lambda rng: lines(rng, 400)[:400])
-    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "pipe": pipe, "ttytrace": ttytrace, "turns": turns, "heard": heard, "crowd": crowd, "flow": flow}[sys.argv[1]](k) > 0)
+    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "pipe": pipe, "ttytrace": ttytrace, "turns": turns, "heard": heard, "crowd": crowd, "flow": flow, "keys": keys}[sys.argv[1]](k) > 0)

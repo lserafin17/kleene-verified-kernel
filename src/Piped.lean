@@ -232,20 +232,23 @@ theorem Body.mail (H : Body l rd wr B) {m m' : Word → BitVec 8} (h : ∀ a, wr
 def AtA (rd : Word → Bool) (B : List Ask → St × Word → Prop) (c : Nat) (T : List Ask) (y : St × Word) : Prop := kid y.1.mem = c ∧
   ((∃ z, B T (z, W getA) ∧ may rd 8 (z.g Machine.rsp) = true ∧ Near y.1 z ∧ (y.2 = W (base + 36) ∧ y.1.g 0 = 8 ∨ y.2 = W (base + 56) ∧ y.1.g 0 = 10)) ∨
    (∃ z, B T (z, W putA) ∧ may rd 8 (z.g Machine.rsp) = true ∧ Near y.1 z ∧ y.2 = W (base + 3699) ∧ y.1.g 0 = 3 ∧ y.1.g 5 = W c ∧ y.1.g 4 = W M ∧ y.1.g 3 = 1 ∧ word y.1.mem = (z.g 5).toNat % 256))
+/-- **... and it doesn't ask to sleep**: that it does only after it has asked for a character, and there was none -/
+def NoNap (Q : St × Word → Prop) (y : St × Word) : Prop := Q y ∧ y.1.g 0 ≠ 10
+theorem _root_.Solo.Hosted.Ways.weak {code : Machine.Code} {x : St × Word} (w : Ways rd wr code (NoNap Q) x) : Ways rd wr code Q x := w.imp fun _ h => .here h.1
 /-- from the instruction at 3681, `send` -/
 theorem to_send (D : Dressed headA tailA l) (R : Rich rd wr rd' wr') {c : Nat} {T : List Ask} {st z : St} (b : B T (z, W putA)) (m : may rd 8 (z.g Machine.rsp) = true) (N : Near st z) (g4 : st.g 4 = W M) (k : kid st.mem = c) (w : word st.mem = (z.g 5).toNat % 256) :
-    Ways rd' wr' (codeL l) (AtA rd B c T) (st, W (base + 3681)) := by
+    Ways rd' wr' (codeL l) (NoNap (AtA rd B c T)) (st, W (base + 3681)) := by
   refine .one (ca D 31 rfl) fun _ => ⟨_, rfl, ?_⟩
   refine Ways.load (a := M + 8) (n := c) (ca D 32 rfl) rfl (R.may_ (by decide)).1 k ?_
-  refine .one (ca D 33 rfl) fun _ => ⟨_, rfl, .one (ca D 34 rfl) fun _ => ⟨_, rfl, .here ⟨k, .inr ⟨z, b, m, ?_, rfl, rfl, ?_, g4, rfl, w⟩⟩⟩⟩
+  refine .one (ca D 33 rfl) fun _ => ⟨_, rfl, .one (ca D 34 rfl) fun _ => ⟨_, rfl, .here ⟨⟨k, .inr ⟨z, b, m, ?_, rfl, rfl, ?_, g4, rfl, w⟩⟩, (by decide : ¬ (3 : Word) = 10)⟩⟩⟩
   · exact (((N.set 5 _ (by decide)).set 5 _ (by decide)).set 3 _ (by decide)).set 0 _ (by decide)
   · exact BitVec.setWidth_eq _
 /-- **From every state of the compiled code** to the next system call -/
-theorem to_atA (D : Dressed headA tailA l) (H : Body l rd wr B) (R : Rich rd wr rd' wr') {c : Nat} {T : List Ask} {z : St × Word} (b : B T z) (k : kid z.1.mem = c) : Ways rd' wr' (codeL l) (AtA rd B c T) z := by
+theorem to_atA (D : Dressed headA tailA l) (H : Body l rd wr B) (R : Rich rd wr rd' wr') {c : Nat} {T : List Ask} {z : St × Word} (b : B T z) (k : kid z.1.mem = c) : Ways rd' wr' (codeL l) (NoNap (AtA rd B c T)) z := by
   refine ((Ways.frame (H.go b)).more R.r R.w).imp fun ⟨s, a⟩ ⟨⟨b, h, m⟩, e⟩ => ?_
   have k : kid s.mem = c := (Body.mail H e).2.trans k
   rcases h with rfl | rfl
-  · exact .one (ca D 1 rfl) fun _ => ⟨_, rfl, .here ⟨k, .inl ⟨s, b, m, (Near.refl s).set 0 _ (by decide), .inl ⟨rfl, rfl⟩⟩⟩⟩
+  · exact .one (ca D 1 rfl) fun _ => ⟨_, rfl, .here ⟨⟨k, .inl ⟨s, b, m, (Near.refl s).set 0 _ (by decide), .inl ⟨rfl, rfl⟩⟩⟩, (by decide : ¬ (8 : Word) = 10)⟩⟩
   · have hM : M = 4325376 := rfl
     refine .one (ca D 8 rfl) fun _ => ⟨_, rfl, .one (ca D 28 rfl) fun _ => ⟨_, rfl, .one (ca D 29 rfl) fun _ => ⟨_, rfl, ?_⟩⟩⟩
     refine Ways.store (a := M) (ca D 30 rfl) rfl (R.may_ (by decide)).2 ?_
@@ -446,14 +449,14 @@ theorem Pipe.b0 (h : AskC (Img l2) (v.st, v.ip)) : Code (newborn v base 1025) ba
   rw [e1, if_pos p, decide_eq_true p, show 1025 * 4096 + (base + j) % 4096 = 4198400 + j by omega]
   exact ⟨rfl, h.2.2.2.2 j x e⟩
 /-- the first program has its other page, and its compiled code begins -/
-theorem Pipe.a3 (R : Rts v (P1 s0)) (h : AskP 3637 dat (kid · = c) (v.st, v.ip)) : On l1 (AtA rd1 B1 c []) ((v.back 0).page (dat / 4096) true) := by
+theorem Pipe.a3 (R : Rts v (P1 s0)) (h : AskP 3637 dat (kid · = c) (v.st, v.ip)) : On l1 (NoNap (AtA rd1 B1 c [])) ((v.back 0).page (dat / 4096) true) := by
   have R' : Rts ((v.back 0).page (dat / 4096) true) (P2 s0) := rts_page (rts_back R)
   show Ways _ _ _ _ (_, v.ip + 2)
   rw [ip2 h.1]
   exact (dressed_a X.a).2.out rfl fun fl => begin_ X.ha (ca X.a 26 rfl) (ca X.a 27 rfl) (fun a e => if_pos e) fun b m => to_atA X.a X.ha (p2_rich X.ha R') b (by rw [m]; exact (page_word (v := v.back 0) (w := true) (.inr rfl)).trans h.2.2.2.2)
 /-- a character has come in -/
 theorem Pipe.a4 (R : Rts v (P2 s0)) (k : kid v.st.mem = c) (b : B1 A (z, W getA)) (m : may rd1 8 (z.g Machine.rsp) = true) (N : Near v.st z) (ip : v.ip = W (base + 36)) {y : Word} (l : y.toNat < 256) :
-    On l1 (AtA rd1 B1 c (A ++ [.got y.toNat])) { v.back 0 with st := (v.back 0).st.put 5 y } := by
+    On l1 (NoNap (AtA rd1 B1 c (A ++ [.got y.toNat]))) { v.back 0 with st := (v.back 0).st.put 5 y } := by
   have ri := p2_rich X.ha R
   have x5 : ((v.back 0).st.put 5 y).g 5 = y := BitVec.setWidth_eq y
   have N' : Near ((v.back 0).st.put 5 y) z := (N.set 0 (0 : Word) (by decide)).set 5 y (by decide)
@@ -474,7 +477,7 @@ theorem Pipe.a5 (k : kid v.st.mem = c) (b : B1 A (z, W getA)) (m : may rd1 8 (z.
   exact .one (ca X.a 7 rfl) fun _ => ⟨_, rfl, .one (ca X.a 1 rfl) fun _ => ⟨_, rfl, .here ⟨⟨k, .inl ⟨z, b, m, (N.set 0 a (by decide)).set 0 _ (by decide), .inl ⟨rfl, rfl⟩⟩⟩, rfl, rfl⟩⟩⟩
 /-- a character has been sent -/
 theorem Pipe.a6 (R : Rts v (P2 s0)) (k : kid v.st.mem = c) (b : B1 A (z, W putA)) (m : may rd1 8 (z.g Machine.rsp) = true) (N : Near v.st z) (ip : v.ip = W (base + 3699)) :
-    On l1 (AtA rd1 B1 c (A ++ [.put ((z.g 5).toNat % 2 ^ 32)])) (v.back 0) := by
+    On l1 (NoNap (AtA rd1 B1 c (A ++ [.put ((z.g 5).toNat % 2 ^ 32)]))) (v.back 0) := by
   have ri := p2_rich X.ha R
   show Ways _ _ _ _ (_, v.ip + 2)
   rw [ip2 ip]
@@ -580,7 +583,7 @@ theorem Inv.first (ne : c ≠ q) (lt : c < 16) (C : Code v base l1) (h : First l
     · have ca_ := X.a.calls C h.1 (by decide +kernel) (by decide +kernel)
       obtain ⟨rfl, ⟨_, rfl⟩ | ⟨a, a0, rfl⟩⟩ := g.call1 t ca_ h.2.1
       · rw [pair_first, page_is h (by decide)]
-        exact go (code_page (v := v.back 0) X.a.len C (by decide)) (.run (rts_page (rts_back R)) (X.a3 R h))
+        exact go (code_page (v := v.back 0) X.a.len C (by decide)) (.run (rts_page (rts_back R)) (X.a3 R h).weak)
       · rw [pair_first]
         refine go (v' := v.back a) C (.data (rts_back R) ?_)
         show Ways _ _ _ _ (_, v.ip + 2)
@@ -598,7 +601,7 @@ theorem Inv.first (ne : c ≠ q) (lt : c < 16) (C : Code v base l1) (h : First l
       have N' : Near ((v.back 0).st.put 5 y) z := (Solo.Hosted.Near.set N 0 (0 : Word) (by decide)).set 5 y (by decide)
       have fl := Solo.Parrot.flag y
       by_cases l : y.toNat < 256
-      · refine .two ne lt (v := { v.back 0 with st := (v.back 0).st.put 5 y }) (A1 := A1 ++ [.got y.toNat]) C (.run R (X.a4 R k b m N ip l)) C2 h2 ?_ ?_ ?_
+      · refine .two ne lt (v := { v.back 0 with st := (v.back 0).st.put 5 y }) (A1 := A1 ++ [.got y.toNat]) C (.run R (X.a4 R k b m N ip l).weak) C2 h2 ?_ ?_ ?_
         · rw [read_app, r1, gots_app]; exact congrArg _ (List.filterMap_cons_some (if_pos l))
         · rw [written_app, r2]; exact List.append_nil _
         · rw [puts_app, r3]; exact List.append_nil _
@@ -636,7 +639,7 @@ theorem Inv.first (ne : c ≠ q) (lt : c < 16) (C : Code v base l1) (h : First l
             · exact absurd ((ri.m (W M) (by decide)).1.symm.trans h) (by decide)
             · exact absurd ((w2 0 (by decide)).symm.trans h) (by decide)
         rw [pair_first, show arg (Task.mk v 0 0).v 5 = c from a5, pair_second ne, show arg (Task.mk v 0 0).v 4 = M from a4, ta, List.append_nil]
-        refine .two ne lt (v := v.back 0) (A1 := A1 ++ [.put ((z.g 5).toNat % 2 ^ 32)]) C (.run (rts_back R) (X.a6 R k b m N ip)) C3 h3 ?_ r2 ?_
+        refine .two ne lt (v := v.back 0) (A1 := A1 ++ [.put ((z.g 5).toNat % 2 ^ 32)]) C (.run (rts_back R) (X.a6 R k b m N ip).weak) C3 h3 ?_ r2 ?_
         · rw [r1, gots_app]; exact (List.append_nil _).symm
         · rw [puts_app, r3, List.append_nil, wo]
           show _ ++ [(z.g 5).toNat % 2 ^ 32 % 256] = _
@@ -648,7 +651,7 @@ theorem Inv.first (ne : c ≠ q) (lt : c < 16) (C : Code v base l1) (h : First l
         refine .one (ca X.a 35 rfl) fun _ => ⟨_, rfl, .one (ca X.a 36 rfl) fun _ => ⟨_, rfl, ?_⟩⟩
         dsimp only
         rw [if_pos (Classical.byContradiction fun f => a0 ((test0 a).2.1 (by simpa [St.get, View.back, St.put] using not_true f)))]
-        exact to_send X.a ri b m ((Solo.Hosted.Near.set N 0 a (by decide)).fl _) g4 k wo
+        exact (to_send X.a ri b m ((Solo.Hosted.Near.set N 0 a (by decide)).fl _) g4 k wo).weak
     · rw [pair_first]; exact go C' (.run R w')
 omit S in
 theorem Inv.second (ne : c ≠ q) (lt : c < 16) (C : Code v base l1) (h : First l1 l2 rd1 B1 s0 v (some c) A1) (C2 : Code T.v base l2) (h2 : Second l2 rd2 B2 s0 T A2 x) (r1 : read es = gots A1) (r2 : written es = puts A2) (r3 : puts A1 = gots A2 ++ x) (g : Step (pair q v c T) c e N') :
@@ -968,7 +971,7 @@ theorem Pipe.pass (ne : c ≠ q) (lt : c < 16) {most2 : List Nat → Nat} (few :
   rw [pair_second ne] at l
   have w' := X.b5 R3 b2 m2 N3 (by rw [word_got]; exact small)
   obtain ⟨es, T', A', s2, r, _, H'⟩ := X.drain (v := v.back 0) ne few _ (T := ⟨looked (got T.v v M M 1), 0, 0⟩) rfl C3 R3 w' (Nat.lt_succ_self _)
-  refine ⟨_, T', A', ((Steps.nil.snoc o).snoc l).trans s2, by rw [read_app, r]; rfl, ⟨C, R, X.a6 R k b m N ip⟩, H'⟩
+  refine ⟨_, T', A', ((Steps.nil.snoc o).snoc l).trans s2, by rw [read_app, r]; rfl, ⟨C, R, (X.a6 R k b m N ip).weak⟩, H'⟩
 /-- **The first program gets to its next question for a character**, and the second one waits again: if it can't write for ever without reading -/
 theorem Pipe.to_ask (ne : c ≠ q) (lt : c < 16) {most1 most2 : List Nat → Nat} (few1 : ∀ {T z}, B1 T z → (puts T).length ≤ most1 (gots T)) (few2 : ∀ {T z}, B2 T z → (puts T).length ≤ most2 (gots T)) : ∀ (k : Nat) {v : View} {T : Task} {A1 A2 : List Ask}, Runs1 l1 rd1 B1 s0 c v A1 → Hears2 l2 rd2 B2 s0 T A2 → most1 (gots A1) - (puts A1).length < k →
     ∃ es v' T' A1' A2', Steps (pair q v c T) es (pair q v' c T') ∧ read es = [] ∧ Asks1 l1 rd1 B1 s0 c v' A1' ∧ Hears2 l2 rd2 B2 s0 T' A2' := fun k => by
@@ -1061,7 +1064,7 @@ theorem Pipe.readies (ne : c ≠ q) (lt : c < 16) {most2 : List Nat → Nat} (fe
   dsimp only at o5
   rw [e5] at o5
   obtain ⟨es, T', A', s6, r, _, H⟩ := X.drain (v := (v3.back 0).page (dat / 4096) true) ne few2 _ (T := ⟨(u2.back 0).page (dat / 4096) true, 0, 0⟩) rfl (code_page (v := u2.back 0) X.b.len D2 (by decide)) (rts_page (rts_back Q2)) (X.b2 Q2 k2) (Nat.lt_succ_self _)
-  exact ⟨_, _, T', A', o5.trans s6, by rw [read_app, r]; rfl, ⟨code_page (v := v3.back 0) X.a.len C3 (by decide), rts_page (rts_back R3), X.a3 R3 h3⟩, H⟩
+  exact ⟨_, _, T', A', o5.trans s6, by rw [read_app, r]; rfl, ⟨code_page (v := v3.back 0) X.a.len C3 (by decide), rts_page (rts_back R3), (X.a3 R3 h3).weak⟩, H⟩
 /-- **Whatever is typed can go through the pipe**: there are steps in which exactly this text is read, and after them both programs wait; `c`: the number that the second process gets -/
 theorem Pipe.can (ne : c ≠ q) (lt : c < 16) {most1 most2 : List Nat → Nat} (few1 : ∀ {T z}, B1 T z → (puts T).length ≤ most1 (gots T)) (few2 : ∀ {T z}, B2 T z → (puts T).length ≤ most2 (gots T)) (r1 : ∀ a : Word, a.toNat / 4096 = 1025 → s0.rd a = true)
     (no : ∀ a : Word, a.toNat / 4096 = M / 4096 ∨ a.toNat / 4096 = dat / 4096 → s0.rd a = false) (t : List Nat) (h : ∀ x ∈ t, x < 256) : ∃ es N, Steps (alone q s0) es N ∧ read es = t ∧ Wait N q := by
@@ -1078,7 +1081,7 @@ theorem Pipe.can (ne : c ≠ q) (lt : c < 16) {most1 most2 : List Nat → Nat} (
       rw [pair_first] at o
       obtain ⟨kd, hh⟩ := P.at_
       rcases hh with ⟨z, b, m, N, _⟩ | ⟨_, _, _, _, _, g0, _⟩
-      · have w := X.a4 P.rts kd b m N P.ip (y := W x) (by omega)
+      · have w := (X.a4 P.rts kd b m N P.ip (y := W x) (by omega)).weak
         obtain ⟨es', v', T', A1', A2', s', r', K⟩ := X.to_ask S ne lt few1 few2 _ (v := { v.back 0 with st := (v.back 0).st.put 5 (W x) }) ⟨P.code, P.rts, w⟩ H (Nat.lt_succ_self _)
         refine ⟨_, v', T', A1', A2', (s.snoc o).trans s', ?_, K⟩
         rw [read_app, read_app, r, r', List.append_nil, ex]

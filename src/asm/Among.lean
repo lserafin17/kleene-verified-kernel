@@ -41,9 +41,9 @@ namespace KernelRuns
 section
 variable {cf : Config.CompilerConfig} {N : Nat} {img : Nat → Nat} {p : X86.Asm.program} {X : X86.PMem} {u : ULay} {y : PLay} {t0 t t1 t' : TFull} {n n' k' q : Nat} {P : Proc → Proc → Prop} {e : Event}
 variable [End]
-/-- **When the kernel halts, its record says that it rests**: after an interrupt, on any path, in words of the machine of UserCode.lean -/
-theorem Begun.halts_says {Co : Cpu → Cpu → Prop} (Bg : Begun cf N img p X u y t0) (M : Means u P Co) (R : RunsT u t0 n t) (I : Interrupted u t e t1) (Q : Passes u P t1 n' k' t') (big : n + n' < 2 ^ 64) (h : Halted y t'.x.p) :
-    ∃ m1 l o s0 c c1 f o' s0' s' ob ph, Hist u 0 X (Trap.image 0 img) pc m1 l o (.code s0 c) ∧ Trap.Entry.UStep u.int 0 c (.event e) c1 ∧ Mirror X u t.x.p f c ∧ AlongN u 0 Co (.code s0 c1) k' o' (.back s0' s') ∧ CStep u 0 (.back s0' s') ob (some ph) ∧ Trap.Io.rest ∈ ob := by
+/-- **When the kernel halts, its record says that it rests**: after an interrupt, on any path, in words of the machine of UserCode.lean; and what has gone over the wire since is what the record says before that -/
+theorem Begun.halts_record {Co : Cpu → Cpu → Prop} (Bg : Begun cf N img p X u y t0) (M : Means u P Co) (R : RunsT u t0 n t) (I : Interrupted u t e t1) (Q : Passes u P t1 n' k' t') (big : n + n' < 2 ^ 64) (h : Halted y t'.x.p) :
+    ∃ m1 l o s0 c c1 f o' s0' s' ob ph, Hist u 0 X (Trap.image 0 img) pc m1 l o (.code s0 c) ∧ Trap.Entry.UStep u.int 0 c (.event e) c1 ∧ Mirror X u t.x.p f c ∧ AlongN u 0 Co (.code s0 c1) k' o' (.back s0' s') ∧ CStep u 0 (.back s0' s') ob (some ph) ∧ t.x.p.prog = some f ∧ ∃ ob1 o2, ob = ob1 ++ [.rest] ++ o2 ∧ t'.x.p.port.wire = t.x.p.port.wire ++ (o' ++ ob1).filterMap onWire := by
   obtain ⟨f, ef⟩ := Option.isSome_iff_exists.1 I.prog
   have R1 := runsT_prog R I.prog I.1
   obtain @⟨code, top, rd, wr, sb, sym, ent0, C, cc, gate, mm, adr0, K0, A, mb, Ck, hi, B, Rm, F, Fi, s, H, n0⟩ := Bg
@@ -110,7 +110,13 @@ theorem Begun.halts_says {Co : Cpu → Cpu → Prop} (Bg : Begun cf N img p X u 
     obtain rfl := ex.2 rfl
     rw [List.append_assoc] at K2
     obtain ⟨o2, ph, st⟩ := K2.spoke Ck hi B H' (by omega) _ (Nat.le_add_left _ _)
-    exact ⟨m1, l, o', s0, c, c1, f, w, s1, s2, _, ph, Hs, i, Mi, Al, st, List.mem_append.2 (.inl (List.mem_append.2 (.inr (List.mem_singleton.2 rfl))))⟩
+    have w28 : t'.x.p.port.wire = b1.port.wire := Pq
+    exact ⟨m1, l, o', s0, c, c1, f, w, s1, s2, _, ph, Hs, i, Mi, Al, st, ef, ob, o2, rfl, by rw [w28, K.wire, we, List.append_assoc o', List.filterMap_append, ← List.append_assoc]⟩
+/-- ... without the wire -/
+theorem Begun.halts_says {Co : Cpu → Cpu → Prop} (Bg : Begun cf N img p X u y t0) (M : Means u P Co) (R : RunsT u t0 n t) (I : Interrupted u t e t1) (Q : Passes u P t1 n' k' t') (big : n + n' < 2 ^ 64) (h : Halted y t'.x.p) :
+    ∃ m1 l o s0 c c1 f o' s0' s' ob ph, Hist u 0 X (Trap.image 0 img) pc m1 l o (.code s0 c) ∧ Trap.Entry.UStep u.int 0 c (.event e) c1 ∧ Mirror X u t.x.p f c ∧ AlongN u 0 Co (.code s0 c1) k' o' (.back s0' s') ∧ CStep u 0 (.back s0' s') ob (some ph) ∧ Trap.Io.rest ∈ ob := by
+  obtain ⟨m1, l, o, s0, c, c1, f, o', s0', s', ob, ph, a, b, c2, d, g, _, ob1, o2, rfl, _⟩ := Bg.halts_record M R I Q big h
+  exact ⟨m1, l, o, s0, c, c1, f, o', s0', s', _, ph, a, b, c2, d, g, List.mem_append.2 (.inl (List.mem_append.2 (.inr (List.mem_singleton.2 rfl))))⟩
 /-- the program goes on: a device has interrupted it, or it has called the kernel, but not for its end or for sleep -/
 def GoesOn (t : TFull) (e : Event) : Prop := (∃ v, e = .irq v) ∨ e = .int 128 ∧ t.x.p.st.g rax ≠ 6 ∧ t.x.p.st.g rax ≠ 10
 /-- **The kernel doesn't halt while a program that goes on waits for its turn**, whatever the others do -/

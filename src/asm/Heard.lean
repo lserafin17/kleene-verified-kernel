@@ -442,13 +442,14 @@ theorem Begun.round_slow (Bg : Begun cf N img p X u y t0) (Lo : Lone img u t0 q 
       rwa [Nat.add_mul, Nat.add_mul, Nat.one_mul] at this
     obtain ⟨_, _, j3, l3, n3, h3⟩ := go h2 e2' c2 (by omega) (by omega)
     exact ⟨j3, by omega, by omega, h3, by rw [g]; exact Bg.reads Lo O Rn l3 (by omega)⟩
+omit [End] in
 /-- **A text that is typed is read to its end**: `B` is a bound for the time from any moment to one at which all that had been typed has been fetched, and `Q` what holds then -/
-theorem Begun.whole (Bg : Begun cf N img p X u y t0) (Lo : Lone img u t0 q n t) (O : Obeys u q t n1 (r 0)) (Rn : Run u q (n + n1) r w) (Un : Unhurried (procs r)) {x : List Nat} (Ty : Types x (procs r)) {Q : Nat → Prop} {B : Nat} (Qe : ∀ j, Q j → entries u (r j).x.p = 0)
-    (Rd : ∀ a, n + n1 + ent u (procs r) a + B + 3 < 2 ^ 64 → ∃ j, a ≤ j ∧ ent u (procs r) j ≤ ent u (procs r) a + B ∧ Q j ∧ typed (r a).x.p.port <+: read (r j).x.p.port.wire) : ∀ (k : Nat) {a : Nat}, (typed (r 0).x.p.port ++ x).length ≤ (typed (r a).x.p.port).length + k → n + n1 + ent u (procs r) a + (k + 1) * B + 3 < 2 ^ 64 →
+theorem Types.whole {x : List Nat} (Ty : Types x (procs r)) {Q : Nat → Prop} {B : Nat} (Qe : ∀ j, Q j → entries u (r j).x.p = 0)
+    (Rd : ∀ a, n + ent u (procs r) a + B + 3 < 2 ^ 64 → ∃ j, a ≤ j ∧ ent u (procs r) j ≤ ent u (procs r) a + B ∧ Q j ∧ typed (r a).x.p.port <+: read (r j).x.p.port.wire) : ∀ (k : Nat) {a : Nat}, (typed (r 0).x.p.port ++ x).length ≤ (typed (r a).x.p.port).length + k → n + ent u (procs r) a + (k + 1) * B + 3 < 2 ^ 64 →
       ∃ j, a ≤ j ∧ ent u (procs r) j ≤ ent u (procs r) a + (k + 1) * B ∧ Q j ∧ read (r j).x.p.port.wire = typed (r 0).x.p.port ++ x := by
   intro k
   -- one round: to the end of the text, or to a moment at which more has been typed
-  have one : ∀ {a : Nat}, n + n1 + ent u (procs r) a + B + 3 < 2 ^ 64 → ∃ j, a ≤ j ∧ ent u (procs r) j ≤ ent u (procs r) a + B ∧
+  have one : ∀ {a : Nat}, n + ent u (procs r) a + B + 3 < 2 ^ 64 → ∃ j, a ≤ j ∧ ent u (procs r) j ≤ ent u (procs r) a + B ∧
       (Q j ∧ read (r j).x.p.port.wire = typed (r 0).x.p.port ++ x ∨ (typed (r a).x.p.port).length < (typed (r j).x.p.port).length ∧ (typed (r a).x.p.port).length < (typed (r 0).x.p.port ++ x).length) := fun {a} big => by
     obtain ⟨j, lj, ej, qj, g⟩ := Rd a big
     have pj : read (r j).x.p.port.wire <+: typed (r 0).x.p.port ++ x := OneCpu.read_typed.trans (Ty.1 j)
@@ -477,6 +478,10 @@ theorem Begun.whole (Bg : Begun cf N img p X u y t0) (Lo : Lone img u t0 q n t) 
     · exact ⟨j, a1, by omega, a3, a4⟩
     · obtain ⟨j2, b1, b2, b3, b4⟩ := ih (a := j) (by omega) (by omega)
       exact ⟨j2, by omega, by omega, b3, b4⟩
+/-- ... on a run of a program that is alone -/
+theorem Begun.whole (Bg : Begun cf N img p X u y t0) (Lo : Lone img u t0 q n t) (O : Obeys u q t n1 (r 0)) (Rn : Run u q (n + n1) r w) (Un : Unhurried (procs r)) {x : List Nat} (Ty : Types x (procs r)) {Q : Nat → Prop} {B : Nat} (Qe : ∀ j, Q j → entries u (r j).x.p = 0)
+    (Rd : ∀ a, n + n1 + ent u (procs r) a + B + 3 < 2 ^ 64 → ∃ j, a ≤ j ∧ ent u (procs r) j ≤ ent u (procs r) a + B ∧ Q j ∧ typed (r a).x.p.port <+: read (r j).x.p.port.wire) : ∀ (k : Nat) {a : Nat}, (typed (r 0).x.p.port ++ x).length ≤ (typed (r a).x.p.port).length + k → n + n1 + ent u (procs r) a + (k + 1) * B + 3 < 2 ^ 64 →
+      ∃ j, a ≤ j ∧ ent u (procs r) j ≤ ent u (procs r) a + (k + 1) * B ∧ Q j ∧ read (r j).x.p.port.wire = typed (r 0).x.p.port ++ x := Ty.whole Qe Rd
 /-- while the kernel halts, or the program runs, the next step isn't one into `user` -/
 theorem Begun.not_entering (Bg : Begun cf N img p X u y t0) {b : Proc} (h : b.prog.isSome ∨ Halted y b) : entries u b = 0 := by
   rcases h with h | h
