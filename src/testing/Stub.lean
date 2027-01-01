@@ -7,7 +7,7 @@ def w (c : Nat) : String := s!"KERNEL+{8 * c}(%rip)"
 def show1 : Instr → String
   | .push n => s!"pushq ${n}" | .pushm c => s!"pushq {w c}" | .pop r => s!"popq {rn r}"
   | .st c r => s!"movq {rn r}, {w c}" | .ld r c => s!"movq {w c}, {rn r}" | .lea r c => s!"leaq {w c}, {rn r}"
-  | .cld => "cld" | .call f => s!"call k{f}" | .test r => s!"testq {rn r}, {rn r}" | .jz l => s!"jz stub_{l}" | .jmp l => s!"jmp stub_{l}"
+  | .cld => "cld\nclac" | .call f => s!"call k{f}" | .test r => s!"testq {rn r}, {rn r}" | .jz l => s!"jz stub_{l}" | .jmp l => s!"jmp stub_{l}"
   | .imm r n => s!"movq ${n}, {rn r}" | .shl r n => s!"shlq ${n}, {rn r}" | .cr3 r => s!"movq {rn r}, %cr3" | .iretq => "iretq" | .hlt => "hlt"
 def main : IO Unit := do
   IO.println ".text"

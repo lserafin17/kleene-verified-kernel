@@ -37,7 +37,7 @@ def tx : Op → String
   | .jmp t => s!"jmp {t.toNat}" | .jcc c t => s!"j{cn c} {t.toNat}" | .call t => s!"call {t.toNat}" | .ret => "ret"
   | .push s => s!"pushq {r .q s}" | .pushi n => s!"pushq {im .q n}" | .pushm a => s!"pushq {ad a}" | .pop d => s!"popq {r .q d}" | .popm a => s!"popq {ad a}"
 def txt : XOp → String
-  | .op o => tx o | .cld => "cld" | .cr3 x => s!"movq {r .q x} %cr3" | .iretq => "iretq" | .inb => "inb (%dx) %al" | .outb => "outb %al (%dx)"
+  | .op o => tx o | .cld => "cld clac" | .cr3 x => s!"movq {r .q x} %cr3" | .iretq => "iretq" | .inb => "inb (%dx) %al" | .outb => "outb %al (%dx)"
   | .lidt t => s!"lidt ${t.base.toNat} ${t.limit}" | .wait => "sti hlt"
 def list (S : Spots) {N : Nat} (ok : S.Fine N) : Errors.res X86.Asm.program → IO Unit
   | .OK p => do

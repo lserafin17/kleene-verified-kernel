@@ -9,7 +9,7 @@ class Q(run.Q):
     def __init__(self):
         for f in ("q.sock", "line.sock"):
             if os.path.exists(f): os.remove(f)
-        self.p = subprocess.Popen(["qemu-system-x86_64", "-M", "pc", "-cpu", "qemu64,+nx,+fsgsbase", "-accel", "tcg", "-icount", "shift=0,sleep=on", "-m", "64", "-kernel", "kernel.elf", "-display", "none",
+        self.p = subprocess.Popen(["qemu-system-x86_64", "-M", "pc", "-cpu", "qemu64,+nx,+fsgsbase,+smep,+smap", "-accel", "tcg", "-icount", "shift=0,sleep=on", "-m", "64", "-kernel", "kernel.elf", "-display", "none",
                                    "-no-reboot", "-net", "none", "-chardev", "socket,id=line,path=line.sock,server=on,wait=on", "-serial", "chardev:line", "-monitor", "none", "-qmp", "unix:q.sock,server,nowait"], stderr=subprocess.PIPE)
         def connect(f):
             for _ in range(200):

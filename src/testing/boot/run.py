@@ -13,7 +13,7 @@ class Q:
     """QEMU with its monitor"""
     def __init__(self, extra=()):
         if os.path.exists("q.sock"): os.remove("q.sock")
-        self.p = subprocess.Popen(["qemu-system-x86_64", "-M", "pc", "-cpu", "qemu64,+nx,+fsgsbase", "-accel", "tcg", "-icount", "shift=0,sleep=off", "-m", "64", "-kernel", "kernel.elf", "-display", "none",
+        self.p = subprocess.Popen(["qemu-system-x86_64", "-M", "pc", "-cpu", "qemu64,+nx,+fsgsbase,+smep,+smap", "-accel", "tcg", "-icount", "shift=0,sleep=off", "-m", "64", "-kernel", "kernel.elf", "-display", "none",
                                    "-no-reboot", "-net", "none", "-chardev", "file,id=line,path=serial.out,input-path=serial.in", "-serial", "chardev:line", "-monitor", "none", "-qmp", "unix:q.sock,server,nowait", *extra], stderr=subprocess.PIPE)
         for _ in range(200):
             try: self.s = socket.socket(socket.AF_UNIX); self.s.connect("q.sock"); break

@@ -40,9 +40,11 @@ def entry(g, q, e, y, img):
     if q.mem(4092 * 4096, 12288) != e.bytes(s["boot_pml4"], 12288): bad.append("the page tables aren't those of the file")
     if q.mem(16777184, 1117240) != bytes(1051704) + img: bad.append("the structure at the entry")
     for i, a in enumerate(y["boot"][1:]):
-        g.cmd("s"); t = q.hmp("info registers")
+        g.cmd("s")
+        if y["boot"][i] == s["start64"]: g.cmd("s")       # `cld` and `clac` are one in the theorems
+        t = q.hmp("info registers")
         if f("EIP" if "EIP=" in t else "RIP") != a: bad.append(f"instruction {i} of the start-up code leads elsewhere"); break
-        if i == 14 and (f("CR0") | 16, f("CR4"), f("EFER"), f("CR3"), "CS64" in t) != (0x80010015, 0x20, 0xd00, 4092 * 4096, True): bad.append("not as Early.lean says at start64")
+        if i == 14 and (f("CR0") | 16, f("CR4"), f("EFER"), f("CR3"), "CS64" in t) != (0x80010015, 0x300020, 0xd00, 4092 * 4096, True): bad.append("not as Early.lean says at start64")
     t9 = q.hmp("i /b 0x3f9") + q.hmp("i /b 0x3fc")
     if [int(x.split("=")[1], 16) for x in t9.replace("\r", "").splitlines() if "=" in x] != [1, 11]: bad.append("the serial port doesn't interrupt")
     row = lambda n: [int(x, 16) for x in t[t.index(n + "=") + len(n) + 1:].split()[:2]]
@@ -59,11 +61,11 @@ def look(opt, ps, e, y):
         g.cmd("?"); bad += entry(g, q, e, y, img)
         rip, rsp, rfl, cr3, k, _ = regs(q)
         if rip != at or not k: bad.append(f"not at the lea: {rip:x}")
-        if rfl >> 10 & 1: bad.append("direction flag")
+        if rfl >> 10 & 1 or rfl >> 18 & 1: bad.append("direction flag or AC")
         if cr3 != 4092 * 4096: bad.append("CR3")
         t = struct.unpack("<1536Q", q.mem(4092 * 4096, 3 * 4096))
         if t[511] != 4094 * 4096 + 35 or t[1024 + 510] != 4093 * 4096 + 35 or any(t[512 + i] != places.kpage(i) for i in range(512)): bad.append("page tables")
-        if any(t[:511]): bad.append("other entries of the top table")       # not asked for
+        if any(t[:511]) or any(t[1024:1024 + 510]) or t[1024 + 511]: bad.append("other entries of the page tables")
         # parameters of the theorems (`idt`, `int`): the interrupt table leads to the instructions that UserStub.lean names, on the stack for interrupts
         t = q.hmp("info registers"); idt, tr = (int(t[t.index(n) + len(n):].split()[i], 16) for n, i in (("IDT=", 0), ("TR =", 1)))
         w = struct.unpack("<512Q", q.mem(idt - KV, 4096)); v = y["idt"]

@@ -23,7 +23,7 @@ class Elf:
         for l in sh("objdump", "-d", "-w", "-M", "suffix", "--no-show-raw-insn", f).splitlines():
             m = re.match(r"\s*([0-9a-f]{16}):\s+(.*)", l) or re.match(r"\s*([0-9a-f]+):\s+(.*)", l)
             if m: s.ins[int(m[1], 16)] = m[2].strip()
-        for a in [a for a in s.ins if s.ins[a] == "sti" and s.ins.get(a + 1) == "hlt"]: s.ins[a] = "sti hlt"; del s.ins[a + 1]       # one instruction in OneCpu.lean
+        for a in [a for a in s.ins if (s.ins[a], s.ins.get(a + 1)) in (("sti", "hlt"), ("cld", "clac"))]: s.ins[a] += " " + s.ins.pop(a + 1)       # one instruction in OneCpu.lean
         s.addr = sorted(s.ins); s.next = dict(zip(s.addr, s.addr[1:]))
         for l in sh("objdump", "-h", f).splitlines():       # the last instruction of a section ends where the section does
             w = l.split()
@@ -114,7 +114,7 @@ BITS = {"b": 8, "w": 16, "l": 32, "q": 64}
 def norm(e, text, seen):
     """an instruction of objdump in the notation of Listing.lean"""
     text = text.replace("notrack ", "")
-    if text == "sti hlt": return text
+    if text in ("sti hlt", "cld clac"): return text
     m = re.search(r"\s*#\s*([0-9a-f]+)\b.*$", text); rip = int(m[1], 16) if m else None
     if m: text = text[:m.start()]
     mn, _, rest = text.partition(" "); rest = re.sub(r"<.*>", "", rest).strip()
@@ -172,7 +172,7 @@ def compare():
             if u != t or z != x: bad += 1; print(f"{a:x}: {t} | {u}; next {x:x} | {z:x}")
         # where the loader puts the file, where it starts it, and the kernel's own page tables
         t = struct.unpack("<1536Q", e.bytes(y["boot_pml4"], 12288)); n4 = e.d.index(struct.pack("<III4s", 4, 8, 18, b"Xen\0"))
-        ok = e.low and struct.unpack_from("<Q", e.d, n4 + 16)[0] == p0 and y["boot_pml4"] == V + 0xffc000 and t[511] == 4094 * 4096 + 35 and t[1024 + 510] == 4093 * 4096 + 35 and all(t[512 + i] == kpage(i) for i in range(512))
+        ok = e.low and struct.unpack_from("<Q", e.d, n4 + 16)[0] == p0 and y["boot_pml4"] == V + 0xffc000 and t[511] == 4094 * 4096 + 35 and t[1024 + 510] == 4093 * 4096 + 35 and all(t[512 + i] == kpage(i) for i in range(512)) and not any(t[1:511]) and not any(t[1024:1024 + 510]) and t[1024 + 511] == 0
         bad += not ok; print(f"optimized: {opt}; {b} instructions of the start-up code compared; addresses for the loader, and page tables: {ok}")
         # what is in the file between the first function of compiled code and the last one, and not in the list
         fs = [y for f, y in e.sym.items() if re.match(r"f\d+$", f) and y in got and f not in ("f66", "f67", "f68", "f69")]
@@ -192,11 +192,13 @@ def fuzz():
         x = R.random()
         b += [0x0f, R.choice([0x00, 0x01, 0xaf, 0xb6, 0xb7, 0xbe, 0xbf, 0x22, 0x40 + R.randrange(16), 0x80 + R.randrange(16), 0x90 + R.randrange(16), any_()])] if x < .3 else [R.choice(K) if x < .6 else any_()]
         if b[-1] == 0xfb: b.append(R.choice([0xf4, 0xf4, any_()]))
+        if b[-1] == 0xfc: b += R.choice([[0x0f, 0x01, 0xca], [0x0f, 0x01, 0xca], [0x0f, 0x01, 0xcb], [any_()]])
         return bytes(b + [any_()] + [R.choice([0, 0xff, 0x80, 0x7f, any_(), any_(), any_()]) for _ in range(14 - len(b))])
     A = V + 0x100000; cs = [one() for _ in range(n)]
     open("random.bin", "wb").write(b"".join(c + b"\x90" * 17 for c in cs))      # the `nop`s behind bring objdump back into step
     at = [(int(m[1], 16), m[2].strip()) for m in (re.match(r"\s*([0-9a-f]+):\s+(.*)", l) for l in sh("objdump", "-D", "-w", "-b", "binary", "-m", "i386:x86-64", "-M", "suffix", f"--adjust-vma={A}", "--no-show-raw-insn", "random.bin").splitlines()) if m]
-    at = [(a, t + " hlt" if re.search(r"^(rex\S* +)?sti$", t) and u == "hlt" else t) for (a, t), (_, u) in zip(at, at[1:] + [(0, "")]) ]; at = [x for x, y in zip(at, [(0, "")] + at) if not y[1].endswith("sti hlt")]
+    for p, q in (("sti", "hlt"), ("cld", "clac")):
+        at = [(a, t + " " + q if re.search(rf"^(rex\S* +)?{p}$", t) and u == q else t) for (a, t), (_, u) in zip(at, at[1:] + [(0, "")])]; at = [x for x, y in zip(at, [(0, "")] + at) if not y[1].endswith(f"{p} {q}")]
     at = [(a if a >= 2 ** 32 else a + 0xffffffff00000000, t) for a, t in at]; nx = {a: (t, b - a) for (a, t), (b, _) in zip(at, at[1:])}
     e = Elf.__new__(Elf); e.ins = None; bad = same = 0; kinds = set()
     for i, o in enumerate(listing("decode", input="".join(f"{A + 32 * i} {c.hex()}\n" for i, c in enumerate(cs)))):

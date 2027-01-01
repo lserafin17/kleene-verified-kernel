@@ -5485,6 +5485,22 @@ theorem kernel_mapped (R : Reached p X H0 s) (T : KTab X) : (s.c ≠ 0 → ∀ a
   · rw [I.sees l]
     unfold St.view uread
     rw [high_none hr (G.kernel _ _ hr o rfl) (by unfold ix; unfold KV at h1; rw [show 2 ^ (12 + 9 * 3) = 549755813888 from rfl]; omega)]; rfl
+/-- **The kernel reaches its own gigabyte, and nothing else at any address** (`reach`), with a processor that has SMEP and SMAP, while the flag AC is 0: neither with the page tables in use, nor with those of any process, nor with its own, if the start-up code has cleared their first entry.
+    `kernel_mapped` says this for the addresses of the gigabyte only.  The pages of the programs, which are in the same tables at low addresses, are closed to the kernel -/
+theorem kernel_only (R : Reached p X H0 s) (T : KTab X) : (s.c ≠ 0 → ∀ va acc, kern (machine s.X p s.h) s.c va acc = reach va acc) ∧
+    (∀ q, live p s.h q → ∀ va acc, kern (machine s.X p s.h) (cr3 p s.h q) va acc = reach va acc) ∧ (NoLow X → ∀ va acc, kern (machine s.X p s.h) 4092 va acc = reach va acc) := by
+  obtain ⟨S, K, I, e⟩ := R.inv
+  subst e
+  refine ⟨fun nz va acc => ?_, fun q l va acc => ?_, fun z va acc => ?_⟩
+  · have hc : K.cur < 16 := by have := I.ok.cur; have := mt I.halted.2 nz; omega
+    have l := I.cur_live hc
+    rw [(I.running l).2 rfl, I.sys.machine, I.sys.cr3 l]
+    exact space_only I.sys.good.2 (I.sys.good.1.space _ l) T va acc
+  · have l := I.live.1 l
+    rw [I.sys.machine, I.sys.cr3 l]
+    exact space_only I.sys.good.2 (I.sys.good.1.space _ l) T va acc
+  · rw [I.sys.machine]
+    exact own_only (T.phys _) ((show Paging.phys s.X _ (4092 * 512) = s.X (4092 * 512) by unfold Paging.phys; rw [if_neg (by decide)]).trans z) va acc
 /-- **The kernel can't execute what a program can reach.**  Wherever in the physical memory a program can read, write or execute, the kernel finds the same byte at `KV + pa`; but it can't execute anything there: neither with the page tables that are in use, nor with those of
     any process, nor with its own.  So a jump of the kernel to a wrong address at `KV` or above never executes what a program has written; and no program reaches the kernel's code (`2097152 ≤ pa`). -/
 theorem given_not_run (R : Reached p X H0 s) (T : KTab X) {q va a pa} (l : live p s.h q) (h : user (machine s.X p s.h) (cr3 p s.h q) va a = some pa) :
@@ -5822,6 +5838,7 @@ example : ¬ Picked (fun n => if n < 2 then 1 else 0) 0 0 := by
 #print axioms turn
 #print axioms machine_disjoint
 #print axioms kernel_mapped
+#print axioms kernel_only
 #print axioms given_not_run
 #print axioms console_ends
 #print axioms prints_asked

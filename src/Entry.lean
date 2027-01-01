@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: Apache-2.0
 /-
-  The machine code that enters and leaves the kernel.  Trap.lean assumes it (`Step.trap`); here it is written, 71 instructions, and proved.
+  The machine code that enters and leaves the kernel.  Trap.lean assumes it (`Step.trap`); here it is written, 71 instructions (72 for the processor, since `cld` stands for `cld` and `clac`), and proved.
 
     Part 1  the code, as a list; testing/Stub.lean prints it for the assembler
     Part 2  the processor: what these instructions do, the table of interrupts, how the processor enters the kernel
@@ -29,7 +29,8 @@ open MIR X86
 macro "komega" : tactic => `(tactic| ((try generalize KV = K at *); omega))
 /-! ## Part 1. The machine code -/
 /-- The instructions that are needed.  `r` is the number of a general register (0 to 15 in the order of `frame`: rax, rbx, rcx,
-    rdx, rsi, rdi, rbp, rsp, r8 to r15), `c` a word of the kernel's structure, `l` a place in the list of instructions. -/
+    rdx, rsi, rdi, rbp, rsp, r8 to r15), `c` a word of the kernel's structure, `l` a place in the list of instructions.
+    `cld` stands for two instructions of the processor, `cld` and `clac` behind it, which clear the flags DF and AC.  (They count as one here: no interrupt comes in between, since the kernel runs with interrupts off.) -/
 inductive Instr
   | push (n : Nat) | pushm (c : Nat) | pop (r : Nat)
   | st (c r : Nat) | ld (r c : Nat) | lea (r c : Nat)
@@ -59,7 +60,7 @@ def code : List Instr := [
   .pop 0, .st (fr 17) 0,                -- rflags
   .pop 0, .st (fr 7) 0,                 -- rsp
   .pop 0,                               -- ss
-  .cld, .imm 0 kcr3, .cr3 0, .lea 5 0, .call "trap",
+  .cld, .imm 0 kcr3, .cr3 0, .lea 5 0, .call "trap",    -- .cld: `cld` and `clac`
   .test 0, .jz 66, .shl 0 12, .cr3 0,
   .push uss, .pushm (fr 7), .pushm (fr 17), .push ucs, .pushm (fr 16),
   .ld 1 (fr 1), .ld 2 (fr 2), .ld 3 (fr 3), .ld 4 (fr 4), .ld 5 (fr 5), .ld 6 (fr 6), .ld 8 (fr 8), .ld 9 (fr 9), .ld 10 (fr 10),
@@ -77,7 +78,8 @@ structure Cpu where
   h : Heap Val
   /-- the sixteen general registers -/
   g : Nat → Nat
-  /-- rip and rflags; of a program only.  In the kernel, `mode` says where it is, and only two flags matter: -/
+  /-- rip and rflags; of a program only.  In the kernel, `mode` says where it is, and only three flags matter.  `df`: **the direction flag or AC is set**, for a program can set both, and they are still set when the kernel begins.
+      Compiled code relies on the first being clear, and while AC is set the processor would let the kernel read and write the pages of programs (SMAP) -/
   ip : Nat
   fl : Nat
   df : Bool
@@ -159,14 +161,14 @@ def Event.why : Event → Nat | .int n => if n = 128 then 0 else 2 | .exc _ => 2
 def deliver (y : Lay) (s : Cpu) (e : Event) (cs ss err : Nat) : Cpu :=
   let k := upd (upd (upd (upd (upd s.stk (y.top - 8) ss) (y.top - 16) (s.g 7)) (y.top - 24) s.fl) (y.top - 32) cs) (y.top - 40) s.ip
   let (v, b) := e.vec
-  { s with g := upd s.g 7 (if b then y.top - 48 else y.top - 40), stk := if b then upd k (y.top - 48) err else k, df := s.fl.testBit 10, zf := s.fl.testBit 6, mode := .kern (idt v).1 }
+  { s with g := upd s.g 7 (if b then y.top - 48 else y.top - 40), stk := if b then upd k (y.top - 48) err else k, df := s.fl.testBit 10 || s.fl.testBit 18, zf := s.fl.testBit 6, mode := .kern (idt v).1 }
 
 /-! ## Part 3. Steps of the machine -/
 /-- **The kernel finds itself**: with these page tables it reaches the first gigabyte of the physical memory at `KV`, with the rights that `kmay` says, no less and no more: it can't write to its code, nor execute anything else.
     Its code, stack and structure are there, and the tables that the processor needs for an interrupt. -/
 def Sees (p : Nat) (X : PMem) (h : Heap Val) (cr3 : Nat) : Prop := ∀ a, a < 2 ^ 30 → ∀ acc, kern (machine X p h) (cr3 / 4096) (KV + a) acc = if kmay a acc then some a else none
 /-- The kernel's code calls a compiled function correctly: the first argument is the kernel's structure, the stack is aligned
-    and has enough room, and the direction flag is clear; and the function finds the kernel's memory **at every moment, whatever it writes to that
+    and has enough room, and the direction flag and AC are clear; and the function finds the kernel's memory **at every moment, whatever it writes to that
     memory**, page tables of programs included. -/
 def Ready (y : Lay) (p : Nat) (s : Cpu) : Prop :=
   s.g 5 = y.kv ∧ s.g 7 % 16 = 0 ∧ y.top - y.room + y.need ≤ s.g 7 ∧ s.g 7 ≤ y.top ∧ s.df = false ∧ ∀ h, Sees p s.X h s.cr3

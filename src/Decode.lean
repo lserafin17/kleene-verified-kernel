@@ -141,7 +141,8 @@ def plain (B : Bytes) (a : Word) (w : Width) (rb c k : Nat) : Option (Ins × Nat
   | 0xeb => rel 1 .jmp
   | 0xec => some (.x .inb, k)
   | 0xee => some (.x .outb, k)
-  | 0xfc => some (.x .cld, k)
+  -- `cld`, only together with `clac`: see `OneCpu.XOp`
+  | 0xfc => (num B k 3).bind fun v => if v = 0xca010f then some (.x .cld, k + 3) else none
   -- `sti`, only together with `hlt`: see `OneCpu.XOp`
   | 0xfb => (B k).bind fun v => if v = 0xf4 then some (.x .wait, k + 1) else none
   | c => match c / 8 with
@@ -277,7 +278,7 @@ def encI (cs : List (Nat × Nat)) (w : Width) (g : Nat) (d : Reg) (v n : Nat) : 
 where at_ (cs : List (Nat × Nat)) (v : Nat) : Nat := ((cs.find? fun c => c.2 == v).map (·.1)).getD 0
 /-- **The bytes of an instruction at `a`**, if the next one is at `n`, as the GNU assembler writes them; which of two forms of a jump or a constant, the length says -/
 def enc (cs : List (Nat × Nat)) (a n : Nat) : XOp → List Nat
-  | .cld => [0xfc] | .iretq => [0x48, 0xcf] | .inb => [0xec] | .outb => [0xee]
+  | .cld => [0xfc, 0x0f, 0x01, 0xca] | .iretq => [0x48, 0xcf] | .inb => [0xec] | .outb => [0xee]
   | .cr3 r => enc1 .l 0x122 3 (.inl r) n
   | .wait => [0xfb, 0xf4]
   -- `cs` has the last eight of the ten bytes, and where they are

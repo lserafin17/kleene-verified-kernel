@@ -6,7 +6,7 @@
   Here it is added to the machine of `StartUp.lean`, in which everything is bytes of one memory: code, data, stacks, page tables, and the tables for interrupts.
 
   As in `Tlb.lean`, the processor may use, at each of the four levels of a walk, **any contents that the entry has had since CR3 was last written**, in any combination.  That covers whatever it can have remembered since then.
-  Assumed: writing CR3 makes it forget everything.  That needs CR4.PGE = 0 and CR4.PCIDE = 0, which `Early.front_runs` proves for the kernel's start-up code (`State.long`: CR4 is 0x20).  There is one processor.
+  Assumed: writing CR3 makes it forget everything.  That needs CR4.PGE = 0 and CR4.PCIDE = 0, which `Early.front_runs` proves for the kernel's start-up code (`State.long`: CR4 is 0x300020).  There is one processor.
 
     Part 1  the machine (`TFull`, `TStep`)
     Part 2  when old entries lead where the tables lead now (`Held`)
@@ -14,7 +14,7 @@
     Part 4  then the machine does what that of `StartUp.lean` does (`tstep_is`); the start-up code
     Part 5  examples
 
-  Main theorems: tstep_is (every step is one of `StartUp.Step`), Held.current (every access leads where the tables in memory say, and the kernel has no other rights than they give it), Current.locked (no step of the kernel changes its code), inside_held, along_leads.  `asm/TlbRuns.lean` uses them for the whole kernel.
+  Main theorems: tstep_is (every step is one of `StartUp.Step`), Held.current (every access leads where the tables in memory say, and the kernel has no other rights than they give it), Current.locked (no step of the kernel changes its code), inside_held, along_leads; and Held.only (the kernel gets to its own gigabyte and nowhere else, at whatever address), boots_leads.  `asm/TlbRuns.lean` uses them for the whole kernel.
   Trusted: Part 1, on top of `StartUp.lean`.
 -/
 import StartUp
@@ -114,6 +114,39 @@ theorem kern_old {M : Nat → PMem} {r a : Nat} (U : ∀ l, KTab (M l) ∧ M l (
   have K := kern_iff T (U 0).2 h acc
   unfold kern at K
   unfold kernO; rw [k]; exact K
+/-- **... and nothing else in the last 512 GB** -/
+theorem last_old {M : Nat → PMem} {r va : Nat} (U : ∀ l, KTab (M l) ∧ M l (r * 512 + 511) = kent) (h : ix va 3 = 511) (acc) : kernO M r va acc = reach va acc := by
+  by_cases c : KV ≤ va ∧ va < KV + 2 ^ 30
+  · have := kern_old U (a := va - KV) (by omega) acc
+    rw [show KV + (va - KV) = va by omega] at this
+    rw [this, reach_of c]
+  · rw [reach_not c]
+    unfold kernO
+    split
+    · rename_i cn
+      have i2 : ix va 2 ≠ 510 := by
+        unfold ix at h ⊢; unfold canon at cn; unfold KV at c
+        rw [show 2 ^ (12 + 9 * 3) = 549755813888 from rfl] at h; rw [show 2 ^ (12 + 9 * 2) = 1073741824 from rfl]
+        omega
+      rw [walkO_succ, h, (U 3).2]
+      simp only [show kent.testBit 0 = true by decide, show kent.testBit 7 = false by decide, show frame kent = 4094 by decide]
+      rw [walkO_succ, (U 2).1.no3 _ (ix_lt _ _) i2]
+      rfl
+    · rfl
+/-- with the kernel's own page tables, if their first entry was 0 at all these moments: nothing anywhere but its gigabyte -/
+theorem own_old {M : Nat → PMem} {va : Nat} (U : ∀ l, KTab (M l)) (z : NoLow (M 3)) (acc) : kernO M 4092 va acc = reach va acc := by
+  by_cases h : ix va 3 = 511
+  · exact last_old (fun l => ⟨U l, (U l).top⟩) h acc
+  · rw [reach_low h]
+    unfold kernO
+    split
+    · have e : M 3 (4092 * 512 + ix va 3) = 0 := by
+        have := ix_lt va 3
+        by_cases q : ix va 3 = 0
+        · rw [q]; exact z
+        · exact (U 3).no4 _ (by omega) q
+      rw [walkO_succ, e]; rfl
+    · rfl
 /-- the kernel's 256 frames contain `m` -/
 def Shows (m : Nat → Nat) (M : PMem) : Prop := ∀ k, k < 131072 → M (2097152 + k) = m k
 theorem Shows.phys {m : Nat → Nat} {M : PMem} (h : Shows m M) : M = phys M m := funext fun k => by
@@ -121,6 +154,37 @@ theorem Shows.phys {m : Nat → Nat} {M : PMem} (h : Shows m M) : M = phys M m :
   split
   · rename_i c; rw [← h _ (by omega), show 2097152 + (k - 2097152) = k by omega]
   · rfl
+/-- **If no table has changed**, a walk with old entries is one with those of now, outside of the last 512 GB -/
+theorem walk_old {own : Nat → Option Role} {m : Nat → Nat} {r va : Nat} {N : PMem} {M : Nat → PMem} (G : Good own m) (S : Space own r) (hn : Shows m N) (U : ∀ l, ∃ m', Shows m' (M l) ∧ SameTabs own m m') (k : ix va 3 ≠ 511) :
+    walkO M 4 (r + 4096) va = walk N 4 (r + 4096) va := by
+  obtain ⟨hr, w, o⟩ := S
+  have rd : ∀ {m : Nat → Nat} {M : PMem}, Shows m M → ∀ t i : Nat, t < 256 → i < 512 → M ((t + 4096) * 512 + i) = m (t * 512 + i) := fun h t i ht hi => by
+    rw [show (t + 4096) * 512 + i = 2097152 + (t * 512 + i) by omega]; exact h _ (by omega)
+  refine walkO_eq (N := N) (P := fun l f => l = 0 ∨ ∃ t R, f = t + 4096 ∧ t < 256 ∧ own t = some R ∧ R.l = l) (fun l f P => ?_) 4 _ (.inr ⟨r, _, rfl, hr, o, rfl⟩)
+  rcases P with P | ⟨t, R, rfl, ht, ho, hl⟩
+  · cases P
+  have hi := ix_lt va l
+  obtain ⟨m', e, s⟩ := U l
+  refine ⟨by rw [rd e _ _ ht hi, rd hn _ _ ht hi, s t R _ ht ho (by omega) hi], fun b0 _ => ?_⟩
+  rw [rd hn _ _ ht hi] at b0 ⊢
+  rcases G.down t R l _ ht ho hl hi (fun e => by subst e; exact k) with d | ⟨g, w', hg, og, d⟩
+  · rw [d] at b0; cases b0
+  · rw [d, (ent_facts hg).2.2.2.2.2.2.2.2.1]
+    exact .inr ⟨g, _, rfl, hg, og, rfl⟩
+/-- in the address space of a program too, the kernel gets to its gigabyte and nowhere else, whatever old entries it uses: the pages of the program are closed to it -/
+theorem space_old {own : Nat → Option Role} {m : Nat → Nat} {r va : Nat} {N : PMem} {M : Nat → PMem} (G : Good own m) (S : Space own r) (hn : Shows m N) (U : ∀ l, ∃ m', Shows m' (M l) ∧ SameTabs own m m')
+    (T : ∀ l, KTab (M l) ∧ M l ((r + 4096) * 512 + 511) = kent) (acc) : kernO M (r + 4096) va acc = reach va acc := by
+  by_cases h : ix va 3 = 511
+  · exact last_old T h acc
+  · rw [reach_low h]
+    unfold kernO
+    split
+    · rw [walk_old G S hn U h, hn.phys]
+      obtain ⟨hr, w, o⟩ := S
+      rcases walk_good G N va 4 r r 0 w hr o (by decide) (fun _ => h) with e | ⟨g, w', _, _, e⟩
+      · rw [e]; rfl
+      · rw [e]; exact if_neg fun q => absurd q.1 nofun
+    · rfl
 /-- **If no table has changed**, old entries lead a program where the tables lead it now (as `Tlb.same_user`, but memory outside of the frames may have changed) -/
 theorem user_old {own : Nat → Option Role} {m : Nat → Nat} {r : Nat} {N : PMem} {M : Nat → PMem} (G : Good own m) (S : Space own r) (hn : Shows m N) (U : ∀ l, ∃ m', Shows m' (M l) ∧ SameTabs own m m') (va a) :
     userO M (r + 4096) va a = user N (r + 4096) va a := by
@@ -139,17 +203,7 @@ theorem user_old {own : Nat → Option Role} {m : Nat → Nat} {r : Nat} {N : PM
     · cases walkO M 3 (frame kent) va <;> simp
     · rfl
   · unfold userO user
-    rw [walkO_eq (N := N) (P := fun l f => l = 0 ∨ ∃ t R, f = t + 4096 ∧ t < 256 ∧ own t = some R ∧ R.l = l) (fun l f P => ?_) 4 _ (.inr ⟨r, _, rfl, hr, o, rfl⟩)]
-    rcases P with P | ⟨t, R, rfl, ht, ho, hl⟩
-    · cases P
-    have hi := ix_lt va l
-    obtain ⟨m', e, s⟩ := U l
-    refine ⟨by rw [rd e _ _ ht hi, rd hn _ _ ht hi, s t R _ ht ho (by omega) hi], fun b0 _ => ?_⟩
-    rw [rd hn _ _ ht hi] at b0 ⊢
-    rcases G.down t R l _ ht ho hl hi (fun e => by subst e; exact k) with d | ⟨g, w', hg, og, d⟩
-    · rw [d] at b0; cases b0
-    · rw [d, (ent_facts hg).2.2.2.2.2.2.2.2.1]
-      exact .inr ⟨g, _, rfl, hg, og, rfl⟩
+    rw [walk_old G ⟨hr, w, o⟩ hn U k]
 /-- **Nothing harmful is remembered.**  `kern`: at every moment since CR3 was written, the kernel's own tables and its entry in the top table that CR3 names were there.
     `user`: CR3 names the kernel's own top table; or it names that of an address space, and no table of any address space has changed since -/
 structure Held (b : Proc) (O : Past) : Prop where
@@ -160,6 +214,13 @@ variable {b b' : Proc} {O : Past} {L : Prop}
 /-- the page tables in memory are among the entries that the processor may use, and give the same rights -/
 theorem Held.free (H : Held b O) (n : O (now b)) : OneCpu.Free b := fun _ h h' acc => OneCpu.at_of (fun _ l acc => kern_iff (H.kern _ n).1 (H.kern _ n).2 l acc) h h' acc
 theorem Held.right (H : Held b O) : Right b O := fun M U a h acc => kern_old (fun l => H.kern _ (U l)) h acc
+/-- **The kernel gets to its gigabyte and nowhere else**, at whatever address it tries and whatever old entries it uses, if the first entry of its own top table was 0 at all the moments that the processor remembers -/
+theorem Held.only (H : Held b O) (Z : ∀ M, O M → NoLow M) {M : Nat → PMem} (U : Uses O M) (va acc) : kernO M (root b) va acc = reach va acc := by
+  rcases H.user with e | ⟨own, m, r, G, S, e, Sh, K⟩
+  · rw [show root b = 4092 by show b.cr3.toNat / 4096 = _; rw [e]; decide]
+    exact own_old (fun l => (H.kern _ (U l)).1) (Z _ (U 3)) acc
+  · have T := fun l => H.kern _ (U l)
+    rw [e] at T ⊢; exact space_old G S Sh (fun l => K _ (U l)) T acc
 theorem Held.users (H : Held b O) (n : b.cr3.toNat ≠ kcr3) {M : Nat → PMem} (U : Uses O M) (va a) : userO M (root b) va a = X86.user (now b) (root b) va a := by
   rcases H.user with e | ⟨own, m, r, G, S, e, Sh, K⟩
   · exact absurd e n
@@ -351,12 +412,13 @@ theorem tstep_is (H : Held t.x.p t.old) (U : t.x.p.prog.isSome → t.x.p.cr3.toN
     exact ⟨_, .mk w (.write (x := t.x.uart d) (f := f) (va := va) (b := v) q), rfl⟩
 theorem step_t {y : Full} (g : Step t.x (some y)) : TStep t (some (t.to y)) := .step g
 theorem Held.current (H : Held t.x.p t.old) (U : t.x.p.prog.isSome → t.x.p.cr3.toNat ≠ kcr3) (n : t.old (now t.x.p)) : Current t := ⟨n, H.free n, H.right, fun p M u va a => H.users (U p) u va a⟩
-/-- **The start-up code on this machine**: as long as the kernel's own page tables are in use, and in memory, nothing harmful is remembered -/
-theorem along_leads {Q : Full → Prop} {x : Full} (A : StartUp.Along Q x) (k : ∀ y, Q y → Calm y.p) : ∀ {O : Past}, Held x.p O → O (now x.p) → TLeads (fun t => Q t.x ∧ Held t.x.p t.old ∧ t.old (now t.x.p)) ⟨x, O⟩ := by
+/-- **The start-up code on this machine**: as long as the kernel's own page tables are in use, and in memory, nothing harmful is remembered; and what holds of the page tables all the time holds of all that is remembered -/
+theorem along_leads {I : PMem → Prop} {Q : Full → Prop} {x : Full} (A : StartUp.Along I Q x) (k : ∀ y, Q y → Calm y.p ∧ I (now y.p)) : ∀ {O : Past}, Held x.p O → O (now x.p) → (∀ M, O M → I M) →
+    TLeads (fun t => Q t.x ∧ Held t.x.p t.old ∧ t.old (now t.x.p) ∧ ∀ M, t.old M → I M) ⟨x, O⟩ := by
   induction A with
-  | here q => exact fun H n => .here ⟨q, H, n⟩
-  | @step x C n e a ih =>
-    intro O H nw
+  | here q => exact fun H n i => .here ⟨q, H, n, i⟩
+  | @step x C v n e a ih =>
+    intro O H nw i
     have U : x.p.prog.isSome → x.p.cr3.toNat ≠ kcr3 := fun h => by rw [C.prog] at h; cases h
     refine .step (fun g => ?_) (e.elim fun y g => ⟨_, .step g⟩) fun y g => ?_
     · obtain ⟨o', g', q⟩ := tstep_is (t := ⟨x, O⟩) H U g
@@ -368,11 +430,41 @@ theorem along_leads {Q : Full → Prop} {x : Full} (A : StartUp.Along Q x) (k : 
       | none => cases q
       | some y =>
         cases q
-        have C' : Calm y.p := by
+        have C' : Calm y.p ∧ I (now y.p) := by
           cases a y g' with
           | here q => exact k y q
-          | step c => exact c
-        exact ih y g' (calm_held C'.cr3 C'.tab fun M h => (H.kern M h).1) (.inl rfl)
+          | step c v => exact ⟨c, v⟩
+        exact ih y g' (calm_held C'.1.cr3 C'.1.tab fun M h => (H.kern M h).1) (.inl rfl) fun M h => by
+          rcases h with rfl | ⟨_, h⟩
+          · exact C'.2
+          · exact i M h
+/-- if the next instruction writes CR3, it doesn't matter what was before -/
+theorem goes_leads {I : PMem → Prop} {Q : Full → Prop} {x : Full} (A : StartUp.Goes I Q x) (k : ∀ y, Q y → Calm y.p ∧ I (now y.p)) (L : Loads x.p) {O : Past} (H : Held x.p O) :
+    TLeads (fun t => Q t.x ∧ Held t.x.p t.old ∧ t.old (now t.x.p) ∧ ∀ M, t.old M → I M) ⟨x, O⟩ := by
+  have U : x.p.prog.isSome → x.p.cr3.toNat ≠ kcr3 := fun h => by rw [A.calm.prog] at h; cases h
+  refine .step (fun g => ?_) (A.on.elim fun y g => ⟨_, .step g⟩) fun y g => ?_
+  · obtain ⟨o', g', q⟩ := tstep_is (t := ⟨x, O⟩) H U g
+    cases o' with
+    | none => exact A.safe g'
+    | some _ => cases q
+  · obtain ⟨o', g', q⟩ := tstep_is (t := ⟨x, O⟩) H U g
+    cases o' with
+    | none => cases q
+    | some y =>
+      cases q
+      have C' : Calm y.p ∧ I (now y.p) := by
+        cases A.next y g' with
+        | here q => exact k y q
+        | step c v => exact ⟨c, v⟩
+      exact along_leads (A.next y g') k (calm_held C'.1.cr3 C'.1.tab fun M h => (H.kern M h).1) (.inl rfl) fun M h => by
+        rcases h with rfl | ⟨n, _⟩
+        · exact C'.2
+        · exact absurd L n
+/-- **All of the start-up code**: when it is done, the processor has forgotten the page tables that mapped low addresses, with which the first instructions ran -/
+theorem boots_leads {A : StartUp.Book} {loc : Nat → Nat} {bt : List (List Nat)} {x : Full} (F : A.Fine) (C : StartUp.agree1 A bt = true) (hl : ∀ i, loc i < 2 ^ 64) (B : StartUp.Begins A loc bt x) {O : Past} (H : Held x.p O) (n : O (now x.p)) :
+    TLeads (fun t => StartUp.Done A loc x t.x ∧ Held t.x.p t.old ∧ t.old (now t.x.p) ∧ ∀ M, t.old M → NoLow M) ⟨x, O⟩ :=
+  (along_leads (StartUp.boots_twice F C hl B) (fun y q => ⟨q.2.calm, trivial⟩) H n fun _ _ => trivial).bind fun ⟨y, O'⟩ ⟨⟨L, G⟩, H', _, _⟩ =>
+    goes_leads G (fun y D => ⟨⟨D.prog, D.cr3, D.tab⟩, by show NoLow (tabs y.p.st.mem); rw [D.mem]; exact StartUp.shut_after F⟩) L H'
 end
 
 /-! ## Part 5. Examples -/
@@ -397,4 +489,6 @@ end TlbBytes
 #print axioms TlbBytes.inside_held
 #print axioms TlbBytes.along_leads
 #print axioms TlbBytes.Held.current
+#print axioms TlbBytes.Held.only
+#print axioms TlbBytes.boots_leads
 #print axioms TlbBytes.Current.locked

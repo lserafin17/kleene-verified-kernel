@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: Apache-2.0
 /- Compares `uexec` of UserCode.lean, and `deliver` of Entry.lean as it is used there, with what QEMU does: reads boot/trace_cc.txt (written by boot/trace_cc.py) from standard input.
-   It also looks whether the linker's layout is one of `ULay`, and whether each call is as `Called` says and each return as `Kept` says. -/
+   It also looks whether the linker's layout is one of `ULay`, and whether each call is as `Called` says and each return as `Kept` says.  (The last three fields of `ULay`, which only OneCpu.lean uses, are 0 here.) -/
 import UserCode
 open MIR MIR.Calls.Paging MIR.Calls.Paging.Process.Trap.Entry MIR.Calls.Paging.Process.Trap.Entry.UserCode
 def heap (f : Array Nat) (cr3 e : Nat) : FailKAT.Heap Val := fun x => match x with
@@ -26,7 +26,7 @@ def lay (kv top ksp lo hi : Nat) (loc : Array Nat) : Option ULay :=
     if g : KV + 2097152 + 65536 ≤ t ∧ t ≤ KV + 4092 * 4096 ∧ t % 16 = 0 then
       let a : Lay := ⟨kv, t, t - (KV + 2097152), 60000, f, h.1, by komega, g.2.1, i.code, g.2.2, by komega, by komega⟩
       if k : (a.top - a.room ≤ i.top - 96 ∧ i.top ≤ a.top) ∧ (a.top - a.room ≤ lo ∧ hi ≤ a.top) ∧ a.on ksp = true ∧ (i.top ≤ lo ∨ hi ≤ i.top - 96) ∧ (i.top ≤ ksp ∨ ksp + 8 ≤ i.top - 96) ∧ (ksp + 8 ≤ lo ∨ hi ≤ ksp) then
-        some ⟨i, a, rfl, ksp, lo, hi, k.1, k.2.1, k.2.2.1, k.2.2.2.1, k.2.2.2.2.1, k.2.2.2.2.2⟩
+        some ⟨i, a, rfl, ksp, lo, hi, (0, 0), (0, 0), 0, k.1, k.2.1, k.2.2.1, k.2.2.2.1, k.2.2.2.2.1, k.2.2.2.2.2⟩
       else none
     else none
   else none

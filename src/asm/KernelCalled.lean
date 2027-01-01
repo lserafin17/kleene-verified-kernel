@@ -88,7 +88,7 @@ theorem called_at {top : Nat} {rd wr : Word → Bool} {sb : Values.block} {sym e
   have T : KTab (OneCpu.tabs b.st.mem) := by
     have key : ∀ k, 2095104 ≤ k → k < 2096640 → OneCpu.tabs b.st.mem k = X k := fun k h1 h2 => by
       unfold OneCpu.tabs; rw [if_pos (by omega)]; exact Q.tables k h1 h2
-    exact ⟨(key _ (by omega) (by omega)).trans Q.tab.top, (key _ (by omega) (by omega)).trans Q.tab.l3, fun i hi => (key _ (by omega) (by omega)).trans (Q.tab.l2 i hi)⟩
+    exact ⟨(key _ (by omega) (by omega)).trans Q.tab.top, (key _ (by omega) (by omega)).trans Q.tab.l3, fun i hi => (key _ (by omega) (by omega)).trans (Q.tab.l2 i hi), fun i hi n => (key _ (by omega) (by omega)).trans (Q.tab.no3 i hi n), fun i hi n => (key _ (by omega) (by omega)).trans (Q.tab.no4 i hi n)⟩
   have F : OneCpu.Rights rd wr (two top (C sb Ptrofs.zero) a a1 stop) := ⟨Q.rights.rd, Q.rights.wr, fun x h => by
     unfold two at h
     by_cases e : x = a

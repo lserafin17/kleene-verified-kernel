@@ -79,3 +79,4 @@ inputs*.txt
 /src/asm/testing/tty1
 /src/testing/boot/solo_trace_*.txt
 /src/testing/boot/turns.log
+/src/testing/boot/int.log

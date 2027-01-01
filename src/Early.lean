@@ -5,7 +5,7 @@
   The loader follows the PVH boot protocol (Xen's "x86/HVM direct boot ABI"): protected mode, flat segments of 32 bits, paging off, CR4 is 0, interrupts off, and all other registers are unspecified.  So nothing is asked of them here.
   `State` has the control registers and the mode; memory is that of `OneCpu.lean`, in which the byte `a` of the physical memory is at `KV + a`.  An address is translated by the page tables as soon as paging is on.
 
-  `front_runs`: the fifteen instructions `front` lead to `start64`, nothing fails on the way, and then the control registers have the values that `kern` in Paging.lean assumes (WP, NXE, and neither SMEP nor SMAP).  `run_mem`: memory stays as the loader has left it.
+  `front_runs`: the fifteen instructions `front` lead to `start64`, nothing fails on the way, and then the control registers have the values that `kern` in Paging.lean assumes (WP, NXE, SMEP and SMAP).  `run_mem`: memory stays as the loader has left it.
   Trusted: Part 1.  Each instruction is modelled only for the values that occur; for others there is no answer.
 -/
 import StartUp
@@ -51,8 +51,8 @@ structure State where
   cr4 : Nat
   efer : Nat
   wide : Bool
-/-- **Paging is on**, and set up as `kern` in Paging.lean assumes: CR0 has PG, WP, EM and PE; CR4 has only PAE; EFER has NXE, LMA and LME -/
-def State.long (s : State) : Prop := s.cr0 = 0x80010005 ∧ s.cr4 = 0x20 ∧ s.efer = 0xd00
+/-- **Paging is on**, and set up as `kern` in Paging.lean assumes: CR0 has PG, WP, EM and PE; CR4 has PAE, SMEP and SMAP; EFER has NXE, LMA and LME -/
+def State.long (s : State) : Prop := s.cr0 = 0x80010005 ∧ s.cr4 = 0x300020 ∧ s.efer = 0xd00
 instance (s : State) : Decidable s.long := by unfold State.long; infer_instance
 def State.paged (s : State) : Bool := s.cr0.testBit 31
 /-- the physical address -/
@@ -75,10 +75,11 @@ def State.exec (s : State) (n : Word) : Ins → Option State
   | .imm r v => some (s.set r (W v) n)
   | .big r v => some (s.set r (W v) n)
   -- paging is switched on when PAE is on and EFER asks for 64 bits; then the processor sets LMA, and is still in a segment of 32 bits
-  | .cr 0 r => if s.low r = 0x80010005 ∧ s.paged = false ∧ s.cr4 = 0x20 ∧ s.efer = 0x900 then some { s.goto n with cr0 := 0x80010005, efer := 0xd00 } else none
+  | .cr 0 r => if s.low r = 0x80010005 ∧ s.paged = false ∧ s.cr4 = 0x300020 ∧ s.efer = 0x900 then some { s.goto n with cr0 := 0x80010005, efer := 0xd00 } else none
   | .cr 3 r => if s.paged = false ∧ s.low r % 4096 = 0 then some { s with x := { s.x with p := { s.x.p with ip := n, cr3 := W (s.low r) } } } else none
-  | .cr 4 r => if s.paged = false ∧ s.low r = 0x20 then some { s.goto n with cr4 := 0x20 } else none
+  | .cr 4 r => if s.paged = false ∧ s.low r = 0x300020 then some { s.goto n with cr4 := 0x300020 } else none
   | .cr _ _ => none
+  -- (a processor that doesn't have SMEP and SMAP would report an exception here: the kernel needs one that has them)
   -- the register EFER: no-execute and long mode, and not the instruction `syscall`
   | .wrmsr => if s.paged = false ∧ s.low 2 = 0xc0000080 ∧ s.low 3 = 0 ∧ s.low 0 = 0x900 then some { s.goto n with efer := 0x900 } else none
   -- six bytes
@@ -104,7 +105,7 @@ structure Front where
 def Front.loc (F : Front) (i : Nat) : Nat := F.code + (F.len.take i).sum
 /-- **The code**, which ends with a jump to `start64` -/
 def front (F : Front) (A : Book) : List Ins :=
-  [.cli, .imm 0 (phys ptab), .cr 3 0, .imm 0 0x20, .cr 4 0, .imm 2 0xc0000080, .imm 0 0x900, .imm 3 0, .wrmsr, .imm 0 0x80010005, .cr 0 0, .lgdt (phys F.gdtr), .far 8 (phys (F.loc 13)), .big 0 A.code, .jmp 0]
+  [.cli, .imm 0 (phys ptab), .cr 3 0, .imm 0 0x300020, .cr 4 0, .imm 2 0xc0000080, .imm 0 0x900, .imm 3 0, .wrmsr, .imm 0 0x80010005, .cr 0 0, .lgdt (phys F.gdtr), .far 8 (phys (F.loc 13)), .big 0 A.code, .jmp 0]
 /-- its data: limit and physical address of the global table; and the two entries for low addresses, which lead to the same large pages as the kernel's own -/
 def Front.data (F : Front) (A : Book) : List (Nat × List Nat) := [(F.gdtr, le 2 55 ++ le 4 (phys A.gdt)), (F.low, le 8 (4093 * 4096 + 35)), (ptab, le 8 (phys F.low + 35))]
 /-- **The check**: the bytes `t` are this code; the last two instructions are read with 64 bits -/
@@ -127,7 +128,7 @@ theorem entry_bits {f : Nat} (h : f < 2 ^ 40) : (f * 4096 + 35).testBit 0 = true
   any_goals (first | simp only [Bool.toNat_true] | simp only [Bool.toNat_false]); omega
   unfold X86.frame; omega
 /-- **Low addresses are mapped to themselves**, with the kernel's rights, as long as the first entry of the top table leads to the table in frame `f` -/
-theorem low_walk {M : X86.PMem} {f a : Nat} (T : KTab M) (hf : f < 2 ^ 40) (h1 : M (4092 * 512) = f * 4096 + 35) (h2 : M (f * 512) = 4093 * 4096 + 35) (h : a < 2 ^ 30) : ∃ u, X86.walk M 4 4092 a = some ⟨a, decide (2097152 ≤ a), u, decide (a < 2097152), true⟩ := by
+theorem low_walk {M : X86.PMem} {f a : Nat} (T : KTab M) (hf : f < 2 ^ 40) (h1 : M (4092 * 512) = f * 4096 + 35) (h2 : M (f * 512) = 4093 * 4096 + 35) (h : a < 2 ^ 30) : X86.walk M 4 4092 a = some ⟨a, decide (2097152 ≤ a), false, decide (a < 2097152), true⟩ := by
   have i3 : X86.ix a 3 = 0 := by unfold X86.ix; rw [show 2 ^ (12 + 9 * 3) = 549755813888 from rfl]; omega
   have i2 : X86.ix a 2 = 0 := by unfold X86.ix; rw [show 2 ^ (12 + 9 * 2) = 1073741824 from rfl]; omega
   have i1 : X86.ix a 1 = a / 2097152 := by unfold X86.ix; rw [show 2 ^ (12 + 9 * 1) = 2097152 from rfl]; omega
@@ -140,7 +141,7 @@ theorem low_walk {M : X86.PMem} {f a : Nat} (T : KTab M) (hf : f < 2 ^ 40) (h1 :
   rw [kwalk2 T h i1 rfl]
   simp
 theorem low_kern {M : X86.PMem} {f a : Nat} (T : KTab M) (hf : f < 2 ^ 40) (h1 : M (4092 * 512) = f * 4096 + 35) (h2 : M (f * 512) = 4093 * 4096 + 35) (h : a < 2 ^ 30) (acc) (k : kmay a acc = true) : X86.kern M 4092 a acc = some a := by
-  obtain ⟨u, w⟩ := low_walk T hf h1 h2 h
+  have w := low_walk T hf h1 h2 h
   unfold X86.kern; rw [w, if_pos (.inl (by omega))]
   cases acc <;> simp_all [kmay]
 /-- **The loader has started the kernel**: 32 bits, paging off, the first instruction is next, and memory contains the code, its data and the kernel's own page tables.  Nothing is asked of EFER, CR4 or any other register -/
@@ -269,11 +270,11 @@ theorem front_runs (Fi : F.Fine A) (Af : A.Fine) (C : agree32 F A t = true) (L :
   have P3 : Pos ad 3 s0 s3 := ⟨by rw [h3]; exact P2.prog, by rw [h3], by rw [h3]; exact P2.wide, by rw [h3]; exact P2.mem, by rw [h3]; exact P2.port, fun a _ acc _ => lin_off o3 a acc⟩
   have r3 : s3.x.p.cr3 = W 16760832 := by rw [h3]; exact congrArg W e2
   -- PAE
-  obtain ⟨s4, h4⟩ : ∃ s4, s4 = s3.set 0 (W 0x20) (ad 4) := ⟨_, rfl⟩
+  obtain ⟨s4, h4⟩ : ∃ s4, s4 = s3.set 0 (W 0x300020) (ad 4) := ⟨_, rfl⟩
   have o4 : s4.paged = false := paged_of (by rw [h4]; rfl) o3
   have P4 : Pos ad 4 s0 s4 := h4 ▸ im P3 o3 (by decide)
-  have e4 : s4.low 0 = 0x20 := by rw [h4, low_set (by decide), if_pos rfl]
-  obtain ⟨s5, h5⟩ : ∃ s5, s5 = ({ s4.goto (ad 5) with cr4 := 0x20 } : State) := ⟨_, rfl⟩
+  have e4 : s4.low 0 = 0x300020 := by rw [h4, low_set (by decide), if_pos rfl]
+  obtain ⟨s5, h5⟩ : ∃ s5, s5 = ({ s4.goto (ad 5) with cr4 := 0x300020 } : State) := ⟨_, rfl⟩
   have o5 : s5.paged = false := paged_of (by rw [h5]; rfl) o4
   have P5 : Pos ad 5 s0 s5 := ⟨by rw [h5]; exact P4.prog, by rw [h5]; rfl, by rw [h5]; exact P4.wide, by rw [h5]; exact P4.mem, by rw [h5]; exact P4.port, fun a _ acc _ => lin_off o5 a acc⟩
   -- EFER
@@ -298,7 +299,7 @@ theorem front_runs (Fi : F.Fine A) (Af : A.Fine) (C : agree32 F A t = true) (L :
   obtain ⟨s10, h10⟩ : ∃ s10, s10 = s9.set 0 (W 0x80010005) (ad 10) := ⟨_, rfl⟩
   have o10 : s10.paged = false := paged_of (by rw [h10]; rfl) o9
   have P10 : Pos ad 10 s0 s10 := h10 ▸ im P9 o9 (by decide)
-  have e10 : s10.low 0 = 0x80010005 ∧ s10.cr4 = 0x20 ∧ s10.efer = 0x900 ∧ s10.x.p.cr3 = W 16760832 := by
+  have e10 : s10.low 0 = 0x80010005 ∧ s10.cr4 = 0x300020 ∧ s10.efer = 0x900 ∧ s10.x.p.cr3 = W 16760832 := by
     refine ⟨by rw [h10, low_set (by decide), if_pos rfl], ?_, by rw [h10, h9]; rfl, ?_⟩
     · rw [h10, h9, h8, h7, h6, h5]; rfl
     · rw [h10, h9, h8, h7, h6, h5, h4]; exact r3
