@@ -34,7 +34,7 @@ processes, page tables, messages, a scheduler, programs that sleep, a console an
 | `src/asm/` | from Clight to assembly and to bytes; uses CompCert4Lean's compiler | **INRIA non-commercial** |
 | `src/testing/` | comparisons with compiled Rust and with QEMU | Apache-2.0 |
 
-Comments speak of documents under `claude/`. Those are design notes that are kept elsewhere and aren't in this repository.
+Comments speak of documents under [`claude/`](claude/). Those are the design notes: what was done and why, the results, how they were checked, and their limits; [`claude/verified-rust-toolchain.md`](claude/verified-rust-toolchain.md) is the overview. They are copies of working documents, they are under Apache-2.0, and they belong to the code on the branch `runs`, which can be ahead of this one. Some name files that are no longer used and aren't in this repository.
 
 ## Build
 

@@ -4,7 +4,7 @@ Licenses: this folder is under Apache-2.0, but for `asm/`, which is under INRIA'
 
 **Files that aren't here.** Comments and this file name some files that were archived in December 2026, since the kernel doesn't use them: old examples and test sets, references to locals with addresses (`Places*`, `Locals*`),
 recursion and its stack bounds (`Recursion*`, `Tell*`), the comparison of the model of address translation with QEMU's emulation (`mmu.py`, `tlb.py`), and in `asm/` the machines on the way to `kernel_works` and `kernel_image`: `StackFloor`, `WholeStack`, `KernelWholeStack`,
-`FrameOrder`, `FlatInject`, `FlatStack`, `KernelFlat`, `StackWords`, `OneStack`, `KernelOneStack`, `PortStack`, `KernelPort`, `OneMemory`, `KernelMemory`. The documents under `claude/` are the project's design notes and aren't in this repository either.
+`FrameOrder`, `FlatInject`, `FlatStack`, `KernelFlat`, `StackWords`, `OneStack`, `KernelOneStack`, `PortStack`, `KernelPort`, `OneMemory`, `KernelMemory`. The documents under `../claude/` are copies of the project's design notes; they belong to the code on the branch `runs`, which can be ahead of this one.
 
 Build: `lake build` (Lean 4.38.0-rc2, no dependencies).
 
