@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 # This package uses CompCert4Lean files under INRIA's non-commercial license; see ../README.md.
 name = "katasm"
-defaultTargets = ["AsmLink", "AsmPrint", "OptAsm", "CheckAsm", "KernelAsm", "WholeAsm", "WholeTlb", "IOAsm", "Evaluate", "EvalCompiler", "Succeeds", "Stages", "KernelCompiled", "KernelCompiledOpt", "KernelRuns", "StackBound", "StackTable", "KernelStack", "LowerFrames", "PlainCalls", "PlainWorld", "OutsideNums", "Loads", "KernelAny", "KernelCpu", "KernelUser", "CallFacts", "KernelOneCpu", "KernelBoots", "KernelCalled", "Linked", "KernelLinked", "KernelSpots", "KernelImage", "ByteRuns", "KernelBytes", "StartRuns", "KernelStarts", "TlbRuns", "KernelTlb", "Notices", "KernelNotices", "Serves", "KernelServes", "Comes", "Arrives", "KernelComes", "Obeys", "KernelSolo", "Guest", "GuestTty", "KernelTty", "Chosen", "KernelChosen", "ManyRuns", "KernelMany", "GuestPipe", "KernelPipe", "InTime", "Endless", "KernelInTime", "Heard", "Typist", "KernelHeard", "Among", "Crowded", "KernelAmong"]
+defaultTargets = ["AsmLink", "AsmPrint", "OptAsm", "CheckAsm", "KernelAsm", "WholeAsm", "WholeTlb", "IOAsm", "Evaluate", "EvalCompiler", "Succeeds", "Stages", "KernelCompiled", "KernelCompiledOpt", "KernelRuns", "StackBound", "StackTable", "KernelStack", "LowerFrames", "PlainCalls", "PlainWorld", "OutsideNums", "Loads", "KernelAny", "KernelCpu", "KernelUser", "CallFacts", "KernelOneCpu", "KernelBoots", "KernelCalled", "Linked", "KernelLinked", "KernelSpots", "KernelImage", "ByteRuns", "KernelBytes", "StartRuns", "KernelStarts", "TlbRuns", "KernelTlb", "Notices", "KernelNotices", "Serves", "KernelServes", "Comes", "Arrives", "KernelComes", "Obeys", "KernelSolo", "Guest", "GuestTty", "KernelTty", "Chosen", "KernelChosen", "ManyRuns", "KernelMany", "GuestPipe", "KernelPipe", "InTime", "Endless", "KernelInTime", "Heard", "Typist", "KernelHeard", "Among", "Crowded", "KernelAmong", "Fairness", "KernelFlow"]
 
 [[require]]
 name = "katclight"
@@ -153,3 +153,7 @@ name = "Among"
 name = "Crowded"
 [[lean_lib]]
 name = "KernelAmong"
+[[lean_lib]]
+name = "Fairness"
+[[lean_lib]]
+name = "KernelFlow"

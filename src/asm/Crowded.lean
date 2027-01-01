@@ -99,33 +99,35 @@ section
 variable {cf : Config.CompilerConfig} {N : Nat} {img : Nat → Nat} {p : X86.Asm.program} {X : X86.PMem} {u : ULay} {y : PLay} {t0 t t1 t2 z : TFull} {n n1 n2 k q : Nat}
 /-- the same state, but the kernel runs, and the port is another one: that is where a run stops that has lasted too long -/
 def stopped (t : TFull) (d : Uart) : TFull := ⟨{ t.x with p := { t.x.p with port := d, prog := none } }, t.old⟩
-/-- what is asked of one step: it is as `Mv` says, the port is `d` just before, no device interrupts `q`, and another program that runs is interrupted -/
-def Beats (u : ULay) (y : PLay) (q : Nat) (Mv : TFull → TFull → What → Prop) (a : TFull) (d : Uart) (z : TFull) (k : What) : Prop := Mv a z k ∧ k ≠ .device ∧ Leaves y d a.x.p z.x.p ∧ (a.x.p.prog.isSome → ¬ Who u a.x.p q → z.x.p.prog = none)
+/-- another program than `q` is interrupted at once, if it runs -/
+def Cuts (u : ULay) (q : Nat) (a z : TFull) : Prop := a.x.p.prog.isSome → ¬ Who u a.x.p q → z.x.p.prog = none
+/-- what is asked of one step: it is as `Mv` says, the port is `d` just before, no device interrupts a program that does what its instructions say, and `Ex` holds, which is `Cuts` in this file -/
+def Beats (y : PLay) (Ex : TFull → TFull → Prop) (Mv : TFull → TFull → What → Prop) (a : TFull) (d : Uart) (z : TFull) (k : What) : Prop := Mv a z k ∧ k ≠ .device ∧ Leaves y d a.x.p z.x.p ∧ Ex a z
 open Classical in
 /-- one step of the run: the state, and what is still to be typed -/
-noncomputable def beat (u : ULay) (y : PLay) (q : Nat) (Mv : TFull → TFull → What → Prop) (s : TFull × List (Fin 256)) : What × TFull × List (Fin 256) :=
+noncomputable def beat (y : PLay) (Ex : TFull → TFull → Prop) (Mv : TFull → TFull → What → Prop) (s : TFull × List (Fin 256)) : What × TFull × List (Fin 256) :=
   let d := fill s.2 s.1.x.p.port
-  let z : TFull × What := if h : ∃ z : TFull × What, Beats u y q Mv s.1 d z.1 z.2 then h.choose else (stopped s.1 d, .other)
+  let z : TFull × What := if h : ∃ z : TFull × What, Beats y Ex Mv s.1 d z.1 z.2 then h.choose else (stopped s.1 d, .other)
   (z.2, z.1, left s.2 s.1.x.p.port)
-variable {Mv : TFull → TFull → What → Prop}
-theorem beat_ok (s : TFull × List (Fin 256)) : (beat u y q Mv s).1 ≠ .device ∧ Leaves y (fill s.2 s.1.x.p.port) s.1.x.p (beat u y q Mv s).2.1.x.p ∧ (s.1.x.p.prog.isSome → ¬ Who u s.1.x.p q → (beat u y q Mv s).2.1.x.p.prog = none) := by
+variable {Ex : TFull → TFull → Prop} {Mv : TFull → TFull → What → Prop}
+theorem beat_ok (Es : ∀ a d, Ex a (stopped a d)) (s : TFull × List (Fin 256)) : (beat y Ex Mv s).1 ≠ .device ∧ Leaves y (fill s.2 s.1.x.p.port) s.1.x.p (beat y Ex Mv s).2.1.x.p ∧ Ex s.1 (beat y Ex Mv s).2.1 := by
   unfold beat; dsimp only; split
   · rename_i h; exact h.choose_spec.2
-  · exact ⟨nofun, .inl rfl, fun _ _ => rfl⟩
-theorem beat_move {s : TFull × List (Fin 256)} (h : ∃ z k, Beats u y q Mv s.1 (fill s.2 s.1.x.p.port) z k) : Mv s.1 (beat u y q Mv s).2.1 (beat u y q Mv s).1 := by
+  · exact ⟨nofun, .inl rfl, Es _ _⟩
+theorem beat_move {s : TFull × List (Fin 256)} (h : ∃ z k, Beats y Ex Mv s.1 (fill s.2 s.1.x.p.port) z k) : Mv s.1 (beat y Ex Mv s).2.1 (beat y Ex Mv s).1 := by
   obtain ⟨z, k, h⟩ := h
-  have h : ∃ z : TFull × What, Beats u y q Mv s.1 (fill s.2 s.1.x.p.port) z.1 z.2 := ⟨(z, k), h⟩
+  have h : ∃ z : TFull × What, Beats y Ex Mv s.1 (fill s.2 s.1.x.p.port) z.1 z.2 := ⟨(z, k), h⟩
   unfold beat; dsimp only; rw [dif_pos h]; exact h.choose_spec.1
-noncomputable def beating (u : ULay) (y : PLay) (q : Nat) (Mv : TFull → TFull → What → Prop) (s : TFull × List (Fin 256)) : Nat → TFull × List (Fin 256)
+noncomputable def beating (y : PLay) (Ex : TFull → TFull → Prop) (Mv : TFull → TFull → What → Prop) (s : TFull × List (Fin 256)) : Nat → TFull × List (Fin 256)
   | 0 => s
-  | i + 1 => (beat u y q Mv (beating u y q Mv s i)).2
+  | i + 1 => (beat y Ex Mv (beating y Ex Mv s i)).2
 /-- **Steps that can always be chosen give a run**: `Ok n a` is known of the state `a` after `n` entries of `user`, and from every such state there is a step with all that `Beats` asks -/
-theorem chosen_run (Ok : Nat → TFull → Prop) (st : ∀ {n a} {d : Uart}, Ok n a → n < 2 ^ 64 → Trap.Entry.Port.Own a.x.p.port d → ∃ z k, Beats u y q Mv a d z k) (kp : ∀ {n a z k}, Ok n a → n < 2 ^ 64 → Mv a z k → Ok (n + entries u a.x.p) z) {t1 : TFull} (O : Ok n t1) (x : List (Fin 256)) :
-    ∃ (r : Nat → TFull) (w : Nat → What), r 0 = t1 ∧ (∀ i, n + ent u (procs r) i < 2 ^ 64 → Mv (r i) (r (i + 1)) (w i)) ∧ (∀ i, w i ≠ .device) ∧ Kindly y (procs r) ∧ Ticks u q r ∧ Unhurried (procs r) ∧ Types (x.map Fin.val) (procs r) := by
-  let g := beating u y q Mv (t1, x)
+theorem chosen_run (Es : ∀ a d, Ex a (stopped a d)) (Ok : Nat → TFull → Prop) (st : ∀ {n a} {d : Uart}, Ok n a → n < 2 ^ 64 → Trap.Entry.Port.Own a.x.p.port d → ∃ z k, Beats y Ex Mv a d z k) (kp : ∀ {n a z k}, Ok n a → n < 2 ^ 64 → Mv a z k → Ok (n + entries u a.x.p) z) {t1 : TFull} (O : Ok n t1) (x : List (Fin 256)) :
+    ∃ (r : Nat → TFull) (w : Nat → What), r 0 = t1 ∧ (∀ i, n + ent u (procs r) i < 2 ^ 64 → Mv (r i) (r (i + 1)) (w i)) ∧ (∀ i, w i ≠ .device) ∧ Kindly y (procs r) ∧ (∀ i, Ex (r i) (r (i + 1))) ∧ Unhurried (procs r) ∧ Types (x.map Fin.val) (procs r) := by
+  let g := beating y Ex Mv (t1, x)
   let r : Nat → TFull := fun i => (g i).1
-  let w : Nat → What := fun i => (beat u y q Mv (g i)).1
-  have L : ∀ i, Leaves y (fill (g i).2 (procs r i).port) (procs r i) (procs r (i + 1)) := fun i => (beat_ok (g i)).2.1
+  let w : Nat → What := fun i => (beat y Ex Mv (g i)).1
+  have L : ∀ i, Leaves y (fill (g i).2 (procs r i).port) (procs r i) (procs r (i + 1)) := fun i => (beat_ok Es (g i)).2.1
   have mv : ∀ i, n + ent u (procs r) i < 2 ^ 64 → Ok (n + ent u (procs r) i) (r i) → Mv (r i) (r (i + 1)) (w i) := fun i big O => beat_move (s := g i) (st O big OneCpu.fill_own)
   have go : ∀ i, n + ent u (procs r) i < 2 ^ 64 → Ok (n + ent u (procs r) i) (r i) := by
     intro i
@@ -143,7 +145,7 @@ theorem chosen_run (Ok : Nat → TFull → Prop) (st : ∀ {n a} {d : Uart}, Ok 
     | succ i ih =>
       rw [show typed (r (i + 1)).x.p.port = _ from (L i).turns.typed, ← ih]
       exact OneCpu.typed_fill
-  refine ⟨r, w, rfl, fun i big => mv i big (go i big), fun i => (beat_ok (g i)).1, fun i ⟨_, fr, q', lq, ip⟩ => ?_, fun i h nw => ⟨i + 1, Nat.le_succ _, (beat_ok (g i)).2.2 h nw⟩, fun i c h => ?_, fun i => ?_, fun i h => ?_⟩
+  refine ⟨r, w, rfl, fun i big => mv i big (go i big), fun i => (beat_ok Es (g i)).1, fun i ⟨_, fr, q', lq, ip⟩ => ?_, fun i => (beat_ok Es (g i)).2.2, fun i c h => ?_, fun i => ?_, fun i h => ?_⟩
   · -- the last character has gone out before the next step but one
     have ready : ∀ {j}, (procs r (j + 1)).port.free = true ∨ (procs r j).ip ≠ W (y.loc 7) ∧ ∀ q, q < 8 → (procs r j).ip = W (y.loc q) → (procs r (j + 1)).ip = W (y.loc 7) := fun {j} => by
       rcases L j with h | ⟨_, _, h⟩ | ⟨h, _⟩
@@ -172,14 +174,17 @@ theorem chosen_run (Ok : Nat → TFull → Prop) (st : ∀ {n a} {d : Uart}, Ok 
       rw [f, e] at b
       simp only [List.length_append, List.length_map, List.length_cons] at b
       rw [e]; omega
+/-- then no program but `q` keeps the processor -/
+theorem cuts_tick {r : Nat → TFull} (h : ∀ i, Cuts u q (r i) (r (i + 1))) : Ticks u q r := fun i a b => ⟨i + 1, Nat.le_succ _, h i a b⟩
 variable [End]
 /-- **From every moment on there is an endless run on which the devices do all that is asked**: `q` does what its instructions say, no device interrupts it, each other program is interrupted at once, the port has always sent the last character; and any text is typed meanwhile, each character as soon as there is room for it -/
 theorem Begun.lives_on (Bg : Begun cf N img p X u y t0) (Me : Member u t0 q n t) (O : Obeys u q t n1 t1) (x : List (Fin 256)) :
-    ∃ r w, r 0 = t1 ∧ Run u q (n + n1) r w ∧ (∀ i, w i ≠ .device) ∧ Kindly y (procs r) ∧ Ticks u q r ∧ Unhurried (procs r) ∧ Types (x.map Fin.val) (procs r) :=
-  chosen_run (Mv := Move u q) (fun m a => ∃ n1, m = n + n1 ∧ Obeys u q t n1 a) (fun ⟨n1, e, O⟩ big ow => by subst e; exact Bg.beats Me O big ow) (fun ⟨n1, e, O⟩ _ M => ⟨n1 + entries u _, by subst e; exact Nat.add_assoc _ _ _, O.move M⟩) ⟨n1, rfl, O⟩ x
+    ∃ r w, r 0 = t1 ∧ Run u q (n + n1) r w ∧ (∀ i, w i ≠ .device) ∧ Kindly y (procs r) ∧ Ticks u q r ∧ Unhurried (procs r) ∧ Types (x.map Fin.val) (procs r) := by
+  obtain ⟨r, w, a, b, c, d, e, f⟩ := chosen_run (Ex := Cuts u q) (Mv := Move u q) (fun _ _ _ _ => rfl) (fun m a => ∃ n1, m = n + n1 ∧ Obeys u q t n1 a) (fun ⟨n1, e, O⟩ big ow => by subst e; exact Bg.beats Me O big ow) (fun ⟨n1, e, O⟩ _ M => ⟨n1 + entries u _, by subst e; exact Nat.add_assoc _ _ _, O.move M⟩) ⟨n1, rfl, O⟩ x
+  exact ⟨r, w, a, b, c, d, cuts_tick e, f⟩
 /-- **... whatever the programs are**: there is such a run from every state that the machine gets to, `q` being any number -/
 theorem Begun.lives_any (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t1) (x : List (Fin 256)) : ∃ r, r 0 = t1 ∧ Others u q n r ∧ Kindly y (procs r) ∧ Ticks u q r ∧ Unhurried (procs r) ∧ Types (x.map Fin.val) (procs r) := by
-  obtain ⟨r, w, a, b, _, c⟩ := chosen_run (u := u) (y := y) (q := q) (Mv := fun a z _ => ¬ Ended a.x.p ∧ TStep a (some z) ∨ Ended a.x.p ∧ Ended z.x.p) (fun m a => RunsT u t0 m a ∨ Ended a.x.p) (fun {m a d} O big ow => by
+  obtain ⟨r, w, a, b, _, c, d, f⟩ := chosen_run (u := u) (y := y) (Ex := Cuts u q) (Mv := fun a z _ => ¬ Ended a.x.p ∧ TStep a (some z) ∨ Ended a.x.p ∧ Ended z.x.p) (fun _ _ _ _ => rfl) (fun m a => RunsT u t0 m a ∨ Ended a.x.p) (fun {m a d} O big ow => by
       by_cases E : Ended a.x.p
       · exact ⟨stopped a d, .other, .inr ⟨E, rfl, E.2⟩, nofun, .inl rfl, fun _ _ => rfl⟩
       have R := O.resolve_right E
@@ -191,7 +196,7 @@ theorem Begun.lives_any (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t1) (
         obtain ⟨z, I, e⟩ := Bg.timer_ R big (by rw [pn]; rfl) ow
         exact ⟨z, .other, .inl ⟨E, I.1⟩, nofun, .inl e, fun _ _ => I.none⟩)
     (fun O _ M => M.elim (fun ⟨E, g⟩ => .inl ((O.resolve_right E).snoc E g)) fun h => .inr h.2) (.inl R) x
-  exact ⟨r, a, fun i big E _ => ((b i big).resolve_right fun h => E h.1).2, c⟩
+  exact ⟨r, a, fun i big E _ => ((b i big).resolve_right fun h => E h.1).2, c, cuts_tick d, f⟩
 end
 end KernelRuns
 #print axioms KernelRuns.Begun.lives_on

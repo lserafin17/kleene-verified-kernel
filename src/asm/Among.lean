@@ -130,14 +130,14 @@ theorem Begun.unhalted_typed (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n 
   rw [et]; exact BitVec.eq_of_toNat_eq (by rw [M.same.cr3, e, OneCpu.W_nat small])
 
 /-! ## Part 2. It runs again, on every run -/
-/-- **The process `q` waits, and it won't be long**, in `t1`: on every path from there on which it doesn't run, the kernel neither comes to its end nor halts, and programs get the processor at most 16 times; the 16th time it is `q` -/
-structure Awaited (u : ULay) (y : PLay) (n q : Nat) (t1 : TFull) : Prop where
+/-- **The process `q` waits, and it won't be long**, in `t1`: on every path from there on which it doesn't run, the kernel neither comes to its end nor halts, and programs get the processor at most `B` times; the last time it is `q`.  (`B` is 16 in this file, and 15 in Fairness.lean.) -/
+structure Awaited (u : ULay) (y : PLay) (n q B : Nat) (t1 : TFull) : Prop where
   open_ : ∀ {n' k' t'}, Passes u (Idle u (· = q)) t1 n' k' t' → n + n' < 2 ^ 64 → ¬ Ended t'.x.p ∧ ¬ Halted y t'.x.p
-  turn : ∀ {n' k' t'}, Passes u (Idle u (· = q)) t1 n' k' t' → n + n' < 2 ^ 64 → k' ≤ 16 ∧ (k' = 16 → t'.x.p.prog.isSome → Who u t'.x.p q)
+  turn : ∀ {n' k' t'}, Passes u (Idle u (· = q)) t1 n' k' t' → n + n' < 2 ^ 64 → k' ≤ B ∧ (k' = B → t'.x.p.prog.isSome → Who u t'.x.p q)
 omit [End] in
 theorem who_top {b : Proc} (w : Who u b q) : topOf u b q = b.cr3 := by unfold topOf; rw [← w.2.2]; exact OneCpu.W_to _
 /-- after an interrupt by a device, or a call that is neither for the end nor for sleep -/
-theorem Begun.awaits_ (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (I : Interrupted u t e t1) (w : Who u t.x.p q) (low : t.x.p.ip.toNat < 2 ^ 47) (ev : GoesOn t e) : Awaited u y n q t1 := by
+theorem Begun.awaits_ (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (I : Interrupted u t e t1) (w : Who u t.x.p q) (low : t.x.p.ip.toNat < 2 ^ 47) (ev : GoesOn t e) : Awaited u y n q 16 t1 := by
   have sp : Spares u t.x.p e q := .inr ⟨low, ev.imp id fun h => ⟨h.1, h.2.1⟩⟩
   have pr : Present u t.x.p q := ⟨w.1, w.2.1⟩
   have el : ∀ {n' k' t'}, Passes u (Idle u (· = q)) t1 n' k' t' → n + n' < 2 ^ 64 → Passes u (Elsewhere t.x.p.cr3) t1 n' k' t' := fun Q big => by
@@ -149,7 +149,7 @@ theorem Begun.awaits_ (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (I :
   obtain ⟨p1, e1⟩ := Bg.stays_ R I pr sp (Bg.elsewhere_ R I pr sp Q big) big h
   exact Bg.who_ (Q.runs (runsT_prog R I.prog I.1)) big h p1 ((b e h).trans ((who_top w).symm.trans e1.symm))
 /-- after an interrupt by the serial port, for everybody who is there -/
-theorem Begun.awaits_typed (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (I : Interrupted u t (.irq 36) t1) (pr : Present u t.x.p q) (low : t.x.p.ip.toNat < 2 ^ 47 ∨ t.x.p.cr3 ≠ topOf u t.x.p q) : Awaited u y n q t1 := by
+theorem Begun.awaits_typed (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (I : Interrupted u t (.irq 36) t1) (pr : Present u t.x.p q) (low : t.x.p.ip.toNat < 2 ^ 47 ∨ t.x.p.cr3 ≠ topOf u t.x.p q) : Awaited u y n q 16 t1 := by
   have sp : Spares u t.x.p (.irq 36) q := low.symm.imp id fun h => ⟨h, .inl ⟨_, rfl⟩⟩
   have el := fun {n' k' t'} (Q : Passes u (Idle u (· = q)) t1 n' k' t') (big : n + n' < 2 ^ 64) => Bg.elsewhere_ R I pr sp Q big
   refine ⟨fun Q big => ⟨Bg.typed_awaited_ R I pr.1 pr.2 low (el Q big) big, Bg.unhalted_typed R I pr.1 pr.2 low (el Q big) big⟩, fun {n' k' t'} Q big => ?_⟩
@@ -176,6 +176,9 @@ def Others (u : ULay) (q n : Nat) (r : Nat → TFull) : Prop := ∀ i, n + ent u
 omit [End] in
 /-- **No other program keeps the processor for ever**: when one runs, some time the kernel does.  The timer sees to that -/
 def Ticks (u : ULay) (q : Nat) (r : Nat → TFull) : Prop := ∀ i, (r i).x.p.prog.isSome → ¬ Who u (r i).x.p q → ∃ j, i ≤ j ∧ (r j).x.p.prog = none
+omit [End] in
+/-- ... as long as `user` has been entered fewer than 2^64 times -/
+def TicksTo (u : ULay) (q n : Nat) (r : Nat → TFull) : Prop := ∀ i, n + ent u (procs r) i < 2 ^ 64 → (r i).x.p.prog.isSome → ¬ Who u (r i).x.p q → ∃ j, i ≤ j ∧ (r j).x.p.prog = none
 variable {r : Nat → TFull} {w : Nat → What} {i n1 : Nat}
 /-- a run on which `q` does what its instructions say is one of these -/
 theorem Run.others (Rn : Run u q n r w) : Others u q n r := fun i big ne nq => by
@@ -187,8 +190,15 @@ theorem Run.others (Rn : Run u q n r w) : Others u q n r := fun i big ne nq => b
   | op h w => exact absurd w (nq h)
   | call h w => exact absurd w (nq h)
   | wild h w => exact absurd w (nq h)
+/-- **`Others`, perhaps several steps at a time**: while the kernel runs, one; while another program runs, as many as its instruction takes, and on the way `q` doesn't run -/
+def Spans (u : ULay) (q n : Nat) (r : Nat → TFull) : Prop := ∀ i, n + ent u (procs r) i < 2 ^ 64 → ¬ Ended (r i).x.p → ((r i).x.p.prog.isSome → ¬ Who u (r i).x.p q) →
+  ((r i).x.p.prog = none → TStep (r i) (some (r (i + 1)))) ∧ ((r i).x.p.prog.isSome → Passes u (Idle u (· = q)) (r i) 0 0 (r (i + 1)))
+theorem Others.spans (Os : Others u q n r) : Spans u q n r := fun i big ne nq => ⟨fun _ => Os i big ne nq, fun h => by
+  have pn : ¬ (r i).x.p.prog = none := fun e => by rw [e] at h; cases h
+  have := (Passes.nil (u := u) (P := Idle u (· = q)) (t1 := r i)).snoc ne (Os i big ne nq) fun _ => fun q' e w => nq h (e ▸ w)
+  rwa [if_neg (fun x => pn x.1), show begins (r i).x.p (r (i + 1)).x.p = 0 from if_neg (fun x => pn x.1)] at this⟩
 /-- `Begun.reach`, for such a run: **from every moment at which the kernel runs, it gets to a program, or to its end, or it halts with nothing typed** -/
-theorem Begun.reach_ (Bg : Begun cf N img p X u y t0) (Os : Others u q n r) (Ki : Kindly y (procs r)) (R : RunsT u t0 (n + ent u (procs r) i) (r i)) (big : n + ent u (procs r) i + 1 < 2 ^ 64) :
+theorem Begun.reach_ (Bg : Begun cf N img p X u y t0) (Os : Spans u q n r) (Ki : Kindly y (procs r)) (R : RunsT u t0 (n + ent u (procs r) i) (r i)) (big : n + ent u (procs r) i + 1 < 2 ^ 64) :
     ∃ j d k, i ≤ j ∧ ((r j).x.p.prog.isSome ∨ Ended (r j).x.p ∨ Halted y (r j).x.p) ∧ ent u (procs r) j = ent u (procs r) i + d ∧ d ≤ 1 ∧ Passes u Quiet (r i) d k (r j) ∧ ∀ m, i ≤ m → m < j → (r m).x.p.prog = none := by
   obtain ⟨Ck, hi, B, Rm, F, Fi, s, H, n0⟩ := Bg
   obtain ⟨j, l, q', ⟨d, k, ed, P⟩, le, pn⟩ := Stage.reach (Ok := fun m => ∃ d k, ent u (procs r) m = ent u (procs r) i + d ∧ Passes u Quiet (r i) d k (r m)) (L := ent u (procs r) i + 1) Ck hi B (fun m ok hn le x => by
@@ -196,7 +206,7 @@ theorem Begun.reach_ (Bg : Begun cf N img p X u y t0) (Os : Others u q n r) (Ki 
     have le : ent u (procs r) m + entries u (r m).x.p ≤ ent u (procs r) i + 1 := le
     have hn : (r m).x.p.prog = none := hn
     have ne : ¬ Ended (r m).x.p := fun E => ended_stops B.stop E x.choose_spec
-    have g := Os m (by omega) ne fun h => by rw [hn] at h; cases h
+    have g := (Os m (by omega) ne fun h => by rw [hn] at h; cases h).1 hn
     have R1 := P.runs R
     obtain ⟨R', s'⟩ := tlb_runs Ck hi B Rm F Fi s H n0 R1 (by omega)
     have b2 : n + ent u (procs r) i + d + entries u (r m).x.p ≤ 2 ^ 64 := by omega
@@ -207,7 +217,7 @@ theorem Begun.reach_ (Bg : Begun cf N img p X u y t0) (Os : Others u q n r) (Ki 
 omit [End] in
 theorem not_here {m : Nat} (h : (r m).x.p.prog = none) : ¬ Here u q (r m) := fun a => by have := a.1; rw [h] at this; cases this
 /-- **Another program runs, and leaves the processor**, some time -/
-theorem Others.walk (Os : Others u q n r) : ∀ (x : Nat) {i}, n + ent u (procs r) i < 2 ^ 64 → (r (i + x)).x.p.prog = none →
+theorem Spans.walk (Os : Spans u q n r) : ∀ (x : Nat) {i}, n + ent u (procs r) i < 2 ^ 64 → (r (i + x)).x.p.prog = none →
     ∃ j, i ≤ j ∧ ent u (procs r) j = ent u (procs r) i ∧ Passes u (Idle u (· = q)) (r i) 0 0 (r j) ∧ ((r j).x.p.prog = none ∨ Here u q (r j)) ∧ ∀ m, i ≤ m → m < j → ¬ Here u q (r m) := fun x => by
   induction x with
   | zero => exact fun {i} _ h => ⟨i, Nat.le_refl _, rfl, .nil, .inl h, fun m a b => absurd b (Nat.not_lt.2 a)⟩
@@ -220,18 +230,15 @@ theorem Others.walk (Os : Others u q n r) : ∀ (x : Nat) {i}, n + ent u (procs 
       by_cases wh : Who u (r i).x.p q
       · exact ⟨i, Nat.le_refl _, rfl, .nil, .inr ⟨pr, wh⟩, fun m a b => absurd b (Nat.not_lt.2 a)⟩
       · have ne : ¬ Ended (r i).x.p := fun E => by have := E.1; rw [ep] at this; cases this
-        have g := Os i big ne fun _ => wh
         have e1 : ent u (procs r) (i + 1) = ent u (procs r) i := by show _ + entries u (r i).x.p = _; rw [entries_none pr]; rfl
         obtain ⟨j, l, ej, P, h', no⟩ := ih (i := i + 1) (by omega) (by rw [show i + 1 + x = i + (x + 1) by omega]; exact h)
-        have P1 : Passes u (Idle u (· = q)) (r i) 0 0 (r (i + 1)) := by
-          have := (Passes.nil (u := u) (P := Idle u (· = q)) (t1 := r i)).snoc ne g fun _ => fun q' e w => wh (e ▸ w)
-          rwa [if_neg (fun x => by have := x.1; rw [ep] at this; cases this), show begins (r i).x.p (r (i + 1)).x.p = 0 from if_neg (fun x => by have := x.1; rw [ep] at this; cases this)] at this
+        have P1 : Passes u (Idle u (· = q)) (r i) 0 0 (r (i + 1)) := (Os i big ne fun _ => wh).2 pr
         refine ⟨j, by omega, ej.trans e1, P1.trans P, h', fun m a b => ?_⟩
         by_cases e : m = i
         · subst e; exact fun x => wh x.2
         · exact no m (by omega) b
-/-- **On every run the process that waits runs**, after at most `f` entries of `user`, if programs have already got the processor `16 - f` times since it was interrupted -/
-theorem Awaited.back (Bg : Begun cf N img p X u y t0) (Aw : Awaited u y n1 q t1) (R1 : RunsT u t0 n1 t1) (Os : Others u q n r) (Ki : Kindly y (procs r)) (Tk : Ticks u q r) : ∀ (f : Nat) {i d k}, Passes u (Idle u (· = q)) t1 d k (r i) → n1 + d = n + ent u (procs r) i → 16 ≤ k + f →
+/-- **On every run the process that waits runs**, after at most `f` entries of `user`, if programs have already got the processor `B - f` times since it was interrupted -/
+theorem Awaited.back (Bg : Begun cf N img p X u y t0) {B : Nat} (Aw : Awaited u y n1 q B t1) (R1 : RunsT u t0 n1 t1) (Os : Spans u q n r) (Ki : Kindly y (procs r)) (Tk : TicksTo u q n r) : ∀ (f : Nat) {i d k}, Passes u (Idle u (· = q)) t1 d k (r i) → n1 + d = n + ent u (procs r) i → B ≤ k + f →
     n + ent u (procs r) i + f + 1 < 2 ^ 64 → ∃ j d' k', i ≤ j ∧ ent u (procs r) j = ent u (procs r) i + d' ∧ d' ≤ f ∧ Passes u (Idle u (· = q)) (r i) d' k' (r j) ∧ Here u q (r j) ∧ ∀ m, i ≤ m → m < j → ¬ Here u q (r m) := fun f => by
   -- the kernel runs: it gets to some program
   have kern : ∀ {i d k}, (r i).x.p.prog = none → Passes u (Idle u (· = q)) t1 d k (r i) → n1 + d = n + ent u (procs r) i → n + ent u (procs r) i + 1 < 2 ^ 64 →
@@ -244,10 +251,10 @@ theorem Awaited.back (Bg : Begun cf N img p X u y t0) (Aw : Awaited u y n1 q t1)
     rw [if_pos h] at o
     subst o
     exact ⟨j, d', l, ej, ld, Q', h, fun m a b => not_here (no m a b)⟩
-  let Claim : Nat → Prop := fun f => ∀ i d k, Passes u (Idle u (· = q)) t1 d k (r i) → n1 + d = n + ent u (procs r) i → 16 ≤ k + f → n + ent u (procs r) i + f + 1 < 2 ^ 64 →
+  let Claim : Nat → Prop := fun f => ∀ i d k, Passes u (Idle u (· = q)) t1 d k (r i) → n1 + d = n + ent u (procs r) i → B ≤ k + f → n + ent u (procs r) i + f + 1 < 2 ^ 64 →
     ∃ j d' k', i ≤ j ∧ ent u (procs r) j = ent u (procs r) i + d' ∧ d' ≤ f ∧ Passes u (Idle u (· = q)) (r i) d' k' (r j) ∧ Here u q (r j) ∧ ∀ m, i ≤ m → m < j → ¬ Here u q (r m)
   -- one more program, from a moment at which the kernel runs
-  have go : ∀ {f}, (∀ g, f = g + 1 → Claim g) → ∀ i d k, (r i).x.p.prog = none → Passes u (Idle u (· = q)) t1 d k (r i) → n1 + d = n + ent u (procs r) i → 16 ≤ k + f → n + ent u (procs r) i + f + 1 < 2 ^ 64 →
+  have go : ∀ {f}, (∀ g, f = g + 1 → Claim g) → ∀ i d k, (r i).x.p.prog = none → Passes u (Idle u (· = q)) t1 d k (r i) → n1 + d = n + ent u (procs r) i → B ≤ k + f → n + ent u (procs r) i + f + 1 < 2 ^ 64 →
       ∃ j d' k', i ≤ j ∧ ent u (procs r) j = ent u (procs r) i + d' ∧ d' ≤ f ∧ Passes u (Idle u (· = q)) (r i) d' k' (r j) ∧ Here u q (r j) ∧ ∀ m, i ≤ m → m < j → ¬ Here u q (r m) := fun {f} ih i d k pn P e le big => by
     obtain ⟨j, d1, l, ej, ld, Q, h, no⟩ := kern pn P e (by omega)
     obtain ⟨a1, _⟩ := Aw.turn (P.trans Q) (by omega)
@@ -255,7 +262,7 @@ theorem Awaited.back (Bg : Begun cf N img p X u y t0) (Aw : Awaited u y n1 q t1)
     by_cases wh : Who u (r j).x.p q
     · exact ⟨j, d1, 1, l, ej, by omega, Q, ⟨h, wh⟩, no⟩
     · -- if there is no turn left, it is `q`
-      have lg : 16 ≤ k + 1 + g := by omega
+      have lg : B ≤ k + 1 + g := by omega
       obtain ⟨j2, d2, k2, l2, ej2, ld2, Q2, h2, no2⟩ := ih g rfl j _ _ (P.trans Q) (by omega) lg (by omega)
       exact ⟨j2, d1 + d2, 1 + k2, by omega, by omega, by omega, Q.trans Q2, h2, fun m a b => (Nat.lt_or_ge m j).elim (no m a) fun c => no2 m c b⟩
   have all : ∀ f, (∀ g, f = g + 1 → Claim g) → Claim f := fun f ih i d k P e le big => by
@@ -265,7 +272,7 @@ theorem Awaited.back (Bg : Begun cf N img p X u y t0) (Aw : Awaited u y n1 q t1)
       have pr : (r i).x.p.prog.isSome := by rw [ep]; rfl
       by_cases wh : Who u (r i).x.p q
       · exact ⟨i, 0, 0, Nat.le_refl _, rfl, Nat.zero_le _, .nil, ⟨pr, wh⟩, fun m a b => absurd b (Nat.not_lt.2 a)⟩
-      · obtain ⟨jn, ln, hn⟩ := Tk i pr wh
+      · obtain ⟨jn, ln, hn⟩ := Tk i (by omega) pr wh
         obtain ⟨j, l, ej, Q, h, no⟩ := Os.walk (jn - i) (i := i) (by omega) (by rw [show i + (jn - i) = jn by omega]; exact hn)
         rcases h with h | h
         · obtain ⟨j2, d2, k2, l2, ej2, ld2, Q2, h2, no2⟩ := go ih j _ _ h (P.trans Q) (by omega) (by omega) (by omega)
@@ -279,11 +286,11 @@ theorem Awaited.back (Bg : Begun cf N img p X u y t0) (Aw : Awaited u y n1 q t1)
 /-- **A program that is interrupted runs again, on every run**, whatever the others do, and whatever it is itself: a device has interrupted it, or it has called the kernel, but not for its end or for sleep.  `user` is entered at most 16 times before -/
 theorem Begun.back (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (I : Interrupted u t e (r i)) (wh : Who u t.x.p q) (low : t.x.p.ip.toNat < 2 ^ 47) (ev : GoesOn t e) (en : n = n1 + ent u (procs r) i) (Os : Others u q n1 r) (Ki : Kindly y (procs r)) (Tk : Ticks u q r) (big : n + 17 < 2 ^ 64) :
     ∃ j d k, i ≤ j ∧ ent u (procs r) j = ent u (procs r) i + d ∧ d ≤ 16 ∧ Passes u (Idle u (· = q)) (r i) d k (r j) ∧ Here u q (r j) ∧ ∀ m, i ≤ m → m < j → ¬ Here u q (r m) :=
-  (Bg.awaits_ R I wh low ev).back Bg (runsT_prog R I.prog I.1) Os Ki Tk 16 .nil en (by omega) (by omega)
+  (Bg.awaits_ R I wh low ev).back Bg (runsT_prog R I.prog I.1) Os.spans Ki (fun i _ => Tk i) 16 .nil en (by omega) (by omega)
 /-- **When the serial port interrupts a program, everybody who is there runs soon, on every run**, also whoever sleeps -/
 theorem Begun.back_typed (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (I : Interrupted u t (.irq 36) (r i)) (pr : Present u t.x.p q) (low : t.x.p.ip.toNat < 2 ^ 47 ∨ t.x.p.cr3 ≠ topOf u t.x.p q) (en : n = n1 + ent u (procs r) i) (Os : Others u q n1 r) (Ki : Kindly y (procs r)) (Tk : Ticks u q r) (big : n + 17 < 2 ^ 64) :
     ∃ j d k, i ≤ j ∧ ent u (procs r) j = ent u (procs r) i + d ∧ d ≤ 16 ∧ Passes u (Idle u (· = q)) (r i) d k (r j) ∧ Here u q (r j) ∧ ∀ m, i ≤ m → m < j → ¬ Here u q (r m) :=
-  (Bg.awaits_typed R I pr low).back Bg (runsT_prog R I.prog I.1) Os Ki Tk 16 .nil en (by omega) (by omega)
+  (Bg.awaits_typed R I pr low).back Bg (runsT_prog R I.prog I.1) Os.spans Ki (fun i _ => Tk i) 16 .nil en (by omega) (by omega)
 end
 
 /-! ## Part 3. A program that is known, and its pages -/
