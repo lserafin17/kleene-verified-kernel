@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 name = "katrust"
-defaultTargets = ["Subsume", "FailKAT", "CoreMIR", "Calls", "Auto", "Terminate", "Frames", "Link", "Paging", "Total", "Process", "Share", "Trap", "Entry", "UserCode", "Port", "Unmap", "Tlb", "Discard", "Records", "UserView", "Loud", "Echo", "Tty", "Machine", "OneCpu", "Decode", "StartUp", "Early", "TlbBytes", "Turns", "Served", "Paths", "Solo", "Parrot", "Hosted", "Answers", "Many", "Rely", "Pact", "Strangers", "Relay", "Piped", "Soon", "Typed", "Crowd", "Fair", "Awake", "Flow", "Bell", "Library", "Goes", "Locks", "Mutex", "LocksGo"]
+defaultTargets = ["Subsume", "FailKAT", "CoreMIR", "Calls", "Auto", "Terminate", "Frames", "Link", "Paging", "Total", "Process", "Share", "Trap", "Entry", "UserCode", "Port", "Unmap", "Tlb", "Discard", "Records", "UserView", "Loud", "Echo", "Tty", "Machine", "OneCpu", "Decode", "StartUp", "Early", "TlbBytes", "Turns", "Served", "Paths", "Solo", "Parrot", "Hosted", "Answers", "Many", "Rely", "Pact", "Strangers", "Relay", "Piped", "Soon", "Typed", "Crowd", "Fair", "Awake", "Flow", "Bell", "Library", "Goes", "Locks", "Mutex", "LocksGo", "LibFlow", "MutexFlow"]
 
 [[lean_lib]]
 name = "FailKAT"
@@ -166,3 +166,9 @@ name = "Mutex"
 
 [[lean_lib]]
 name = "LocksGo"
+
+[[lean_lib]]
+name = "LibFlow"
+
+[[lean_lib]]
+name = "MutexFlow"

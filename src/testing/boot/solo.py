@@ -13,6 +13,7 @@ python3 solo.py crowd [RUNS]    the same two programs, each started by another o
 python3 solo.py flow [RUNS]     the two programs of `pipe`: whatever the first one has read at some moment must come out of the second one, as often as `user` is entered at most as `FlowsOn` in asm/KernelFlow.lean says; counted in QEMU's log, as with `turns`
 python3 solo.py keys [RUNS]     the same two programs: whatever has been typed at some moment must come out, as often as `user` is entered at most as `PoursOn` in asm/KernelKeys.lean says; and the port must tell of each character by an interrupt (`Announces` in asm/Ringing.lean): the log shows when the line of its interrupt goes up
 python3 solo.py locks [RUNS]    a lock server and its clients, compiled Rust programs with the library of Library.lean, as in asm/GuestLocks.lean (the same `lake env lean --run testing/GuestMain.lean` first): only whole lines may come out, each of one process, as asm/KernelLocks.lean says; and it has to go on, with every client in turn
+python3 solo.py served [RUNS]   the same programs, in QEMU's log: lines must be finished, and each client whose question has reached the lock server must be served in turn, as often as `user` is entered at most as `LinesOn` in asm/KernelLines.lean says; and it counts how long clients ask in vain, of which nothing is proved
 python3 solo.py strangers [RUNS]   the second program of Relay.lean among programs that do what they like (random bytes, forbidden instructions and accesses, calls with odd arguments): as `Unharmed` in asm/KernelOpen.lean says, nobody can harm it, and what its friend sends to it comes out, and nothing else
 """
 import os, random, re, socket, struct, subprocess, sys, time
@@ -373,6 +374,64 @@ def locks(n, change=None):
         who = {l[0] for l in ls}; stuck = len(q.out) < want; bad += not ok or stuck; total += len(q.out)
         print("locks, programs optimized:", *optimized, "kernel optimized:", opt, "timer", div, len(ls), "lines by", len(who), "processes", "ok" if ok and not stuck else "STUCK" if ok else "WRONG", flush=True)
     print(f"{8 * n} runs, {bad} wrong, {total} characters"); return bad
+def served(n, change=None):
+    """the lock server and its clients get on.  In QEMU's log: each entry of `user`, each interrupt and call of a program, with its CR3, and the answer to each message"""
+    bad = total = 0; f = lambda x, l: int(re.search(r"\b" + x + r" *=(\w+)", l)[1], 16); sent = 0x400000 + 3745
+    for i in range(8 * n):
+        optimized = [("false", "true")[i >> k & 1] for k in range(3)]; opt = ("false", "true")[(i >> 1 ^ i >> 3) & 1]
+        rng = random.Random(8000 + i); div = [40, 2000, 100, 11932, 15, 60][i % 6]
+        ps = [bytearray(open(f"locks_{k}_{o}.bin", "rb").read()) for k, o in enumerate(optimized)]
+        if change: change(ps)
+        build(b"".join(bytes(p) + rng.randbytes(4096 - len(p)) for p in ps) + rng.randbytes(65536 - 3 * 4096), div, opt)
+        want = 21 * 120; t = time.time()
+        q = run.Q(["-d", "int,exec,cpu,nochain", "-D", "turns.log", "-dfilter", "0x%x+1,0x%x+1" % (run.sym("ustub_48") + V, sent)])
+        while time.time() - t < 60 and os.path.getsize("serial.out") < want: time.sleep(0.02)
+        q.close(); out = open("serial.out", "rb").read()
+        ev = []; recv = {}                                                    # entries of `user` and calls: what, who, and the character or the answer
+        k = {}; most = 0
+        for b in re.split(r"(?m)^(?=Trace |\s*\d+: v=)", open("turns.log", errors="replace").read()):
+            m = re.match(r"\s*\d+: v=(\w+) e=\w+ i=(\d) cpl=(\d) IP=\w+:(\w+)", b)
+            if not re.search(r"CR3=\w+ CR4=\w+", b): continue
+            who = f("CR3", b)
+            if m:
+                v, soft, cpl = int(m[1], 16), m[2] == "1", m[3]
+                if cpl == "0": continue
+                if soft:
+                    a = f("RAX", b); assert v == 128 and a in (0, 1, 2, 3, 6, 7, 10), (v, a)
+                    k[who] = 0; recv[who] = recv.get(who, 0) + (a == 2); ev.append(({0: "start", 1: "page", 2: "recv", 3: "send", 6: "exit", 7: "put", 10: "sleep"}[a], who, f("RDI", b)))
+                else: k[who] = k.get(who, 0) + 1; most = max(most, k[who]); ev.append(("device", who, 0))
+            elif b.startswith("Trace"):
+                if "%016x" % sent in b.split("\n")[0]: ev.append(("answer", who, f("RAX", b)))
+                elif not ev or ev[-1][0] != "user": ev.append(("user", None, 0))         # QEMU sometimes begins the same block twice
+        first = next(e[1] for e in ev if e[0] == "start"); server = max((c for c in recv if c != first), key=lambda c: recv[c])
+        ok_ = {}; sent_ = {}                                                  # which messages have arrived: the sender sees the answer later, perhaps after others have sent theirs
+        for j, (what, who, x) in enumerate(ev):
+            if what == "send": sent_[who] = j
+            elif what == "answer" and who in sent_: ok_[sent_.pop(who)] = x == 0      # (QEMU may show the place twice)
+        entries = lines_ = wrong = 0; last = 0; gap = long = between = vain = hopeless = tries = 0; open_ = []; st = {}; asked = {}     # open_: who has asked, in order, with the entries and lines then; st: what each client does next
+        for j, (what, who, x) in enumerate(ev):
+            if what == "user": entries += 1
+            if who in (None, first, server): continue
+            s = st.setdefault(who, ["ask", 0])
+            if what == "send" and s[0] == "ask": tries += 1; asked.setdefault(who, lines_)
+            if what == "exit": del st[who]; asked.pop(who, None)
+            elif what == "send" and ok_.get(j):
+                if s[0] == "ask": open_.append((who, entries, lines_)); s[0] = "write"; s[1] = 0; hopeless = max(hopeless, lines_ - asked.pop(who, lines_))
+                elif s[0] == "free": s[0] = "ask"
+                else: wrong += 1
+            elif what == "send": vain += s[0] == "ask" and j in ok_
+            elif what == "put":
+                if not open_ or open_[0][0] != who: wrong += 1; break             # it isn't its turn
+                if s[1] == 0: between = max(between, lines_ - open_[0][2])
+                s[1] += 1
+                if x & 255 == 10:
+                    lines_ += 1; gap = max(gap, entries - last); last = entries; _, e0, _ = open_.pop(0); long = max(long, entries - e0); s[0] = "free"; wrong += s[1] != 21
+        gap = max(gap, entries - last); long = max([long] + [entries - e0 for _, e0, _ in open_])        # those that still wait at the end
+        b1 = 91 * 16 * (most + 1); b2 = 14 * b1; stuck = len(out) < want
+        ok = not wrong and not stuck and gap <= b1 and long <= b2 and between <= 13; bad += not ok; total += lines_
+        print("served, programs optimized:", *optimized, "kernel optimized:", opt, "timer", div, lines_, "lines,", entries, "entries; at most", most, "interrupts between two calls,", gap, "entries for a line (%.3f of the bound)," % (gap / b1), long, "from the question to the end of the line (%.3f)," % (long / b2), between, "lines in between;",
+              tries, "questions,", vain, "in vain, and at most", hopeless, "lines of others until one was heard", "ok" if ok else "STUCK" if stuck and not wrong else f"WRONG: {wrong}", flush=True)
+    print(f"{8 * n} runs, {bad} wrong, {total} lines"); return bad
 R = "rax rbx rcx rdx rsi rdi rbp rsp r8 r9 r10 r11 r12 r13 r14 r15".split()
 R32 = "eax ebx ecx edx esi edi ebp esp r8d r9d r10d r11d r12d r13d r14d r15d".split()
 R16 = "ax bx cx dx si di bp sp r8w r9w r10w r11w r12w r13w r14w r15w".split()
@@ -832,4 +891,4 @@ def strangers(n):
 if __name__ == "__main__":
     k = int(sys.argv[2]) if len(sys.argv) > 2 else 5
     ttytrace = lambda k: trace(k, lambda rng, i: open(f"tty_{['true', 'false'][i // 2 % 2]}.bin", "rb").read(), lambda rng: lines(rng, 400)[:400])
-    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "pipe": pipe, "ttytrace": ttytrace, "turns": turns, "heard": heard, "crowd": crowd, "flow": flow, "keys": keys, "locks": locks, "strangers": strangers}[sys.argv[1]](k) > 0)
+    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "pipe": pipe, "ttytrace": ttytrace, "turns": turns, "heard": heard, "crowd": crowd, "flow": flow, "keys": keys, "locks": locks, "served": served, "strangers": strangers}[sys.argv[1]](k) > 0)

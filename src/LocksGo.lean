@@ -2,7 +2,7 @@
 /-
   The lock server and its clients do write: there are steps of the machine of `Many.lean` in which any number of lines are written, three by each client, one client after the other (`gets_lines`).  So `lines_whole` in `Mutex.lean` isn't true just because nothing happens.
 
-  This is about one way in which the processes can have their turns.  It isn't true on every fair run that the lines go on: see the limits in claude/services.md.
+  This is about one way in which the processes can have their turns.  That the lines go on, on every fair run, is in MutexFlow.lean.
 -/
 import Goes
 import Mutex
