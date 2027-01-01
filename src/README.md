@@ -109,7 +109,7 @@ To run the kernel that CompCert4Lean's verified compiler makes instead of rustc'
     python3 solo.py turns 6                            # counts interrupts, calls and entries of `user` for the program of Parrot.lean and the line editor, against the bounds of asm/KernelInTime.lean, 24 runs, a minute
     python3 solo.py heard 6                            # what is typed is fetched: the kernel's looks at the serial port and the characters it takes, in QEMU's log, against asm/KernelHeard.lean, 24 runs, a minute
     python3 solo.py crowd 7                            # the same two programs as one of up to 16 processes, among programs that compute for ever or call random services: who runs, in QEMU's log, against the bounds of asm/KernelAmong.lean, 28 runs, half of them typed with pauses, five minutes
-    python3 solo.py flow 2                             # the pipe again: from each moment, how often `user` is entered until all that had been read is out, in QEMU's log, against the bound of asm/KernelFlow.lean, 16 runs, half of them typed with pauses
+    python3 solo.py flow 2                             # the pipe again: from each moment, how often `user` is entered until all that had been read is out, in QEMU's log, against the bound of asm/KernelFlow.lean, 16 runs, most of them typed with pauses
     python3 trace_cc.py 3 100                          # the code of `user` in single steps, about two minutes; writes trace_cc.txt
     (cd ../.. && lake env lean --run testing/UserTrace.lean < testing/boot/trace_cc.txt)      # against the model of UserCode.lean, two minutes
     cd ../..; python3 testing/mutate12.py 70           # altered code of `user`, about a quarter of an hour
