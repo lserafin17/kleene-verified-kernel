@@ -2,10 +2,12 @@
 /- Writes the bytes of the theorems in GuestTty.lean, `Guest.Tty.text` and `Guest.Tty.Opt.text`, to testing/boot/tty_false.bin and tty_true.bin, for `solo.py tty` and `solo.py ttytrace`,
    and those of GuestPipe.lean, the two programs of the pipe, to pipe_first_*.bin and pipe_second_*.bin, for `solo.py pipe`,
    and those of GuestLocks.lean, the program that starts the others, the lock server and a client, to locks_0_*.bin to locks_2_*.bin, for `solo.py locks`,
-   and looks whether the program without optimizations, printed, is the one that the tests with external calls run (`compare_io.sh`).  (The other one is compiled a little differently there, with jumps instead of calls at the end of functions.)  From asm/, after `lake build GuestPipe GuestLocks AsmPrint`: lake env lean --run testing/GuestMain.lean -/
+   and those of GuestAmong.lean, the lock server and the client that ask the kernel who has sent a message, to guard_1_*.bin and guard_2_*.bin, for `solo.py guard`,
+   and looks whether the program without optimizations, printed, is the one that the tests with external calls run (`compare_io.sh`).  (The other one is compiled a little differently there, with jumps instead of calls at the end of functions.)  From asm/, after `lake build GuestPipe GuestLocks GuestAmong AsmPrint`: lake env lean --run testing/GuestMain.lean -/
 import AsmPrint
 import GuestPipe
 import GuestLocks
+import GuestAmong
 open MIR.Cl CompCert4Lean
 def main : IO Unit := do
  for (opt, tp, l, st) in [(false, Guest.Tty.ttyAsm, Guest.Tty.text, Guest.Tty.stack), (true, Guest.Tty.Opt.ttyAsm, Guest.Tty.Opt.text, Guest.Tty.Opt.stack)] do
@@ -22,4 +24,8 @@ def main : IO Unit := do
     let l := (GuestLocks.prog opt opt opt k).l
     IO.FS.writeBinFile s!"../testing/boot/locks_{k}_{opt}.bin" ⟨(l.map UInt8.ofNat).toArray⟩
     IO.println s!"locks, page {k}, optimized: {opt}: {l.length} bytes, {n} bytes of stack"
+  for (k, n) in [(1, if opt then GuestGuard.Server.Opt.stack else GuestGuard.Server.stack), (2, if opt then GuestGuard.Member.Opt.stack else GuestGuard.Member.stack)] do
+    let l := (GuestGuard.prog opt opt k).l
+    IO.FS.writeBinFile s!"../testing/boot/guard_{k}_{opt}.bin" ⟨(l.map UInt8.ofNat).toArray⟩
+    IO.println s!"guard, page {k}, optimized: {opt}: {l.length} bytes, {n} bytes of stack"
   IO.println s!"the filter: {(Guest.Pipe.filt opt).length} bytes, {if opt then Guest.Filter.Opt.stack else Guest.Filter.stack} bytes of stack"

@@ -47,4 +47,28 @@ for _ in range(400):
     t = [val('u32')]
     for _ in range(3): t += no() + [random.choice([1, some()])] + no()
     out('writer', 0, t if random.random() < .6 else t[:random.randint(0, len(t))] if random.random() < .6 else [some() for _ in range(20)])
+for _ in range(400):
+    c = lambda: random.choice([random.randint(0, 15)] * 8 + [16, 17, val('u32')])
+    if random.random() < .3: out('guard', 0, [random.choice([0, 0, 1, c()]) for _ in range(random.randint(0, 40))])
+    else:                                                # a queue that gets longer and shorter, and sometimes is full; some don't listen
+        t, q, held = [], [], 16; p = random.choice([.1, .3, .6])
+        for _ in range(random.randint(1, 60)):
+            if random.random() < p: m, s = 0, held if random.random() < .7 else c()
+            else: m, s = random.choice([1, 1, val('u32') | 1]), c()
+            t += [m, s]
+            if m == 0: held = 16 if s == held else held
+            elif s < 16 and len(q) < 15: q.append(s)
+            while held == 16 and q:
+                x = q.pop(0); no = random.choice([0, 0, 1, 5, 63, 64, 70])
+                t += [val('u32') | 1 for _ in range(min(no, 64))]
+                if no < 64: t.append(0); held = x
+        out('guard', 0, t)
+    no = lambda: [val('u32') | 1 for _ in range(random.choice([0, 0, 1, 3]))] + [0]
+    k, me = random.randint(0, 15), random.randint(0, 15)
+    t = [random.randint(0, 15) for _ in range(random.choice([0, 0, 2]))] + [k + 16 * me + 256 * random.choice([0, 1, val('u16')])]
+    for _ in range(3):
+        t += no()
+        for _ in range(random.choice([0, 0, 1, 4])): t += random.choice([[1, (k + 1) % 16], [0, k], [val('u32') | 2, c()]])
+        t += [1, k] + no()
+    out('member', 0, t if random.random() < .7 else t[:random.randint(0, len(t))] if random.random() < .6 else [random.choice([0, 1, c(), k]) for _ in range(20)])
 open('inputs18.txt', 'w').write('\n'.join(L) + '\n')

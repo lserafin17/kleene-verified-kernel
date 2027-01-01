@@ -581,6 +581,8 @@ theorem Fits.step (Y : Ready K p) (Ro : Roomy S0) (ng : NoGet K p) (F : Fits K p
         obtain ⟨e0, e⟩ := g.call6 t cs g0
         obtain ⟨s', r'⟩ := returns y (W 0)
         exact ⟨[], _, n, .exits c bx hm ⟨_, H.call .exit b1 rfl r'⟩, F.gone R e, wi e0⟩
+      | take => exact absurd b1 (Y.plain B.k).1
+      | whom => exact absurd b1 (Y.plain B.k).2
 /-! ### Every process gets to a call by its own instructions -/
 /-- the way from a place to the next call, while it waits -/
 theorem Hears.toward (Y : Ready K p) (Ro : Roomy S0) {v : View} {i j : Nat} (B : Body K p q0 q ⟨v, i, j⟩ X) (Hr : Hears p S0 ⟨v, i, j⟩ X) (wo : word v.st.mem = none_ ∨ word v.st.mem < 2 ^ 32) (h : Place v) : Toward ⟨v, i, j⟩ := by
@@ -717,6 +719,7 @@ theorem _root_.Many.Fair.crew {D L : Nat} {m : Nat → Moment} {run : Nat → Na
           cases f with
           | exit => exact ⟨_, (Y.able B.k).call .exit b1 rfl r'⟩
           | get => rcases h with ⟨_, h⟩ | ⟨_, h⟩ <;> exact (no h (by decide)).elim
+          | whom => exact absurd b1 (Y.plain B.k).2
           | _ => exact (no h.2.1 (by decide)).elim
       · have D := Y.dressed B.k
         have no : ∀ {v : Word}, T.v.st.g 0 = v → v ≠ 10 → False := fun h n => n (h.symm.trans g10)
@@ -732,6 +735,7 @@ theorem _root_.Many.Fair.crew {D L : Nat} {m : Nat → Moment} {run : Nat → Na
           cases f with
           | exit => exact (no h.2 (by decide)).elim
           | get => exact absurd ⟨_, (Y.able B.k).call .get b1 (r := 0) (Fn.zero _) r'⟩ (ng B.k)
+          | whom => exact absurd b1 (Y.plain B.k).2
           | _ => exact (no h.2.1 (by decide)).elim
     · rintro i j ⟨s, a, k⟩ _ _ _ c
       obtain ⟨o, C', n', g, f⟩ := Seen.step Y Ro ng a c

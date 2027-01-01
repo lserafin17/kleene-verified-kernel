@@ -153,6 +153,10 @@ theorem ready : Ready 3 (prog o0 o1 o2) where
     have a : Many.Library.Able (prog o0 o1 o2 k).l (prog o0 o1 o2 k).rd (prog o0 o1 o2 k).wr (prog o0 o1 o2 k).B := by rcases three h with rfl | rfl | rfl; exact p0.able; exact p1.able; exact p2.able
     obtain ⟨s', r⟩ := Guest.returns z (OneCpu.W 0)
     exact Many.Mutex.starts_known (allowed ⟨_, a.call .start b (r := 0) (Many.Library.Fn.zero _) r⟩)
+  plain {k A z} h := by
+    have a : Many.Library.Able (prog o0 o1 o2 k).l (prog o0 o1 o2 k).rd (prog o0 o1 o2 k).wr (prog o0 o1 o2 k).B := by rcases three h with rfl | rfl | rfl; exact p0.able; exact p1.able; exact p2.able
+    obtain ⟨s', r⟩ := Guest.returns z (OneCpu.W 0)
+    exact ⟨fun b => Many.Mutex.plain_known (allowed ⟨_, a.call .take b (r := 0) (Many.Library.Fn.zero _) r⟩) (.inl rfl), fun b => Many.Mutex.plain_known (allowed ⟨_, a.call .whom b (r := 0) (Many.Library.Fn.zero _) r⟩) (.inr rfl)⟩
 end
 /-- **the image has the three programs** in its first three pages, each compiled without or with optimizations; whatever is in the rest -/
 def LocksIn (img : Nat → Nat) : Prop := ∃ o0 o1 o2, In 3 (fun k => (prog o0 o1 o2 k).l) img

@@ -40,7 +40,8 @@ processes, page tables, messages, a scheduler, programs that sleep, a console an
 - a Rust program can call the kernel's services for messages and processes itself, so one can serve several others; the
   example is a lock server with a queue and up to 14 clients at a time: each of the programs is verified by itself against
   a protocol, and from the protocols alone follows that only whole lines are written, each by one client, down to the
-  serial line; that they get on isn't proved, only tested (`src/Library.lean`, `src/Locks.lean`, `src/Mutex.lean`, `src/asm/KernelLocks.lean`);
+  serial line; and they get on, if the devices do their part (`src/Library.lean`, `src/Locks.lean`, `src/Mutex.lean`, `src/asm/KernelLocks.lean`,
+  `src/asm/KernelLines.lean`);
 - several programs can be verified one by one, each against what they agree on, by a law that holds in every Kleene
   algebra with tests (`src/Rely.lean`, `src/Pact.lean`); and the kernel is a machine with processes for every image,
   whatever the programs in it are: a program about which nothing is known may do anything to itself, and to others
@@ -48,6 +49,9 @@ processes, page tables, messages, a scheduler, programs that sleep, a console an
   whoever the others are (`src/Strangers.lean`, `src/asm/KernelOpen.lean`);
 - a program that has got a message can ask the kernel who has sent it, and what it is told is true for every image,
   whatever the programs in it are and whatever the message says (`src/Trap.lean`, `src/asm/KernelSigns.lean`);
+- a second lock server in Rust goes by that and not by what a message says: its lock is given to one client at a time
+  whatever other programs are in the image and whatever they send to anybody (`src/Guard.lean`, `src/GuardAmong.lean`,
+  `src/asm/KernelGuard.lean`); that a client gets it isn't proved, and who sends often enough can prevent it;
 - trusted are, among other things: the translation from rustc's MIR (`src/mir2lean.py`), the models of the processor, of
   address translation and of the serial port, which were compared with QEMU, `objdump` or a real processor, that the
   linked file contains the bytes of the theorem, which is a comparison, and the loader.

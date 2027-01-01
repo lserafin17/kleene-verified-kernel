@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 /-
-  Programs that the verified compiler has made, with the library of `Library.lean`: six external functions, for characters, messages, new processes and the end.
+  Programs that the verified compiler has made, with the library of `Library.lean`: eight external functions, for characters, messages, new processes and the end.
 
   This is `Guest.lean` once more, for more functions, which are all treated in the same way: `ext` in `LibClight.lean` says how each is declared in Rust, `efF` what CompCert makes of it, and `evC` which event a call is.
   `layout` and `text` put the compiled code between the bytes of `Library.lean`; `fits` is the computed check, in which Lean's kernel decodes the bytes again.
@@ -45,10 +45,10 @@ def args (c : Call) : List Nat := match c.fn.ar with | 0 => [] | 1 => [c.a] | _ 
 def evC (c : Call) : event := .Event_syscall (cstr (ext c.fn).name) ((args c).map fun n : Nat => .EVint (I n)) (.EVint (I c.r))
 /-- each of them needs only its return address on the stack -/
 abbrev need := Guest.need
-/-- **What the library does at a call**: it answers what `Library.lean` allows; there has to be a return address that may be read -/
+/-- **What the library does at a call**: it answers what `Library.lean` allows, in the lower half of rax; there has to be a return address that may be read -/
 inductive LOut (rd : Word → Bool) : Outside
-  | go {s s' : Machine.St} {r : Nat} (f : Fn) : may rd 8 (s.g rsp) = true → f.can r → Returned s s' (OneCpu.W r) → LOut rd (efF f) s [evC (f.call s r)] s'
-theorem LOut.which {rd ef s t s'} (h : LOut rd ef s t s') : may rd 8 (s.g rsp) = true ∧ ∃ f r, ef = efF f ∧ f.can r ∧ t = [evC (f.call s r)] ∧ Returned s s' (OneCpu.W r) := by
+  | go {s s' : Machine.St} {v : Word} (f : Fn) : may rd 8 (s.g rsp) = true → f.can (Many.Library.low v) → Returned s s' v → LOut rd (efF f) s [evC (f.call s (Many.Library.low v))] s'
+theorem LOut.which {rd ef s t s'} (h : LOut rd ef s t s') : may rd 8 (s.g rsp) = true ∧ ∃ f v, ef = efF f ∧ f.can (Many.Library.low v) ∧ t = [evC (f.call s (Many.Library.low v))] ∧ Returned s s' v := by
   cases h with | go f m c r => exact ⟨m, f, _, rfl, c, rfl, r⟩
 /-- the calling convention -/
 structure Conv (cf : Config.CompilerConfig) : Prop where
@@ -74,6 +74,8 @@ theorem args_ev {cf : Config.CompilerConfig} (Vc : Conv cf) {ge} {rs : regset} {
   case get => cases KernelRuns.args_none (a0 rfl) ha; cases h; rfl
   case recv => cases KernelRuns.args_none (a0 rfl) ha; cases h; rfl
   case exit => cases KernelRuns.args_none (a0 rfl) ha; cases h; rfl
+  case take => cases KernelRuns.args_none (a0 rfl) ha; cases h; rfl
+  case whom => cases KernelRuns.args_none (a0 rfl) ha; cases h; rfl
   case put =>
     cases KernelRuns.args_one (a1 rfl) ha
     cases h; rename_i h t; cases t
@@ -86,9 +88,9 @@ theorem args_ev {cf : Config.CompilerConfig} (Vc : Conv cf) {ge} {rs : regset} {
     cases KernelRuns.args_two (a2 rfl) ha
     cases h; rename_i h t; cases t; rename_i h' t; cases t
     cases one h r5; cases one h' r4; rfl
-/-- the answer is in rax -/
-theorem res_ax {adr : Values.block → Word} (f : Fn) {r : Nat} {x : Word} (h : x = OneCpu.W r) : Holds adr (resV (ef_sig (efF f)).sig_res (.EVint (I r))) x := by
-  have : x.setWidth 32 = bi (I r) := by rw [h, bi_I]; exact BitVec.eq_of_toNat_eq (by simp [OneCpu.W])
+/-- the answer is in the lower half of rax -/
+theorem res_ax {adr : Values.block → Word} (f : Fn) {x : Word} : Holds adr (resV (ef_sig (efF f)).sig_res (.EVint (I (Many.Library.low x)))) x := by
+  have : x.setWidth 32 = bi (I (Many.Library.low x)) := by rw [bi_I]; exact BitVec.eq_of_toNat_eq (by simp [Many.Library.low])
   cases f <;> first | exact this | exact trivial
 /-- **`LOut` agrees with the semantics of external calls** -/
 theorem meets [End] {cf : Config.CompilerConfig} (V : KernelRuns.Sysv cf) (Vc : Conv cf) {p : X86.Asm.program} (o : allOurs p = true) {rd wr : Word → Bool} (pg : ∀ a, rd a = true → a.toNat / 4096 = dat / 4096) {C : Values.block → ptrofs → Word} {tp N : Nat} (Zn : Zone rd wr tp N) {m0 : mem} {adr0 : Values.block → Word} :
@@ -113,16 +115,17 @@ theorem meets [End] {cf : Config.CompilerConfig} (V : KernelRuns.Sysv cf) (Vc : 
   generalize em : m0 = m0' at hc g
   cases hc with
   | intro evs r0 get ty valid =>
-  have go : ∀ {s' : Machine.St} {r : Nat}, Returned s s' (OneCpu.W r) → ∃ y, VStep cf io need (shows C) N (Ge p) ⟨true, L, rs, m⟩ [evC (f.call s r)] y ∧ y.m.nextblock = m.nextblock ∧ Num rd wr C tp N adr y s' := fun {s' r} K => by
+  have go : ∀ {s' : Machine.St} {v : Word}, Returned s s' v → ∃ y, VStep cf io need (shows C) N (Ge p) ⟨true, L, rs, m⟩ [evC (f.call s (Many.Library.low v))] y ∧ y.m.nextblock = m.nextblock ∧ Num rd wr C tp N adr y s' := fun {s' v} K => by
+    generalize er : Many.Library.low v = r
     have K1 := returned_is K
-    obtain ⟨b1, b2, b3⟩ := KernelRuns.back_regs V R K1 (res_ax (adr := adr) f K.ax)
+    obtain ⟨b1, b2, b3⟩ := KernelRuns.back_regs V R K1 (show Holds adr (resV (ef_sig (efF f)).sig_res (.EVint (I r))) _ by rw [← er, ← K.ax]; exact res_ax (adr := adr) f)
     have hc' : IOSem (cstr (ext f).name) (ef_sig (efF f)) (Genv.to_senv (Ge p)) vs m [evC (f.call s r)] (resV (ef_sig (efF f)).sig_res (.EVint (I r))) m := by
       have := IOSem.intro (nm := cstr (ext f).name) (sg := ef_sig (efF f)) vs m evs (.EVint (I r)) get (by cases f <;> rfl) trivial
       rwa [args_ev Vc (r := r) f ha get r5 r4] at this
     exact ⟨_, KernelRuns.ext_do pc hf V room ha hc' (by cases f <;> rfl), rfl, OutsideNums.back_num Zn R (e := 8) (by decide) room' M S (fun _ _ _ => id) (fun _ _ => rfl) (fun a (h : theirs a = true) => Classical.byContradiction fun n => (of_decide_eq_true h : a.toNat / 4096 ≠ dat / 4096) (pg a (by cases e : rd a; exact absurd e n; rfl))) K1 b1 b2 b3⟩
   constructor
   · obtain ⟨s', K⟩ := returns s (OneCpu.W 0)
-    exact ⟨_, s', .go f ra f.zero K⟩
+    exact ⟨_, s', .go f ra (show f.can (Many.Library.low (OneCpu.W 0)) from f.zero) K⟩
   · intro t s' ou
     obtain ⟨_, f', r, e, _, rfl, K⟩ := ou.which
     cases efF_inj e
@@ -270,7 +273,7 @@ theorem Fits.gate_is (F : Fits cf T l hi N p) {s0 s : Machine.St} {f : Fn} (w : 
 /-- **The compiled program is as `Library.lean` asks**, if it never ends: it can begin with an empty stack and zeros, every way leads to a call, and after a call it goes on, whatever the answer was -/
 theorem Fits.able (F : Fits cf T l hi N p) (on : ∀ {A s}, ¬ Been T hi N p A (s, 0)) : Able l (Rt hi N) (Rt hi N) (Been T hi N p) := by
   obtain ⟨_, _, b7, b8, b9, c1, _⟩ := F.all
-  refine ⟨fun a => Guest.ok_page b8 b9 c1, fun a => Guest.ok_page b8 b9 c1, fun s sp z => ?_, fun {A z} b => ?_, fun {A s s'} f {r} ⟨s0, t, B, g, to⟩ ok R => ?_⟩
+  refine ⟨fun a => Guest.ok_page b8 b9 c1, fun a => Guest.ok_page b8 b9 c1, fun s sp z => ?_, fun {A z} b => ?_, fun {A s s'} f {v} ⟨s0, t, B, g, to⟩ ok R => ?_⟩
   · refine ⟨s, _, ⟨sp, z⟩, ?_, .nil⟩
     have : Cp T p (mainB p) Ptrofs.zero = OneCpu.W mainA := by
       show Lower.W (Linked.base T (mainB p) + Linked.off T (mainB p) (Loads.before p (mainB p) (mainB p) (bvp Ptrofs.zero).toNat)) = _
@@ -353,6 +356,22 @@ theorem call_ev {f : Fn} {s : Machine.St} {r : Nat} (ok : f.can r) {w} (h : EvT 
       | nil =>
         have an : k = ansN MIR.u32 (.EVint (I r)) := an
         have ok : r < 2 ^ 32 := ok
+        have : k = (r : Int) := by rw [an]; unfold ansN; dsimp only; rw [uI, w_u32]; omega
+        subst this; exact ⟨rfl, by dsimp only; omega, by dsimp only; omega⟩
+    | take =>
+      cases xs with
+      | cons _ _ => cases l
+      | nil =>
+        have an : k = ansN MIR.u32 (.EVint (I r)) := an
+        have ok : r < 2 ^ 32 := ok
+        have : k = (r : Int) := by rw [an]; unfold ansN; dsimp only; rw [uI, w_u32]; omega
+        subst this; exact ⟨rfl, by dsimp only; omega, by dsimp only; omega⟩
+    | whom =>
+      cases xs with
+      | cons _ _ => cases l
+      | nil =>
+        have an : k = ansN MIR.u32 (.EVint (I r)) := an
+        have ok : r < 17 := ok
         have : k = (r : Int) := by rw [an]; unfold ansN; dsimp only; rw [uI, w_u32]; omega
         subst this; exact ⟨rfl, by dsimp only; omega, by dsimp only; omega⟩
     | exit =>
