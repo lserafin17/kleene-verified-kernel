@@ -192,6 +192,7 @@ theorem Begun.resumed (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (I :
       have nr := ea 1 (by decide) ra
       obtain rfl := T.same fun a => by have := a.2.1; omega
       obtain ⟨l1, _, lt, g⟩ := Trap.call_returns Rc r lm (by omega) st
+      have lt : Trap.reg 0 m1 q 0 < 100 := lt.resolve_right fun h => by omega
       obtain ⟨a1, a2, a3⟩ := Trap.maps_all Rc r lm st nr
       obtain ⟨a, b⟩ := fin (Rc.next st) l1 ((a3 q w.1).2.trans zm) A
       refine ⟨a, nofun, fun _ s cs e => ⟨[], (o1 ++ wr).filterMap onWire, ?_, by rw [List.filterMap_nil, List.append_nil]; exact we, fun o => by rw [(alone o fun _ => by omega).1, List.append_nil]; exact quiet T fun _ => by omega⟩, fun o => ⟨(alone o fun _ => by omega).2, nofun⟩⟩

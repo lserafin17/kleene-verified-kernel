@@ -34,17 +34,21 @@ theorem sums_but {f g : Nat → Nat} {q : Nat} : ∀ {n}, (∀ x, x < n → x �
       · rw [if_pos c, if_pos c] at ih; rw [if_pos (by omega), if_pos (by omega)]; omega
       · rw [if_neg c, if_neg c] at ih; rw [if_neg (by omega), if_neg (by omega)]; omega
 /-- **System calls 7, 8 and 10 take no frames**, and give none back, whoever else is there -/
-theorem call_keeps {s1 : Mach} {r' : Nat → Nat} {o1} (R : Reached p X H0 s) (r : Running p s q) (low : s.r 16 < 2 ^ 47) (nr : s.r 0 = 7 ∨ s.r 0 = 8 ∨ s.r 0 = 10) (T : Talks p s.h 0 s.r o1 r') (H : Step p { s with r := r' } (.trap 0) s1) : frames p s1.h q = frames p s.h q := by
+theorem call_keeps {s1 : Mach} {r' : Nat → Nat} {o1} (R : Reached p X H0 s) (r : Running p s q) (low : s.r 16 < 2 ^ 47) (nr : s.r 0 = 7 ∨ s.r 0 = 8 ∨ s.r 0 = 10 ∨ s.r 0 = 11 ∨ s.r 0 = 12 ∨ s.r 0 = 13) (T : Talks p s.h 0 s.r o1 r') (H : Step p { s with r := r' } (.trap 0) s1) : frames p s1.h q = frames p s.h q := by
   have nz : s.c ≠ 0 := by cases H; assumption
   have R1 := T.reached nz R
   have r0 : r' 0 = s.r 0 := T.reg (by decide)
   have e : nfree p s1.h = nfree p s.h := by
-    rcases nr with nr | nr | nr
+    rcases nr with nr | nr | nr | nr | nr
     · obtain rfl := T.same fun a => by have := a.2.1; omega
       exact (call_writes R r low H nr).2.2.1
     · obtain ⟨_, _, _, _, _, _, e, _⟩ := call_reads R r low nr T H; exact e
     · obtain rfl := T.same fun a => by have := a.2.1; omega
       exact (call_naps R r low H nr).2.2.2.1
+    · obtain rfl := T.same fun a => by have := a.2.1; omega
+      exact (call_tells R r low H nr).2.2.1
+    · obtain rfl := T.same fun a => by have := a.2.1; omega
+      exact (call_knocks R r low H nr).2.2.2.1
   -- the others have what they had
   have o : ∀ x, x < 16 → x ≠ q → frames p s1.h x = frames p s.h x := fun x hx ne => by
     by_cases l : live p s.h x

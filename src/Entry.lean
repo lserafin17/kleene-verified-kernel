@@ -540,7 +540,7 @@ theorem Handled.flags (H : Handled S K why S' K1) (O : KOk S K) (hc : K.cur < 16
     by_cases e : K.cur = q
     · subst e; exact (congrArg legal (put_get (by decide))).trans f
     · exact (congrArg legal (put_other e (Nat.le_refl _) (by decide))).trans (F q l z)
-  rcases H with ⟨h0, _, a, ha, A, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl, a, _, rfl⟩ | ⟨_, _, rfl, a, _, N, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩
+  rcases H with ⟨h0, _, a, ha, A, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl, a, _, rfl⟩ | ⟨_, _, rfl, a, _, N, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl, a, _, N, rfl⟩
   · have an : K.ready q ≠ 0 → legal ((K.answered a).regs (q * 18 + 17)) = true := fun z => (congrArg legal (upd_ne _ _ (by omega))).trans (sv z)
     split at z <;> rename_i c
     · rw [if_pos c]
@@ -557,6 +557,7 @@ theorem Handled.flags (H : Handled S K why S' K1) (O : KOk S K) (hc : K.cur < 16
   · exact (congrArg legal (upd_ne _ _ (by omega))).trans (sv ((napped_ne N ((O.word _ hc).2 (O.run hc))).1 z))
   · exact sv ((roused_ne (K := K.saved K.cur) (O.word q l).2).1 z)
   · exact (congrArg legal (upd_ne _ _ (by omega))).trans (sv z)
+  · exact (congrArg legal (upd_ne _ _ (by omega))).trans (sv ((knocked_ne N (O.word q l).2 ((O.word _ hc).2 (O.run hc))).1 z))
 theorem _root_.MIR.Calls.Paging.Process.Sys.word {e h : Heap Val} (I : Sys p e h S) {c n : Nat} (x : e (.ptr (p + c)) = some (.int n)) : word p h c = some n := by
   obtain ⟨_, _, j⟩ := I
   unfold Entry.word

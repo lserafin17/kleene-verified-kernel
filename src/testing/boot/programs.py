@@ -150,7 +150,7 @@ def writer(rng, i, n):
     """writes `n` random characters whose upper two bits are `i`, one by one, with system call 7, and garbage in the rest of rdi; every register but rax must be kept"""
     text = bytes(i << 6 | rng.getrandbits(6) for _ in range(n))
     s = f"movq $text, %rbx; movl ${n}, %r12d\n1: movabs ${rng.getrandbits(56) << 8}, %rdi; movb (%rbx), %dil; movq %rdi, %r13; movq $7, %rax; int $0x80\n" + check(0)
-    s += f"cmpq %rdi, %r13; jne 9f; incq %rbx; decl %r12d; jnz 1b\n" + sysc(9) + check(16) + sysc(12) + check(99) + done("0x600d") + "9:\n" + done("0xbad")
+    s += f"cmpq %rdi, %r13; jne 9f; incq %rbx; decl %r12d; jnz 1b\n" + sysc(9) + check(16) + sysc(14) + check(99) + done("0x600d") + "9:\n" + done("0xbad")
     return s + "text: .byte " + ",".join(map(str, text)) + "\n", text
 def parent(rng, n):
     """starts `n` processes from its own page, several at a time, which end in different ways, some after a while, and one kind starts another process before; asks again and again which are over, and must be told about each of its own once, and about no
@@ -244,6 +244,26 @@ def liar(rng, me, n, tok):
         s += f"movq ${rng.choice([x for x in range(17) if x != me])}, %rax; movq %rax, ({D+0x400})\nmovl ${rng.choice([1, 1, 500, 20000])}, %ecx; 1: decl %ecx; jnz 1b\n"
         s += "3:\n" + sysc(3, 1, D + 0x400, 2) + "cmpq $5, %rax; je 3b\n" + check(0)
     return s + sysc(11) + check(0) + done("0x600d") + "9:\n" + done("0xbad")
+def porter(clients, others, total):
+    """answers `total` knocks of the processes in `clients`, each by a knock at the one that has knocked, and sleeps when nobody has.  Only these and the processes in `others`, whose knocks it doesn't answer, may ever have knocked"""
+    a, b = sum(1 << c for c in clients), sum(1 << c for c in others)
+    s = f"movq ${total}, %r15\n1:\n" + sysc(13) + "movq %rax, %r12; cmpq $0, %rax; jne 3f; movq $10, %rax; int $0x80; cmpq $1, %rax; ja 9f; jmp 1b\n"
+    s += f"3: andq $~{a | b}, %rax; jne 9f; andq ${a}, %r12\n4: bsfq %r12, %rbx; jz 1b; btrq %rbx, %r12; movq $12, %rax; movq %rbx, %rdi; int $0x80\n" + check(0)
+    return s + "decq %r15; jnz 4b; cmpq $0, %r12; jne 9f\n" + done("0x600d") + "9:\n" + done("0xbad")
+def caller(rng, n, others):
+    """knocks n times at the process 1, and waits each time until that one has knocked back"""
+    s, b = "", sum(1 << c for c in others)
+    for _ in range(n):
+        s += f"movl ${rng.choice([1, 1, 500, 20000])}, %ecx; 1: decl %ecx; jnz 1b\n" + sysc(12, 1) + check(0)
+        s += "2:\n" + sysc(13) + f"movq %rax, %rbx; andq $~{2 | b}, %rax; jne 9f; testq $2, %rbx; jne 3f; movq $10, %rax; int $0x80; cmpq $1, %rax; ja 9f; jmp 2b\n3:\n"
+    return s + done("0x600d") + "9:\n" + done("0xbad")
+def rowdy(rng, me, n):
+    """knocks n times at anybody, also at processes that aren't there and at itself"""
+    s = sysc(13) + f"andq $~{1 << me}, %rax\n" + check(0)
+    for _ in range(n):
+        x = rng.choice([1, 1, 1, me, 16, 17, 2**47, 2**64 - 1] + list(range(16)))
+        s += sysc(12, x) + (check(4) if x > 15 else check(0) + sysc(13) + f"btq ${me}, %rax; jnc 9f\n" if x == me else "testq $~4, %rax; jne 9f\n")
+    return s + done("0x600d") + "9:\n" + done("0xbad")
 def evil(code): return "movq $0x800000, %rsp\n" + code + "\n" + done("0xbad")
 def privileged(rng):
     """flags that a program can't change stay as they are, also through the kernel"""
@@ -279,6 +299,9 @@ def scenario(name, seed):
     if name == "who":          # a server that asks who has sent each message, and up to five programs that lie about it
         n = rng.randrange(1, 6); k = [rng.choice([1, 5, 12]) for _ in range(n)]; toks = {i + 2: rng.getrandbits(63) | 1 for i in range(n)}
         return [(server(toks, sum(k)), 0x600d, None)] + [(liar(rng, i + 2, k[i], toks[i + 2]), 0x600d, None) for i in range(n)]
+    if name == "knock":        # a server that answers knocks, up to five programs that wait for the answer each time, and one that knocks at everybody all the time
+        n = rng.randrange(1, 6); k = [rng.choice([1, 5, 30]) for _ in range(n)]; me = n + 2
+        return [(porter(range(2, me), [me], sum(k)), 0x600d, None)] + [(caller(rng, x, [me]), 0x600d, None) for x in k] + [(rowdy(rng, me, 100), 0x600d, None)]
     if name == "stop": return [(evil(rng.choice(list(EVIL.values()))), 0, None) for _ in range(2)]     # everything is over soon
     if name.startswith("evil"):
         ks = list(EVIL)[int(name[4:]) * 6:][:6]

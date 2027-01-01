@@ -9,7 +9,7 @@
     Part 2  what stays of a process that does nothing: its window too (`away_window`)
     Part 3  paths of the machine of UserCode.lean on which some processes don't run, from a call of the kernel on, or from any moment (`user_called`, `user_rests`)
     Part 4  the page tables of any process, not only of the one that runs, as bytes (`sight_same`, `lacks_same`)
-    Part 5  an example: in the running system there are states with all the hypotheses of `sends_works`, and the word arrives (`message_there`); then the other one learns who has sent it (`sender_there`)
+    Part 5  an example: in the running system there are states with all the hypotheses of `sends_works`, and the word arrives (`message_there`); then the other one learns who has sent it (`sender_there`); and a knock arrives (`knocker_there`)
 
   asm/Serves.lean carries all this to the kernel in the finished file.
 -/
@@ -305,6 +305,22 @@ theorem away_writer (R : Reached p X H0 s) {q : Nat} (l : live p s.h q) (z : len
     refine (ih (R.next m) (ends_itself R l m nq).1 (shut_stays R l m nO z)).trans ((writer_step I l m nq).2.2 (fun h => ?_) nO)
     obtain ⟨c, M⟩ := sends_iff.1 h
     exact (mails_shuts R m M).1 z
+/-- **Who has knocked stays noted**, whatever the others do, as long as the process doesn't run -/
+theorem away_callers (R : Reached p X H0 s) {q c : Nat} (l : live p s.h q) (hc : c < 16) (A : Away p q s s') (b : (callers p s.h q).testBit c = true) : (callers p s'.h q).testBit c = true := by
+  induction A with
+  | nil => exact b
+  | @cons s a s1 s' m n _ ih =>
+    have no : Running p s q → a ≠ .trap 0 ∧ ∀ why, a = .trap why → ¬ Ended why s.r := fun r => by
+      obtain ⟨b, lo⟩ := n.resolve_left fun h => h r
+      exact ⟨fun e => by subst e; exact absurd (beat_iff.1 b) (by decide), fun why e => by subst e; exact tick ⟨beat_iff.1 b, lo⟩⟩
+    have nq : ¬ Quits p q s a := fun ⟨r, w, e, E⟩ => (no r).2 w e E
+    have nH : ¬ Heeds p q s a := fun h => (no h.2.1).1 h.1
+    obtain ⟨S, K, I, _⟩ := R.inv
+    obtain ⟨h1, h2⟩ := (callers_step I l m nq).2 c hc
+    refine ih (R.next m) (ends_itself R l m nq).1 ?_
+    by_cases k : Knocks p c q s a
+    · exact h1 k
+    · exact (h2 k nH).trans b
 /-- a closed window excludes no address -/
 theorem outside_closed (b va : Nat) : Outside b 0 va := by unfold Outside; omega
 /-- **A process whose window is closed finds everything as it was**, however long the others run -/
@@ -399,7 +415,7 @@ theorem frozen_timer (R : Reached p X H0 s) (low : s.r 16 < 2 ^ 47) (H : Step p 
   obtain ⟨S', K1, n, I', eX, _, D, _, _⟩ := I.trap H
   have lS := I.live.1 l
   obtain rfl : S' = S := by
-    rcases D with ⟨h, _⟩ | ⟨_, _, rfl, _⟩ | ⟨E, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
+    rcases D with ⟨h, _⟩ | ⟨_, _, rfl, _⟩ | ⟨E, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
     · cases h.1
     · rfl
     · exact absurd E (tick ⟨.inl rfl, low⟩)
@@ -568,8 +584,62 @@ theorem sender_there (p : Nat) (X : PMem) (img : Nat → Nat) (h : ∀ i, i < 81
   obtain ⟨S, K, I, _⟩ := R.inv
   rw [(call_tells R3 r3 (by rw [e3]; show 0 < 2 ^ 47; decide) H3 (by rw [e3]; rfl)).1, h3, W]
   exact (writer_step I lc H M.stays).1 q M
+/-- while the programs only compute and the timer ticks, nobody asks who has knocked -/
+theorem beats_unheeded {q : Nat} : ∀ (n : Nat) {s s' : Mach} {bs cs : List Act}, beats n = bs ++ cs → Life p s bs s' → Unheeded p q s s'
+  | 0, s, s', bs, cs, h, L => by
+    obtain rfl : bs = [] := (List.append_eq_nil_iff.1 h.symm).1
+    cases L; exact .nil
+  | n + 1, s, s', bs, cs, h, L => by
+    have glue : ∀ {s1 s2 : Mach} {a}, Step p s1 a s2 → ¬ Quits p q s1 a → a ≠ .trap 0 → ∀ {s3}, Unheeded p q s2 s3 → Unheeded p q s1 s3 := fun m n0 n1 s3 U => by
+      induction U with
+      | nil => exact .step .nil m n0 fun h => n1 h.1
+      | step _ st a b ih => exact .step ih st a b
+    cases L with
+    | nil => exact .nil
+    | @cons _ a s1 as _ m L =>
+      injection h with e h
+      subst e
+      have r1 : s1.r = fun _ => 0 := by cases m; rfl
+      refine glue m (fun ⟨_, _, e, _⟩ => by cases e) nofun ?_
+      cases L with
+      | nil => exact .nil
+      | @cons _ a s2 as _ m' L =>
+        injection h with e h
+        subst e
+        refine glue m' (fun ⟨_, w, e, E⟩ => ?_) (fun e => by injection e with e; cases e) (beats_unheeded n h L)
+        rw [r1] at E
+        exact tick (r := fun _ => 0) ⟨.inl rfl, by decide⟩ ((show w = 1 by injection e with e; exact e.symm) ▸ E)
+/-- **Knocking works in the running system**: there are states with all the hypotheses of `hears_knock`.  The first program `q` starts another one and sleeps (`sleeper_there`), the other one knocks, which wakes the first one; it gets its turn, asks with service 13, and finds just that one, `c` -/
+theorem knocker_there (p : Nat) (X : PMem) (img : Nat → Nat) (h : ∀ i, i < 8192 → img i < 2 ^ 64) : ∃ s0 s1 s s' q c, Reached p X (image p img) s0 ∧ c ≠ q ∧ live p s0.h q ∧ ¬ awake p s0 q ∧ Step p s0 (.trap 0) s1 ∧ Knocks p c q s0 (.trap 0) ∧ reg p s1 c 0 = 0 ∧ awake p s1 q ∧
+    Unheeded p q s1 s ∧ Reached p X (image p img) s ∧ Running p s q ∧ s.r = regs4 13 0 0 0 ∧ Step p s (.trap 0) s' ∧ (reg p s' q 0).testBit c = true := by
+  obtain ⟨sa, sb, q, Rb, Hb, N, a0, lb, nb⟩ := sleeper_there p X img h
+  have Rc := Rb.next Hb
+  obtain ⟨c, nc, rc⟩ := watched Rc lb nb
+  have lq : q < 16 := lb.1
+  obtain ⟨s0, s1, R, r, e, hh, _, H, _⟩ := calls_with Rc rc 12 q 0 0 ⟨by decide, by omega, by decide, by decide⟩ (by decide) (by decide)
+  have l0 : live p s0.h q := by rw [hh]; exact lb
+  have low : s0.r 16 < 2 ^ 47 := by rw [e]; show 0 < 2 ^ 47; decide
+  have n0 : ¬ awake p s0 q := by unfold awake; rw [hh]; exact nb
+  have M : Knocks p c q s0 (.trap 0) := ⟨rfl, r, by rw [e]; rfl, by rw [e]; rfl, low, l0⟩
+  have l1 := (ends_itself R l0 H M.stays).1
+  have w := knock_wakes R H M
+  have R1 := R.next H
+  obtain ⟨_, L⟩ := beats_live 15 R1 l1
+  obtain ⟨bs, cs, s2, hb, L, r2⟩ := turn R1 l1 w L (Nat.le_of_eq (beats_traps 15).symm)
+  have U := beats_unheeded (q := q) 15 hb L
+  have R2 := R1.lives L
+  have z : s2.c ≠ 0 := fun z => halts_idle R2 z r2.1 (live_able R2 r2.1)
+  have m : Step p s2 (.comp (regs4 13 0 0 0)) { s2 with r := regs4 13 0 0 0 } := .comp z fun i _ => by
+    unfold regs4
+    repeat' split
+    all_goals omega
+  have R3 := R2.next m
+  have U := U.step m (fun ⟨_, _, e, _⟩ => nomatch e) fun h => nomatch h.1
+  obtain ⟨_, s4, H4⟩ := trap_ends R3 z (why := 0) (by decide)
+  exact ⟨s0, s1, _, s4, q, c, R, nc, l0, n0, H, M, ((call_knocks R r low H (.inl (by rw [e]; rfl))).1 (by rw [e]; rfl)).1 (by rw [e]; exact l0), w, U, R3, r2, rfl, H4, hears_knock R H M U r2 (show 0 < 2 ^ 47 by decide) H4 rfl⟩
 end
 end MIR.Calls.Paging.Process.Trap
+#print axioms MIR.Calls.Paging.Process.Trap.knocker_there
 #print axioms MIR.Calls.Paging.Process.Trap.maps_all
 #print axioms MIR.Calls.Paging.Process.Trap.publishes_all
 #print axioms MIR.Calls.Paging.Process.Trap.opens_all

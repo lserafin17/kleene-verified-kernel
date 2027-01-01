@@ -415,6 +415,7 @@ pub fn serve(k: &mut Kernel, me: usize, nr: usize, x: usize, y: usize, z: usize)
 /// With service 10 a program sleeps (`nap`), until its window has been closed by a message, or some process is over, or the port has interrupted,
 /// because a character is there.
 /// With service 11 it asks who has used its window since it opened it with service 2 (`sender`); `sign` keeps that up to date.
+/// With services 12 and 13 it knocks at another process, which is never refused, and asks who has knocked (`knock`).
 /// The answer is that of `resume`
 pub fn trap(k: &mut Kernel, why: usize) -> usize {
     let me = k.cur;
@@ -434,6 +435,10 @@ pub fn trap(k: &mut Kernel, why: usize) -> usize {
         k.regs[me * 18] = r;
     } else if why == 0 && k.frame[0] == 11 {
         let r = sender(k, me);
+        k.regs[me * 18] = r;
+    } else if why == 0 && k.frame[0] >> 1 == 6 {
+        // 12 or 13
+        let r = knock(k, me, k.frame[0], k.frame[5]);
         k.regs[me * 18] = r;
     } else if why == 0 {
         let nr = k.frame[0];
@@ -551,11 +556,26 @@ pub fn nap(k: &mut Kernel, me: usize) -> usize {
 }
 /// process `c` has used the window of process `q`, and has closed it by that; or `q` has opened it, and then `c` is 16
 pub fn sign(k: &mut Kernel, q: usize, c: usize) {
-    k.ready[q] = (k.ready[q] & 34359738367) | ((c ^ 16) << 35);
+    k.ready[q] = (k.ready[q] & 18446743008557662207) | ((c ^ 16) << 35);
 }
 /// service 11: the number of the process that has used the window of `me` since `me` has opened it; 16 if nobody has
 pub fn sender(k: &Kernel, me: usize) -> usize {
-    (k.ready[me] >> 35) ^ 16
+    ((k.ready[me] >> 35) & 31) ^ 16
+}
+/// service 12: process `me` knocks at process `x`: that is noted for `x`, which wakes up, if it is there, and then the answer is 0; else 4.
+/// Service 13 (any other `nr`): who has knocked at `me` since it asked the last time: bit `c` stands for process `c`
+pub fn knock(k: &mut Kernel, me: usize, nr: usize, x: usize) -> usize {
+    if nr != 12 {
+        let w = k.ready[me];
+        k.ready[me] = w & 1099511627775;
+        return w >> 40;
+    }
+    if x >= 16 { return 4; }
+    let w = k.ready[x];
+    if w == 0 { return 4; }
+    k.ready[x] = w | (1 << (me + 40));
+    wake(k, x, x + 1);
+    0
 }
 
 fn main() {

@@ -6,7 +6,7 @@
     * a process that is awake has its turn after at most 15 turns of others (`turn`);
     * devices interrupt a process at most `K` times between two of its calls (`slow`);
     * memory: a page next to those that it has, and a new process, are given to whoever asks (`Marks.page`, `Marks.start`), within the share of 12 frames and, for the first process, beyond it;
-    * what the kernel does to the two bits that it keeps for sleep (`Marks`): nobody puts another one to sleep; a message that uses the window of a process wakes it, and if it was awake, the kernel notes that, and then its next question for sleep is over at once.
+    * what the kernel does to the two bits that it keeps for sleep (`Marks`): nobody puts another one to sleep; a message that uses the window of a process wakes it, and if it was awake, the kernel notes that, and then its next question for sleep is over at once; so does a knock.
   `asm/Fairness.lean` proves that the runs of the kernel in the finished file are like that, if the devices do their part.
 
     Part 1  such runs (`Moment`, `Change`, `Fair`)
@@ -46,10 +46,12 @@ structure Marks (q : Nat) (T : Task) (a b : Moment) : Prop where
   nap : T.v.st.g 0 = 10 → a.note q → b.up q
   /-- **a message that uses the window of a process wakes it**, or is noted -/
   ring : ∀ x R R', x ≠ q → a.net x = some R → b.net x = some R' → R'.len ≠ R.len → b.up x ∧ (a.up x → b.note x)
-  /-- nobody takes frames from another one; a new process has 5 at most; and services 0, 2, 3, 7, 8 and 10 take none from the caller -/
+  /-- **a knock wakes**, or is noted -/
+  knock : T.v.st.g 0 = 12 → ∀ x, x ≠ q → arg T.v 5 = x → a.net x ≠ Option.none → b.up x ∧ (a.up x → b.note x)
+  /-- nobody takes frames from another one; a new process has 5 at most; and services 0, 2, 3, 7, 8 and 10 to 13 take none from the caller -/
   held_others : ∀ x, x ≠ q → a.net x ≠ Option.none → b.held x = a.held x
   held_born : ∀ x, a.net x = Option.none → b.net x ≠ Option.none → b.held x ≤ 5
-  held_self : T.v.st.g 0 = 0 ∨ T.v.st.g 0 = 2 ∨ T.v.st.g 0 = 3 ∨ T.v.st.g 0 = 7 ∨ T.v.st.g 0 = 8 ∨ T.v.st.g 0 = 10 → b.held q ≤ a.held q
+  held_self : T.v.st.g 0 = 0 ∨ T.v.st.g 0 = 2 ∨ T.v.st.g 0 = 3 ∨ T.v.st.g 0 = 7 ∨ T.v.st.g 0 = 8 ∨ T.v.st.g 0 = 10 ∨ T.v.st.g 0 = 11 ∨ T.v.st.g 0 = 12 ∨ T.v.st.g 0 = 13 → b.held q ≤ a.held q
   /-- **a page next to others is given**, for one frame at most, where nothing was before: if the process has no more than 12 frames with it; or if it has no more than 76, and no other one has more than 12 -/
   page : T.v.st.g 0 = 1 → arg T.v 5 < 2 ^ 47 → T.v.rd (T.v.st.g 5) = false → (∃ x : Machine.Word, x.toNat < 2 ^ 47 ∧ x.toNat / 2097152 = arg T.v 5 / 2097152 ∧ T.v.rd x = true) →
     (a.held q + 1 ≤ 12 ∨ a.held q + 1 ≤ 76 ∧ ∀ x, x ≠ q → a.net x ≠ Option.none → a.held x ≤ 12) → (∃ T', b.net q = some T' ∧ T'.v.st.g 0 = 0) ∧ b.held q ≤ a.held q + 1

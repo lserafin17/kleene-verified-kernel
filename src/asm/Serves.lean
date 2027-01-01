@@ -49,6 +49,8 @@ def winAt (u : ULay) (b : Proc) (q : Nat) : Nat := kword u b (131092 + q)
 def winLen (u : ULay) (b : Proc) (q : Nat) : Nat := kword u b (131108 + q)
 /-- **who has used its window since it has opened it**: the number of a process, or 16: nobody.  The kernel has that in five bits of its word about the process -/
 def signer (u : ULay) (b : Proc) (q : Nat) : Nat := Trap.author (kword u b (131125 + q))
+/-- **who has knocked at it** since it has asked the last time: bit `c` stands for the process `c`.  The kernel has that in 16 bits of its word about the process -/
+def knockers (u : ULay) (b : Proc) (q : Nat) : Nat := kword u b (131125 + q) >>> 40
 def count (u : ULay) (b : Proc) (q : Nat) : Nat := kword u b (131447 + q)
 /-- none of the processes in `Q` runs.  (A condition on the step from `b` to `b'`, if a program runs in `b`) -/
 def Idle (u : ULay) (Q : Nat → Prop) (b _ : Proc) : Prop := ∀ q, Q q → ¬ Who u b q
@@ -71,6 +73,7 @@ structure Shown (u : ULay) (b : Proc) (m : Trap.Mach) : Prop where
   len : ∀ {q}, q < 16 → winLen u b q = Trap.len 0 m.h q
   num_ : ∀ {q}, q < 16 → count u b q = Trap.frames 0 m.h q
   who_ : ∀ {q}, q < 16 → signer u b q = Trap.writer 0 m.h q
+  calls_ : ∀ {q}, q < 16 → knockers u b q = Trap.callers 0 m.h q
 theorem Mirror.shown {X : X86.PMem} {u : ULay} {b : Proc} {f : Word} {c : Cpu} {m : Trap.Mach} {H0 : FailKAT.Heap MIR.Val} (M : Mirror X u b f c) (F : Trap.Entry.Fine 0 X H0 c m) (h : b.prog = some f) : Shown u b m := by
   have eh : m.h = c.h := F.shows.h
   have w : ∀ i j, i < 131463 → i = j → kword u b i = num m.h j := fun i j hi e => by subst e; rw [eh]; have := M.same.words i hi; rwa [Nat.zero_add] at this
@@ -99,7 +102,7 @@ theorem Mirror.shown {X : X86.PMem} {u : ULay} {b : Proc} {f : Word} {c : Cpu} {
     constructor
     · intro e; have := congrArg BitVec.toNat e; rw [OneCpu.W_nat (small q l), hc] at this; omega
     · intro e; exact BitVec.eq_of_toNat_eq (by rw [OneCpu.W_nat (small q l), hc, e])
-  refine ⟨lv, fun q => ?_, fun {q i} l hi => ?_, cpu, fun {q} l va a => ?_, fun {q va} l hv => ?_, fun {q} hq => w _ _ (by omega) (by omega), fun {q} hq => w _ _ (by omega) (by omega), fun {q} hq => w _ _ (by omega) (by omega), fun {q} hq => congrArg Trap.author (w _ _ (by omega) (by omega))⟩
+  refine ⟨lv, fun q => ?_, fun {q i} l hi => ?_, cpu, fun {q} l va a => ?_, fun {q va} l hv => ?_, fun {q} hq => w _ _ (by omega) (by omega), fun {q} hq => w _ _ (by omega) (by omega), fun {q} hq => w _ _ (by omega) (by omega), fun {q} hq => congrArg Trap.author (w _ _ (by omega) (by omega)), fun {q} hq => congrArg (· >>> 40) (w _ _ (by omega) (by omega))⟩
   · constructor
     · intro ⟨a, x, e⟩
       rw [hc, c3 q a] at e
@@ -172,7 +175,7 @@ structure Serves (u : ULay) (t0 : TFull) : Prop where
     Present u t'.x.p q ∧ (∀ i, i < 18 → regOf u t'.x.p q i = regOf u t.x.p q i) ∧ winAt u t'.x.p q = winAt u t.x.p q ∧ (winLen u t'.x.p q = winLen u t.x.p q ∨ winLen u t'.x.p q = 0) ∧ count u t'.x.p q = count u t.x.p q ∧
     (∀ va, va < 2 ^ 47 → lacks u t'.x.p q va = lacks u t.x.p q va) ∧ ∀ va a, Beside u t.x.p q va → sight u t'.x.p q va a = sight u t.x.p q va a
   /-- **After a call the caller has its registers**, but for rax, where the answer is.  (Not for service 6, which ends it, and 8, which puts a character into rdi: `reads` in `Notices`) -/
-  returns : ∀ {t t' q nr}, Asked u t0 t t' q nr (· = q) → nr ≠ 6 → nr ≠ 8 → Present u t'.x.p q ∧ regOf u t'.x.p q 0 < 100 ∧ ∀ i, 1 ≤ i → i < 18 → regOf u t'.x.p q i = cpuReg t.x.p i
+  returns : ∀ {t t' q nr}, Asked u t0 t t' q nr (· = q) → nr ≠ 6 → nr ≠ 8 → Present u t'.x.p q ∧ (regOf u t'.x.p q 0 < 100 ∨ nr = 13 ∧ regOf u t'.x.p q 0 < 2 ^ 16) ∧ ∀ i, 1 ≤ i → i < 18 → regOf u t'.x.p q i = cpuReg t.x.p i
   /-- **1, a page** at the address in rdi.  If the answer is 0, the program found nothing there, in no way, and now it has a page of zeros, which it can read, and also write if rsi isn't 0, and else execute.  All the rest is as it was, except in its window; with any other answer, everything is.  It has as many frames
       more as the page costs, and none with any other answer -/
   maps : ∀ {t t' q}, Asked u t0 t t' q 1 (· = q) →
@@ -214,6 +217,14 @@ structure Serves (u : ULay) (t0 : TFull) : Prop where
   signed : ∀ {n t n' k' t' q}, RunsT u t0 n t → Passes u (Idle u (· = q)) t n' k' t' → n + n' < 2 ^ 64 → t.x.p.prog.isSome → t'.x.p.prog.isSome → Present u t.x.p q → winLen u t.x.p q = 0 → signer u t'.x.p q = signer u t.x.p q
   /-- ... and while the window is open, it is 16 -/
   unsigned : ∀ {n t q}, RunsT u t0 n t → n < 2 ^ 64 → t.x.p.prog.isSome → Present u t.x.p q → winLen u t.x.p q ≠ 0 → signer u t.x.p q = 16
+  /-- **12, a knock** at the process with the number in rdi: it is never refused if that one is there (0), else the answer is 4; nothing else has changed for the caller -/
+  knocks : ∀ {t t' q}, Asked u t0 t t' q 12 (· = q) → (Present u t.x.p (t.x.p.st.g rdi).toNat → regOf u t'.x.p q 0 = 0) ∧ (¬ Present u t.x.p (t.x.p.st.g rdi).toNat → regOf u t'.x.p q 0 = 4) ∧ ∀ va a, Beside u t.x.p q va → sight u t'.x.p q va a = sight u t.x.p q va a
+  /-- **... it is noted for the other one**, `q'`, as long as that one hasn't run, whatever anybody else does -/
+  knocked : ∀ {t t' q q'}, Asked u t0 t t' q 12 (· = q') → (t.x.p.st.g rdi).toNat = q' → Present u t.x.p q' → (knockers u t'.x.p q').testBit q = true
+  /-- ... and stays noted, also later, as long as it doesn't run -/
+  waits : ∀ {n t n' k' t' q c}, RunsT u t0 n t → Passes u (Idle u (· = q)) t n' k' t' → n + n' < 2 ^ 64 → t.x.p.prog.isSome → t'.x.p.prog.isSome → Present u t.x.p q → c < 16 → (knockers u t.x.p q).testBit c = true → (knockers u t'.x.p q).testBit c = true
+  /-- **13, who has knocked**: the answer is the kernel's note, and nothing else has changed -/
+  heeds : ∀ {t t' q}, Asked u t0 t t' q 13 (· = q) → regOf u t'.x.p q 0 = knockers u t.x.p q ∧ knockers u t.x.p q < 2 ^ 16 ∧ ∀ va a, Beside u t.x.p q va → sight u t'.x.p q va a = sight u t.x.p q va a
   /-- **0, a new process**, which begins at the address in rdi with a copy of the page at the address in rsi.  For the caller: its memory is as it was, except in its window.  If there is a number for the new process, the addresses are in the lower half and the page is there, then the answer is this number: memory is never missing -/
   launches : ∀ {t t' q}, Asked u t0 t t' q 0 (· = q) → (∀ va a, Beside u t.x.p q va → sight u t'.x.p q va a = sight u t.x.p q va a) ∧
     ((t.x.p.st.g rdi).toNat < 2 ^ 47 → (t.x.p.st.g rsi).toNat < 2 ^ 47 → sight u t.x.p q (t.x.p.st.g rsi).toNat ≠ none → (∃ q', q' < 16 ∧ ¬ Present u t.x.p q') → regOf u t'.x.p q 0 < 16)
@@ -248,7 +259,7 @@ theorem Begun.serves (Bg : Begun cf N img p X u y t0) : Serves u t0 where
     obtain ⟨m, m1, m', Sh, Rc, r, low, nr', st, Sh', Aw⟩ := Bg.asked A n8
     obtain ⟨l1, _, a, b⟩ := Trap.call_returns Rc r low (by omega) st
     obtain ⟨c, g, _⟩ := Sh'.stays (Rc.next st) l1 (Aw q rfl)
-    exact ⟨c, by rw [g 0 (by decide)]; exact a, fun i h1 h2 => by rw [g i h2, b i h1 h2, Sh.cpu h2]⟩
+    exact ⟨c, by rw [g 0 (by decide), ← nr']; exact a, fun i h1 h2 => by rw [g i h2, b i h1 h2, Sh.cpu h2]⟩
   maps := fun {t t' q} A => by
     obtain ⟨m, m1, m', Sh, Rc, r, low, nr, st, Sh', Aw⟩ := Bg.asked A (by decide)
     have l1 := (Trap.trap_keeps Rc r.1 (.inr (Trap.goes_on low (by omega))) st).1
@@ -362,6 +373,39 @@ theorem Begun.serves (Bg : Begun cf N img p X u y t0) : Serves u t0 where
     have l := (Sh.there q).1 pr
     rw [Sh.who_ l.1]
     exact Trap.open_nobody Rc l (fun e => z ((Sh.len l.1).trans e))
+  knocks := fun {t t' q} A => by
+    obtain ⟨m, m1, m', Sh, Rc, r, low, nr, st, Sh', Aw⟩ := Bg.asked A (by decide)
+    have l1 := (Trap.trap_keeps Rc r.1 (.inr (Trap.goes_on low (by omega))) st).1
+    obtain ⟨_, g, _, _, _, _, v⟩ := Sh'.stays (Rc.next st) l1 (Aw q rfl)
+    obtain ⟨a1, _, _, _, k⟩ := Trap.call_knocks Rc r low st (.inl nr)
+    obtain ⟨_, k1, k2, k3⟩ := (k q).2 r.1
+    rw [g 0 (by decide), Sh.reg rdi]
+    exact ⟨fun h => (a1 nr).1 ((Sh.there _).1 h), fun h => (a1 nr).2 fun l => h ((Sh.there _).2 l), fun va a o => by
+      rw [v va a (by rw [show Trap.buf 0 m1.h q = Trap.buf 0 m.h q from k1, show Trap.len 0 m1.h q = Trap.len 0 m.h q from k2, ← Sh.at_ r.1.1, ← Sh.len r.1.1]; exact o), k3, Sh.sees_ r.1]⟩
+  knocked := fun {t t' q q'} A to pr => by
+    obtain ⟨m, m1, m', Sh, Rc, r, low, nr, st, Sh', Aw⟩ := Bg.asked A (by decide)
+    have to : m.r 5 = q' := (Sh.reg rdi).symm.trans to
+    have l := (Sh.there _).1 pr
+    have M : Trap.Knocks 0 q q' m (.trap 0) := ⟨rfl, r, nr, to, low, l⟩
+    have l' := (Trap.ends_itself Rc l st M.stays).1
+    obtain ⟨S, K, I, _⟩ := Rc.inv
+    rw [Sh'.calls_ l.1]
+    exact Trap.away_callers (Rc.next st) l' r.1.1 (Aw _ rfl) (((Trap.callers_step I l st M.stays).2 q r.1.1).1 M)
+  waits := fun {n t n' k' t' q c} R P big h h' pr hc b => by
+    obtain ⟨m, m', Sh, Rc, Sh', A⟩ := Bg.rests_ R P big h h'
+    have l := (Sh.there q).1 pr
+    rw [Sh.calls_ l.1] at b
+    rw [Sh'.calls_ l.1]
+    exact Trap.away_callers Rc l hc (A q rfl) b
+  heeds := fun {t t' q} A => by
+    obtain ⟨m, m1, m', Sh, Rc, r, low, nr, st, Sh', Aw⟩ := Bg.asked A (by decide)
+    have l1 := (Trap.trap_keeps Rc r.1 (.inr (Trap.goes_on low (by omega))) st).1
+    obtain ⟨_, g, _, _, _, _, v⟩ := Sh'.stays (Rc.next st) l1 (Aw q rfl)
+    obtain ⟨_, a1, _, _, k⟩ := Trap.call_knocks Rc r low st (.inr nr)
+    obtain ⟨_, k1, k2, k3⟩ := (k q).2 r.1
+    rw [g 0 (by decide), Sh.calls_ r.1.1]
+    exact ⟨a1 nr, Trap.callers_lt Rc r.1, fun va a o => by
+      rw [v va a (by rw [show Trap.buf 0 m1.h q = Trap.buf 0 m.h q from k1, show Trap.len 0 m1.h q = Trap.len 0 m.h q from k2, ← Sh.at_ r.1.1, ← Sh.len r.1.1]; exact o), k3, Sh.sees_ r.1]⟩
   launches := fun {t t' q} A => by
     obtain ⟨m, m1, m', Sh, Rc, r, low, nr, st, Sh', Aw⟩ := Bg.asked A (by decide)
     have l1 := (Trap.trap_keeps Rc r.1 (.inr (Trap.goes_on low (by omega))) st).1

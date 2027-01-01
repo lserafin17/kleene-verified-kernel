@@ -52,6 +52,9 @@ processes, page tables, messages, a scheduler, programs that sleep, a console an
 - a second lock server in Rust goes by that and not by what a message says: its lock is given to one client at a time
   whatever other programs are in the image and whatever they send to anybody (`src/Guard.lean`, `src/GuardAmong.lean`,
   `src/asm/KernelGuard.lean`); that a client gets it isn't proved, and who sends often enough can prevent it;
+- a program can also knock at another one, which is never refused and which nobody can prevent or forge: the other one
+  learns exactly who has knocked, for every image (`src/Trap.lean`, `src/asm/KernelKnocks.lean`); no compiled program
+  uses that yet;
 - trusted are, among other things: the translation from rustc's MIR (`src/mir2lean.py`), the models of the processor, of
   address translation and of the serial port, which were compared with QEMU, `objdump` or a real processor, that the
   linked file contains the bytes of the theorem, which is a comparison, and the loader.

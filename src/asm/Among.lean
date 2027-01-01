@@ -322,7 +322,7 @@ theorem Begun.counted_ (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (I 
     have l2 : live 0 m1.h q := by
       refine (Trap.call_returns (s := { m with r := r1 }) (T.reached nz Rc) r (by show r1 16 < _; rw [T.reg (by decide)]; exact lm) (by show r1 0 ≠ 6; rw [T.reg (by decide), m0]; rcases nr with e | e | e | e <;> rw [show t.x.p.st.g 0 = _ from e] <;> decide) tr).1
     rw [(Trap.undisturbed_frames R2 l2 Aw).1]
-    have keep : m.r 0 = 7 ∨ m.r 0 = 8 ∨ m.r 0 = 10 → Trap.frames 0 m1.h q = Trap.frames 0 m.h q := fun nr => Trap.call_keeps Rc r lm nr T tr
+    have keep : m.r 0 = 7 ∨ m.r 0 = 8 ∨ m.r 0 = 10 → Trap.frames 0 m1.h q = Trap.frames 0 m.h q := fun nr => Trap.call_keeps Rc r lm (by omega) T tr
     rcases nr with e | e | e | e
     · have e0 : m.r 0 = 1 := by rw [m0, show t.x.p.st.g 0 = _ from e]; rfl
       obtain rfl := T.same fun a => by have := a.2.1; omega

@@ -27,7 +27,7 @@ variable {X : PMem} {H0 : FailKAT.Heap Val} {m m' : Mach} {q : Nat}
 theorem Once.rung {w : List Io} (O : Once 0 m 3 w m') (R : Reached 0 X H0 m) (nz : m.c ≠ 0) {x : Nat} (l : live 0 m.h x) (l' : live 0 m'.h x) : awake 0 m' x ∧ (awake 0 m x → noted 0 m'.h x) := by
   obtain ⟨r', T, st⟩ := O
   have R1 := T.reached nz R
-  have B : Rings 0 x { m with r := r' } (.trap 3) m' := .inr (.inr rfl)
+  have B : Rings 0 x { m with r := r' } (.trap 3) m' := .inr (.inr (.inl rfl))
   have nq : ¬ Quits 0 x { m with r := r' } (.trap 3) := fun ⟨r, w, e, E⟩ => by injection e with e; subst e; exact (quits (s := { m with r := r' }) R1 r E st).1 l'
   exact ⟨wakes R1 st B l', fun w => ring_notes (s := { m with r := r' }) R1 l w st B nq⟩
 end
