@@ -52,6 +52,9 @@ processes, page tables, messages, a scheduler, programs that sleep, a console an
 - a second lock server in Rust goes by that and not by what a message says: its lock is given to one client at a time
   whatever other programs are in the image and whatever they send to anybody (`src/Guard.lean`, `src/GuardAmong.lean`,
   `src/asm/KernelGuard.lean`); that a client gets it isn't proved, and who sends often enough can prevent it;
+- a store in Rust, a server with memory of its own, keeps words for other programs: what a program has put there it
+  finds there again, whatever other programs are in the image and whatever they send to the store or to that program
+  (`src/Store.lean`, `src/StoreAmong.lean`, `src/asm/KernelStore.lean`); that it gets an answer isn't proved;
 - a program can also knock at another one, which is never refused and which nobody can prevent or forge: the other one
   learns exactly who has knocked, for every image (`src/Trap.lean`, `src/asm/KernelKnocks.lean`);
 - a small server in Rust takes its questions in that way, and no other program in the image can silence it: whoever has
