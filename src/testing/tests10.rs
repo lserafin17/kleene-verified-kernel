@@ -416,6 +416,7 @@ pub fn serve(k: &mut Kernel, me: usize, nr: usize, x: usize, y: usize, z: usize)
 /// because a character is there.
 /// With service 11 it asks who has used its window since it opened it with service 2 (`sender`); `sign` keeps that up to date.
 /// With services 12 and 13 it knocks at another process, which is never refused, and asks who has knocked (`knock`).
+/// With service 14 it says that from now on only one process may use its window; messages of others are refused then, as if the window were closed (`aside`).
 /// The answer is that of `resume`
 pub fn trap(k: &mut Kernel, why: usize) -> usize {
     let me = k.cur;
@@ -436,8 +437,8 @@ pub fn trap(k: &mut Kernel, why: usize) -> usize {
     } else if why == 0 && k.frame[0] == 11 {
         let r = sender(k, me);
         k.regs[me * 18] = r;
-    } else if why == 0 && k.frame[0] >> 1 == 6 {
-        // 12 or 13
+    } else if why == 0 && aside(k, me, k.frame[0]) {
+        // 12, 13 or 14, or a message to a process that takes messages from somebody else only
         let r = knock(k, me, k.frame[0], k.frame[5]);
         k.regs[me * 18] = r;
     } else if why == 0 {
@@ -563,12 +564,24 @@ pub fn sender(k: &Kernel, me: usize) -> usize {
     ((k.ready[me] >> 35) & 31) ^ 16
 }
 /// service 12: process `me` knocks at process `x`: that is noted for `x`, which wakes up, if it is there, and then the answer is 0; else 4.
-/// Service 13 (any other `nr`): who has knocked at `me` since it asked the last time: bit `c` stands for process `c`
+/// Service 13: who has knocked at `me` since it asked the last time: bit `c` stands for process `c`.
+/// Service 14: from now on only process `x` can use the window of `me`, or everybody, if `x` is 16 or more: 0; 4 if there is no such process, and then nothing changes.
+/// Service 3, if `aside` says so: the message is refused, with the answer for a closed window: 5
 pub fn knock(k: &mut Kernel, me: usize, nr: usize, x: usize) -> usize {
-    if nr != 12 {
+    if nr == 3 { return 5; }
+    if nr == 13 {
         let w = k.ready[me];
-        k.ready[me] = w & 1099511627775;
-        return w >> 40;
+        k.ready[me] = w & 18374687579183251455;
+        return (w >> 40) & 65535;
+    }
+    if nr == 14 {
+        let mut c: usize = 16;
+        if x < 16 {
+            if k.ready[x] == 0 { return 4; }
+            c = x;
+        }
+        k.ready[me] = (k.ready[me] & 72057594037927935) | ((c ^ 16) << 56);
+        return 0;
     }
     if x >= 16 { return 4; }
     let w = k.ready[x];
@@ -576,6 +589,15 @@ pub fn knock(k: &mut Kernel, me: usize, nr: usize, x: usize) -> usize {
     k.ready[x] = w | (1 << (me + 40));
     wake(k, x, x + 1);
     0
+}
+/// whether `knock` is there for service `nr`: 12 to 14, and 3, a message, if the process with the number in rdi takes messages from one process only and that isn't `me`
+pub fn aside(k: &Kernel, me: usize, nr: usize) -> bool {
+    if nr == 12 || nr == 13 || nr == 14 { return true; }
+    if nr != 3 { return false; }
+    let x = k.frame[5];
+    if x >= 16 { return false; }
+    let c = (k.ready[x] >> 56) ^ 16;
+    c != 16 && c != me
 }
 
 fn main() {

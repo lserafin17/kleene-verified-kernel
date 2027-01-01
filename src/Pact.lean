@@ -32,18 +32,20 @@ open FailKAT (Rel RTC relKAT J)
 inductive Self (q : Nat) (T : Task) : List Io → Option Task → Prop
   | own {e v} : Solo.Step T.v e v → Self q T e (some { T with v := v })
   | more {v} : More T.v v → Self q T [] (some { T with v := v })
-  | opens : T.v.calls → T.v.st.g 0 = 2 → arg T.v 5 < 2 ^ 47 → arg T.v 5 % 8 = 0 → arg T.v 4 ≤ 512 → Self q T [] (some (.window (T.v.back 0) (arg T.v 5) (arg T.v 4)))
+  | opens : T.v.calls → T.v.st.g 0 = 2 → arg T.v 5 < 2 ^ 47 → arg T.v 5 % 8 = 0 → arg T.v 4 ≤ 512 → Self q T [] (some (T.opened (T.v.back 0) (arg T.v 5) (arg T.v 4)))
   | opens_not {a : Word} : T.v.calls → T.v.st.g 0 = 2 → 2 ^ 47 ≤ arg T.v 5 ∨ arg T.v 5 % 8 ≠ 0 ∨ 512 < arg T.v 4 → a ≠ 0 → a.toNat < 100 → Self q T [] (some { T with v := T.v.back a })
-  | itself {f} {a : Word} : T.v.calls → T.v.st.g 0 = 3 → arg T.v 5 = q → 0 < arg T.v 3 → arg T.v 3 ≤ T.len → a.toNat < 100 → (∀ x : Word, x.toNat < T.at_ ∨ T.at_ + 8 * arg T.v 3 ≤ x.toNat → f x = T.v.st.mem x) →
-      Self q T [] (some ⟨{ T.v.back a with st := { (T.v.back a).st with mem := f } }, q + 1, 0⟩)
+  | itself {f} {a : Word} : T.v.calls → T.v.st.g 0 = 3 → arg T.v 5 = q → 0 < arg T.v 3 → arg T.v 3 ≤ T.len → ¬ T.bars q → a.toNat < 100 → (∀ x : Word, x.toNat < T.at_ ∨ T.at_ + 8 * arg T.v 3 ≤ x.toNat → f x = T.v.st.mem x) →
+      Self q T [] (some ⟨{ T.v.back a with st := { (T.v.back a).st with mem := f } }, q + 1, 0, T.only⟩)
   | starts_not {a : Word} : T.v.calls → T.v.st.g 0 = 0 → 16 ≤ a.toNat → a.toNat < 100 → Self q T [] (some { T with v := T.v.back a })
   | asks : T.v.calls → T.v.st.g 0 = 11 → Self q T [] (some { T with v := T.v.back (W T.sender) })
+  | admits : T.v.calls → T.v.st.g 0 = 14 → Self q T [] (some { T with v := T.v.back 0, only := min (arg T.v 5) 16 })
+  | admits_not : T.v.calls → T.v.st.g 0 = 14 → arg T.v 5 < 16 → Self q T [] (some { T with v := T.v.back 4 })
   | quits : T.v.calls → T.v.st.g 0 = 6 → Self q T [] none
 /-- the bytes from the address `src` on -/
 def bytes (v : View) (src : Nat) : Nat → BitVec 8 := fun k => v.st.mem (W (src + k))
 /-- **a message has come in from the process `c`**: `j` words, the bytes `m`, at the beginning of the window of `R`, which is closed now, by `c` -/
 def Task.deliver (R : Task) (c j : Nat) (m : Nat → BitVec 8) : Task :=
-  ⟨{ R.v with st := { R.v.st with mem := fun x => if R.at_ ≤ x.toNat ∧ x.toNat < R.at_ + 8 * j then m (x.toNat - R.at_) else R.v.st.mem x } }, c + 1, 0⟩
+  ⟨{ R.v with st := { R.v.st with mem := fun x => if R.at_ ≤ x.toNat ∧ x.toNat < R.at_ + 8 * j then m (x.toNat - R.at_) else R.v.st.mem x } }, c + 1, 0, R.only⟩
 /-- **a new process**: it begins at `pc`, in a page with the bytes `m` -/
 def child (pc : Nat) (m : Nat → BitVec 8) : Task where
   v := { st := ⟨fun _ => 0, flagsOf (W 514), fun a => if a.toNat / 4096 = pc / 4096 then m (a.toNat % 4096) else 0⟩
@@ -53,19 +55,20 @@ def child (pc : Nat) (m : Nat → BitVec 8) : Task where
          ex := fun a => decide (a.toNat / 4096 = pc / 4096) }
   at_ := 0
   len := 0
-theorem got_deliver (R : Task) (v : View) (src c j : Nat) : (⟨got R.v v src R.at_ j, c + 1, 0⟩ : Task) = R.deliver c j (bytes v src) := rfl
+  only := 16
+theorem got_deliver (R : Task) (v : View) (src c j : Nat) : (⟨got R.v v src R.at_ j, c + 1, 0, R.only⟩ : Task) = R.deliver c j (bytes v src) := rfl
 /-- **the receiver can know who has sent it**: what service 11 answers then is the number of the sender, whatever the message says -/
 theorem sender_deliver (R : Task) (c j : Nat) (m : Nat → BitVec 8) : (R.deliver c j m).sender = c := by unfold Task.sender; rw [if_pos ⟨rfl, Nat.succ_ne_zero c⟩]; rfl
-theorem newborn_child (v : View) (pc y : Nat) : (⟨newborn v pc y, 0, 0⟩ : Task) = child pc (bytes v (y * 4096)) := rfl
+theorem newborn_child (v : View) (pc y : Nat) : (⟨newborn v pc y, 0, 0, 16⟩ : Task) = child pc (bytes v (y * 4096)) := rfl
 
 /-! ## Part 2. Strangers: programs whose instructions aren't known -/
 /-- **One step of all processes, if some of them are strangers.**  As long as it is known how a process goes on, its step is one of `Step`.  If it isn't (an instruction that isn't in the model, or one that isn't allowed), **nothing is known about this process any more**: it may have any registers, any memory, any window, and be over (`o`).
-    But what it does to others is still one of these: nothing; a character that it writes or reads; a message of any words, to a process whose window is open, and into this window only, and it can't hide that it is the sender; a new process, with any page -/
+    But what it does to others is still one of these: nothing; a character that it writes or reads; a message of any words, to a process whose window is open, for this process too, and into this window only, and it can't hide that it is the sender; a new process, with any page -/
 inductive Act (N : Net) (q : Nat) : List Io → Net → Prop
   | step {e N'} : Step N q e N' → Act N q e N'
   | alone {T o} : N q = some T → ¬ T.v.Known → Act N q [] (N.put q o)
   | speaks {T o} (x : Io) : N q = some T → ¬ T.v.Known → Act N q [x] (N.put q o)
-  | sends {T R o x j m} : N q = some T → ¬ T.v.Known → x ≠ q → N x = some R → 0 < R.len → j ≤ R.len → (∀ i, i < 8 * j → R.v.wr (W (R.at_ + i)) = true) → Act N q [] ((N.put q o).put x (some (R.deliver q j m)))
+  | sends {T R o x j m} : N q = some T → ¬ T.v.Known → x ≠ q → N x = some R → ¬ R.bars q → 0 < R.len → j ≤ R.len → (∀ i, i < 8 * j → R.v.wr (W (R.at_ + i)) = true) → Act N q [] ((N.put q o).put x (some (R.deliver q j m)))
   | starts {T o i pc m} : N q = some T → ¬ T.v.Known → i < 16 → N i = none → Act N q [] ((N.put q o).put i (some (child pc m)))
 /-- any number of steps, of anybody -/
 inductive Acts (N : Net) : List Io → Net → Prop
@@ -92,29 +95,33 @@ theorem Acts.safe {N N' : Net} {l} (S : Safe N) (h : Acts N l N') : Steps N l N'
   | nil => exact .nil
   | snoc _ s ih => exact .snoc ih (s.known (S _ _ ih))
 
-/-- **What a process notices of a step of another one**, known or not: nothing, or that a message has come into its open window, from that one -/
-theorem Act.others {N N' : Net} {q x : Nat} {e : List Io} {T : Task} (g : Act N q e N') (ne : q ≠ x) (t : N x = some T) : N' x = some T ∨ 0 < T.len ∧ ∃ j m, j ≤ T.len ∧ N' x = some (T.deliver q j m) := by
+/-- **What a process notices of a step of another one**, known or not: nothing, or that a message has come into its open window, from that one, which may use it -/
+theorem Act.others {N N' : Net} {q x : Nat} {e : List Io} {T : Task} (g : Act N q e N') (ne : q ≠ x) (t : N x = some T) : N' x = some T ∨ ¬ T.bars q ∧ 0 < T.len ∧ ∃ j m, j ≤ T.len ∧ N' x = some (T.deliver q j m) := by
   have one : ∀ {o}, N.put q o x = some T := (put_ne (Ne.symm ne)).trans t
   have new : ∀ {i o o'}, N i = none → (N.put q o).put i o' x = some T := fun {i o o'} no => by
     have : x ≠ i := fun h => by rw [← h, t] at no; cases no
     rw [put_ne this]; exact one
-  have msg : ∀ {y R o k b}, N y = some R → 0 < R.len → k ≤ R.len → (N.put q o).put y (some (R.deliver q k b)) x = some T ∨ 0 < T.len ∧ ∃ j m, j ≤ T.len ∧ (N.put q o).put y (some (R.deliver q k b)) x = some (T.deliver q j m) := fun {y R o k b} to l0 jl => by
+  have msg : ∀ {y R o k b}, N y = some R → ¬ R.bars q → 0 < R.len → k ≤ R.len → (N.put q o).put y (some (R.deliver q k b)) x = some T ∨ ¬ T.bars q ∧ 0 < T.len ∧ ∃ j m, j ≤ T.len ∧ (N.put q o).put y (some (R.deliver q k b)) x = some (T.deliver q j m) := fun {y R o k b} to nb l0 jl => by
     by_cases h : x = y
     · subst h; cases t.symm.trans to
-      exact .inr ⟨l0, k, b, jl, put_same⟩
+      exact .inr ⟨nb, l0, k, b, jl, put_same⟩
     · exact .inl ((put_ne h).trans one)
   cases g with
   | alone => exact .inl one
   | speaks => exact .inl one
-  | sends _ _ _ to l0 jl => exact msg to l0 jl
+  | sends _ _ _ to nb l0 jl => exact msg to nb l0 jl
   | starts _ _ _ no => exact .inl (new no)
   | step g =>
     cases g with
-    | @sends T' R j a t' c r n to _ _ a3 a4 _ a6 =>
+    | @sends T' R j a t' c r n to _ _ a3 a4 nb _ a6 =>
       have jl : j ≤ R.len := by rcases a6 with h | h <;> omega
-      exact msg (b := bytes T'.v (arg T'.v 4)) to (by omega) jl
+      exact msg (b := bytes T'.v (arg T'.v 4)) to nb (by omega) jl
     | starts _ _ _ _ no => exact .inl (new no)
     | _ => exact .inl one
+
+/-- **A window that only one process may use stays as it is, whoever else is there**, known or not: what another process than the two does changes nothing of its owner, so the window is still open, and the memory in it is as it was.  (`T.only` is the number of the process that may use it; `Act.others` says what that one can do) -/
+theorem Act.spares {N N' : Net} {x q : Nat} {e : List Io} {T : Task} (g : Act N x e N') (ne : x ≠ q) (t : N q = some T) (o : T.only ≠ 16) (nc : x ≠ T.only) : N' q = some T :=
+  (g.others ne t).resolve_right fun h => h.1 ⟨o, Ne.symm nc⟩
 
 /-! ### Who has sent a message, known -/
 theorem sender_window (v : View) (a n : Nat) : (Task.window v a n).sender = 16 := by
@@ -122,6 +129,7 @@ theorem sender_window (v : View) (a n : Nat) : (Task.window v a n).sender = 16 :
   by_cases h : n = 0
   · rw [if_neg (fun g => g.2 (if_pos h))]
   · rw [if_neg (fun g => h g.1)]
+theorem sender_opened (T : Task) (v : View) (a n : Nat) : (T.opened v a n).sender = 16 := sender_window v a n
 theorem sender_child (pc : Nat) (m : Nat → BitVec 8) : (child pc m).sender = 16 := if_neg fun h => h.2 rfl
 /-- **in this step of `q`, from `N` to `N'`, a message of `q` comes into the window of `c`**, which was open; or `q` is `c`, and it sends a message to itself -/
 def Comes (N : Net) (q : Nat) (N' : Net) (c : Nat) : Prop := q ≠ c ∧ (∃ T j m, N c = some T ∧ 0 < T.len ∧ j ≤ T.len ∧ N' c = some (T.deliver q j m)) ∨ q = c ∧ ∃ T, N c = some T ∧ T.v.calls ∧ T.v.st.g 0 = 3 ∧ arg T.v 5 = c
@@ -139,12 +147,12 @@ theorem Act.signs {N N' : Net} {x c q : Nat} {e : List Io} {T' : Task} (g : Act 
       cases g with
       | own t => exact keep t put_same t'
       | more t => exact keep t put_same t'
-      | opens t => cases (show _ = some T' from put_same.symm.trans t'); rw [sender_window] at s; omega
+      | opens t => cases (show _ = some T' from put_same.symm.trans t'); rw [sender_opened] at s; omega
       | opens_not t => exact keep t put_same t'
       | sends t _ _ ne => exact keep t ((put_ne (Ne.symm ne)).trans put_same) t'
       | sends_not t => exact keep t put_same t'
-      | @itself T f a t c r a5 a b d e' =>
-        have h : some (⟨_, x + 1, 0⟩ : Task) = some T' := put_same.symm.trans t'
+      | @itself T f a t c r a5 a b nb d e' =>
+        have h : some (⟨_, x + 1, 0, T.only⟩ : Task) = some T' := put_same.symm.trans t'
         have e : x = q := by rw [← s, ← Option.some.inj h]; unfold Task.sender; rw [if_pos ⟨rfl, Nat.succ_ne_zero x⟩]; rfl
         exact .inr ⟨e, .inr ⟨e.symm, T, t, c, r, a5⟩⟩
       | @starts T i t _ _ _ no =>
@@ -152,6 +160,8 @@ theorem Act.signs {N N' : Net} {x c q : Nat} {e : List Io} {T' : Task} (g : Act 
         exact keep t ((put_ne ne).trans put_same) t'
       | starts_not t => exact keep t put_same t'
       | asks t => exact keep t put_same t'
+      | admits t => cases (show _ = some T' from put_same.symm.trans t'); exact .inl ⟨_, t, s⟩
+      | admits_not t => exact keep t put_same t'
       | quits t => rw [put_same] at t'; cases t'
     | alone t n => exact .inr (.inr ⟨rfl, _, t, n⟩)
     | speaks _ t n => exact .inr (.inr ⟨rfl, _, t, n⟩)
@@ -159,7 +169,7 @@ theorem Act.signs {N N' : Net} {x c q : Nat} {e : List Io} {T' : Task} (g : Act 
     | starts t n => exact .inr (.inr ⟨rfl, _, t, n⟩)
   · cases t : N c with
     | some T =>
-      rcases g.others xc t with h | ⟨l0, j, m, jl, h⟩
+      rcases g.others xc t with h | ⟨_, l0, j, m, jl, h⟩
       · cases h.symm.trans t'; exact .inl ⟨_, rfl, s⟩
       · have e : x = q := by rw [← s, ← Option.some.inj (h.symm.trans t'), sender_deliver]
         subst e
@@ -214,26 +224,26 @@ structure Pact (Γ : Type) where
 structure Pact.Lets {Γ : Type} (P : Pact Γ) (n q : Nat) (γ : Γ) (l : List Io) : Prop where
   alone : ∀ o, ∃ γ', P.wire γ' l ∧ P.may q γ γ' ∧ P.inv q γ' o
   speaks : ∀ x o, ∃ γ', P.wire γ' (l ++ [x]) ∧ P.may q γ γ' ∧ P.inv q γ' o
-  sends : ∀ {x R j} m o, x ≠ q → x < n → P.inv x γ (some R) → 0 < R.len → j ≤ R.len → (∀ i, i < 8 * j → R.v.wr (W (R.at_ + i)) = true) → ∃ γ', P.wire γ' l ∧ P.mail q x γ γ' j m ∧ P.inv q γ' o
+  sends : ∀ {x R j} m o, x ≠ q → x < n → P.inv x γ (some R) → ¬ R.bars q → 0 < R.len → j ≤ R.len → (∀ i, i < 8 * j → R.v.wr (W (R.at_ + i)) = true) → ∃ γ', P.wire γ' l ∧ P.mail q x γ γ' j m ∧ P.inv q γ' o
   starts : ∀ {i} pc m o, i < 16 → i ≠ q → P.inv i γ none → ∃ γ', P.wire γ' l ∧ P.birth q i γ γ' pc m ∧ P.inv q γ' o
 /-- **What has to be proved of the process `q`**: its own steps, and what others may do to it.  No other program occurs here; of the process that gets a message, only its invariant -/
 structure Pact.Keeps {Γ : Type} (P : Pact Γ) (n q : Nat) : Prop where
   /-- its own steps -/
   own : ∀ {γ l T e T'}, P.wire γ l → P.inv q γ (some T) → Self q T e T' → ∃ γ', P.wire γ' (l ++ e) ∧ P.may q γ γ' ∧ P.inv q γ' T'
   /-- it sends a message, and `j` words arrive -/
-  sends : ∀ {γ l T R j} {a : Word}, P.wire γ l → P.inv q γ (some T) → T.v.calls → T.v.st.g 0 = 3 → arg T.v 5 ≠ q → arg T.v 5 < n → P.inv (arg T.v 5) γ (some R) → arg T.v 4 < 2 ^ 47 → arg T.v 4 % 8 = 0 → 0 < arg T.v 3 → arg T.v 3 ≤ R.len → a.toNat < 100 →
+  sends : ∀ {γ l T R j} {a : Word}, P.wire γ l → P.inv q γ (some T) → T.v.calls → T.v.st.g 0 = 3 → arg T.v 5 ≠ q → arg T.v 5 < n → P.inv (arg T.v 5) γ (some R) → arg T.v 4 < 2 ^ 47 → arg T.v 4 % 8 = 0 → 0 < arg T.v 3 → arg T.v 3 ≤ R.len → ¬ R.bars q → a.toNat < 100 →
     (a = 0 ∧ j = arg T.v 3 ∨ a ≠ 0 ∧ j < arg T.v 3 ∧ (T.v.rd (W (arg T.v 4 + 8 * j)) = false ∨ R.v.wr (W (R.at_ + 8 * j)) = false)) → (∀ i, i < 8 * j → T.v.rd (W (arg T.v 4 + i)) = true ∧ R.v.wr (W (R.at_ + i)) = true) →
     ∃ γ', P.wire γ' l ∧ P.mail q (arg T.v 5) γ γ' j (bytes T.v (arg T.v 4)) ∧ P.inv q γ' (some { T with v := T.v.back a })
   /-- ... or it is refused -/
-  refused : ∀ {γ l T} {a : Word}, P.wire γ l → P.inv q γ (some T) → T.v.calls → T.v.st.g 0 = 3 → (arg T.v 5 < n → ∃ o, P.inv (arg T.v 5) γ o ∧ ∀ R, o = some R → 2 ^ 47 ≤ arg T.v 4 ∨ arg T.v 4 % 8 ≠ 0 ∨ arg T.v 3 = 0 ∨ R.len < arg T.v 3) → a ≠ 0 → a.toNat < 100 →
+  refused : ∀ {γ l T} {a : Word}, P.wire γ l → P.inv q γ (some T) → T.v.calls → T.v.st.g 0 = 3 → (arg T.v 5 < n → ∃ o, P.inv (arg T.v 5) γ o ∧ ∀ R, o = some R → 2 ^ 47 ≤ arg T.v 4 ∨ arg T.v 4 % 8 ≠ 0 ∨ arg T.v 3 = 0 ∨ R.len < arg T.v 3 ∨ R.bars q) → a ≠ 0 → a.toNat < 100 →
     ∃ γ', P.wire γ' l ∧ P.may q γ γ' ∧ P.inv q γ' (some { T with v := T.v.back a })
   /-- it starts a process -/
   starts : ∀ {γ l T i}, P.wire γ l → P.inv q γ (some T) → T.v.calls → T.v.st.g 0 = 0 → i < 16 → i ≠ q → P.inv i γ none → arg T.v 5 < 2 ^ 47 → (∀ a : Word, a.toNat / 4096 = arg T.v 4 / 4096 → T.v.rd a = true) →
     ∃ γ', P.wire γ' l ∧ P.birth q i γ γ' (arg T.v 5) (bytes T.v (arg T.v 4 / 4096 * 4096)) ∧ P.inv q γ' (some { T with v := T.v.back (W i) })
   /-- if it isn't known how it goes on, it may do anything that a stranger can do.  For a program that is known there is nothing to show here -/
   stranger : ∀ {γ l T}, P.wire γ l → P.inv q γ (some T) → ¬ T.v.Known → P.Lets n q γ l
-  /-- a message comes in from `p` -/
-  receives : ∀ {p γ γ' j m R}, p ≠ q → p < n → P.mail p q γ γ' j m → P.inv q γ (some R) → 0 < R.len → j ≤ R.len → (∀ i, i < 8 * j → R.v.wr (W (R.at_ + i)) = true) → P.inv q γ' (some (R.deliver p j m))
+  /-- a message comes in from `p`, which may use the window -/
+  receives : ∀ {p γ γ' j m R}, p ≠ q → p < n → P.mail p q γ γ' j m → P.inv q γ (some R) → ¬ R.bars p → 0 < R.len → j ≤ R.len → (∀ i, i < 8 * j → R.v.wr (W (R.at_ + i)) = true) → P.inv q γ' (some (R.deliver p j m))
   /-- it is started by `p` -/
   begins : ∀ {p γ γ' pc m}, p ≠ q → p < n → P.birth p q γ γ' pc m → P.inv q γ none → P.inv q γ' (some (child pc m))
   /-- **the others do something**: that doesn't touch what is true of `q` -/
@@ -252,7 +262,7 @@ def moves (q : Nat) : Rel (Sts Γ) := fun a b => b.1 = a.1 ∧ ∃ e, b.2.1 = a.
 /-- **what the process `q` guarantees**: how its step may look to the others -/
 def guar (q : Nat) : Rel (Sts Γ) := fun a b =>
   P.may q a.1 b.1 ∧ (∀ x, x ≠ q → b.2.2 x = a.2.2 x) ∨
-  (∃ x R j m, x ≠ q ∧ a.2.2 x = some R ∧ P.mail q x a.1 b.1 j m ∧ 0 < R.len ∧ j ≤ R.len ∧ (∀ i, i < 8 * j → R.v.wr (W (R.at_ + i)) = true) ∧ b.2.2 x = some (R.deliver q j m) ∧ ∀ y, y ≠ q → y ≠ x → b.2.2 y = a.2.2 y) ∨
+  (∃ x R j m, x ≠ q ∧ a.2.2 x = some R ∧ P.mail q x a.1 b.1 j m ∧ ¬ R.bars q ∧ 0 < R.len ∧ j ≤ R.len ∧ (∀ i, i < 8 * j → R.v.wr (W (R.at_ + i)) = true) ∧ b.2.2 x = some (R.deliver q j m) ∧ ∀ y, y ≠ q → y ≠ x → b.2.2 y = a.2.2 y) ∨
   ∃ i pc m, i ≠ q ∧ a.2.2 i = none ∧ P.birth q i a.1 b.1 pc m ∧ b.2.2 i = some (child pc m) ∧ ∀ y, y ≠ q → y ≠ i → b.2.2 y = a.2.2 y
 /-- forgets the ghost state -/
 def forget : Rel (Sts Γ) := fun a b => b.2 = a.2
@@ -308,23 +318,25 @@ theorem own_step (n16 : 16 ≤ n) (K : ∀ q, q < n → P.Keeps n q) {γ l N q e
   | more t s => exact alone t (.more s)
   | opens t a b c d e => exact alone t (.opens a b c d e)
   | opens_not t a b c d e => exact alone t (.opens_not a b c d e)
-  | itself t a b c d e f g => exact alone t (.itself a b c d e f g)
+  | itself t a b c d e f g h => exact alone t (.itself a b c d e f g h)
   | starts_not t a b c d => exact alone t (.starts_not a b c d)
   | asks t a b => exact alone t (.asks a b)
+  | admits t a b => exact alone t (.admits a b)
+  | admits_not t a b c => exact alone t (.admits_not a b c)
   | quits t a b => exact alone t (.quits a b)
   | sends_not t a b c d e =>
     rw [t] at iq
     obtain ⟨γ', x, y, z⟩ := k.refused w iq a b (fun lt => ⟨_, I _ lt, fun R h => c R h⟩) d e
     rw [List.append_nil]
     exact ⟨γ', .inl ⟨y, fun x n => put_ne n⟩, x, by rw [put_same]; exact z⟩
-  | @sends T R j a t c r ne to a1 a2 a3 a4 a5 a6 a7 =>
+  | @sends T R j a t c r ne to a1 a2 a3 a4 nb a5 a6 a7 =>
     rw [t] at iq
     have iR := I _ (lt to)
     rw [to] at iR
-    obtain ⟨γ', x, y, z⟩ := k.sends w iq c r ne (lt to) iR a1 a2 a3 a4 a5 a6 a7
+    obtain ⟨γ', x, y, z⟩ := k.sends w iq c r ne (lt to) iR a1 a2 a3 a4 nb a5 a6 a7
     have jl : j ≤ R.len := by rcases a6 with h | h <;> omega
     rw [List.append_nil]
-    refine ⟨γ', .inr (.inl ⟨_, R, j, _, ne, to, y, Nat.lt_of_lt_of_le a3 a4, jl, fun i h => (a7 i h).2, put_same, fun y n m => (put_ne m).trans (put_ne n)⟩), x, ?_⟩
+    refine ⟨γ', .inr (.inl ⟨_, R, j, _, ne, to, y, nb, Nat.lt_of_lt_of_le a3 a4, jl, fun i h => (a7 i h).2, put_same, fun y n m => (put_ne m).trans (put_ne n)⟩), x, ?_⟩
     rw [put_ne (Ne.symm ne), put_same]; exact z
   | @starts T i t c r i16 no a1 a2 =>
     rw [t] at iq
@@ -354,13 +366,13 @@ theorem own_act (n16 : 16 ≤ n) (K : ∀ q, q < n → P.Keeps n q) {γ l N q e 
     rw [t] at iq
     obtain ⟨γ', a, b, c⟩ := ((K q lq).stranger w iq nk).speaks x o
     exact ⟨γ', .inl ⟨b, fun x n => put_ne n⟩, a, by rw [put_same]; exact c⟩
-  | @sends T R o x j m t nk ne to l0 jl wr =>
+  | @sends T R o x j m t nk ne to nb l0 jl wr =>
     rw [t] at iq
     have iR := I _ (lt to)
     rw [to] at iR
-    obtain ⟨γ', a, b, c⟩ := ((K q lq).stranger w iq nk).sends m o ne (lt to) iR l0 jl wr
+    obtain ⟨γ', a, b, c⟩ := ((K q lq).stranger w iq nk).sends m o ne (lt to) iR nb l0 jl wr
     rw [List.append_nil]
-    refine ⟨γ', .inr (.inl ⟨_, R, j, _, ne, to, b, l0, jl, wr, put_same, fun y n m => (put_ne m).trans (put_ne n)⟩), a, ?_⟩
+    refine ⟨γ', .inr (.inl ⟨_, R, j, _, ne, to, b, nb, l0, jl, wr, put_same, fun y n m => (put_ne m).trans (put_ne n)⟩), a, ?_⟩
     rw [put_ne (Ne.symm ne), put_same]; exact c
   | @starts T o i pc m t nk i16 no =>
     rw [t] at iq
@@ -374,11 +386,11 @@ theorem own_act (n16 : 16 ≤ n) (K : ∀ q, q < n → P.Keeps n q) {γ l N q e 
 /-- what `q` guarantees keeps the invariant of every other process -/
 theorem others_rest (K : ∀ q, q < n → P.Keeps n q) {p q : Nat} (lp : p < n) (lq : q < n) (ne : p ≠ q) {a b : Sts Γ} (g : P.guar q a b) (i : P.mine p a) : P.mine p b := by
   have k := K p lp
-  rcases g with ⟨m, h⟩ | ⟨x, R, j, m, xq, t, M, l0, jl, wr, t', h⟩ | ⟨i', pc, m, xq, t, M, t', h⟩
+  rcases g with ⟨m, h⟩ | ⟨x, R, j, m, xq, t, M, nb, l0, jl, wr, t', h⟩ | ⟨i', pc, m, xq, t, M, t', h⟩
   · show P.inv p b.1 (b.2.2 p); rw [h p ne]; exact k.rests (Ne.symm ne) lq (.inl m) i
   · show P.inv p b.1 (b.2.2 p)
     by_cases c : p = x
-    · subst c; rw [t']; exact k.receives (Ne.symm ne) lq M (t ▸ i) l0 jl wr
+    · subst c; rw [t']; exact k.receives (Ne.symm ne) lq M (t ▸ i) nb l0 jl wr
     · rw [h p ne c]; exact k.rests (Ne.symm ne) lq (.inr (.inl ⟨x, j, m, Ne.symm c, M⟩)) i
   · show P.inv p b.1 (b.2.2 p)
     by_cases c : p = i'
@@ -428,9 +440,11 @@ theorem _root_.Many.Self.step {N : Net} {q : Nat} {T : Task} {e T'} (t : N q = s
   | more s => exact .more t s
   | opens a b c d e => exact .opens t a b c d e
   | opens_not a b c d e => exact .opens_not t a b c d e
-  | itself a b c d e f g => exact .itself t a b c d e f g
+  | itself a b c d e f g h => exact .itself t a b c d e f g h
   | starts_not a b c d => exact .starts_not t a b c d
   | asks a b => exact .asks t a b
+  | admits a b => exact .admits t a b
+  | admits_not a b c => exact .admits_not t a b c
   | quits a b => exact .quits t a b
 /-- the pact that knows everything: its ghost state is the whole machine -/
 def whole (n : Nat) (N0 : Net) : Pact (List Io × Net) where
@@ -446,8 +460,8 @@ theorem whole_quiet (n16 : 16 ≤ n) {N0 N' : Net} {γ : List Io × Net} {l q} (
   have := whole_step n16 w g; rwa [List.append_nil, List.append_nil] at this
 theorem whole_keeps (n16 : 16 ≤ n) (N0 : Net) (q : Nat) : (whole n N0).Keeps n q where
   own := fun w i o => ⟨_, whole_step n16 w (.step (o.step i)), fun _ ne => put_ne ne, put_same⟩
-  sends := fun {γ l T R j a} w i c r ne _ to a1 a2 a3 a4 a5 a6 a7 =>
-    ⟨_, whole_quiet n16 w (.step (.sends i c r ne to a1 a2 a3 a4 a5 a6 a7)), ⟨⟨R, to, put_same⟩, fun _ x y => (put_ne y).trans (put_ne x)⟩, (put_ne (Ne.symm ne)).trans put_same⟩
+  sends := fun {γ l T R j a} w i c r ne _ to a1 a2 a3 a4 a5 a6 a7 a8 =>
+    ⟨_, whole_quiet n16 w (.step (.sends i c r ne to a1 a2 a3 a4 a5 a6 a7 a8)), ⟨⟨R, to, put_same⟩, fun _ x y => (put_ne y).trans (put_ne x)⟩, (put_ne (Ne.symm ne)).trans put_same⟩
   refused := fun {γ l T a} w i c r h a0 a1 =>
     ⟨_, whole_quiet n16 w (.step (.sends_not i c r (fun R to => by
       by_cases lt : arg T.v 5 < n
@@ -458,9 +472,9 @@ theorem whole_keeps (n16 : 16 ≤ n) (N0 : Net) (q : Nat) : (whole n N0).Keeps n
   stranger := fun w t nk =>
     { alone := fun o => ⟨_, whole_quiet n16 w (.alone (o := o) t nk), fun _ ne => put_ne ne, put_same⟩
       speaks := fun x o => ⟨_, whole_step n16 w (.speaks (o := o) x t nk), fun _ ne => put_ne ne, put_same⟩
-      sends := fun {x R j} m o ne _ to l0 jl wr => ⟨_, whole_quiet n16 w (.sends (o := o) (m := m) t nk ne to l0 jl wr), ⟨⟨R, to, put_same⟩, fun _ x y => (put_ne y).trans (put_ne x)⟩, (put_ne (Ne.symm ne)).trans put_same⟩
+      sends := fun {x R j} m o ne _ to nb l0 jl wr => ⟨_, whole_quiet n16 w (.sends (o := o) (m := m) t nk ne to nb l0 jl wr), ⟨⟨R, to, put_same⟩, fun _ x y => (put_ne y).trans (put_ne x)⟩, (put_ne (Ne.symm ne)).trans put_same⟩
       starts := fun pc m o i16 ne no => ⟨_, whole_quiet n16 w (.starts (o := o) (pc := pc) (m := m) t nk i16 no), ⟨put_same, fun _ x y => (put_ne y).trans (put_ne x)⟩, (put_ne (Ne.symm ne)).trans put_same⟩ }
-  receives := fun {p γ γ' j m R} _ _ M t _ _ _ => by
+  receives := fun {p γ γ' j m R} _ _ M t _ _ _ _ => by
     obtain ⟨⟨R', t', h⟩, _⟩ := M
     cases (show γ.2 q = some R from t).symm.trans t'
     exact h
@@ -501,7 +515,7 @@ theorem Self.call1 (o : Self q T e T') (c : T.v.calls) (r : T.v.st.g 0 = 1) :
   · exact ⟨a, .inr ⟨w, n, h⟩⟩
 /-- a window at a good address -/
 theorem Self.call2 (o : Self q T e T') (c : T.v.calls) (r : T.v.st.g 0 = 2) (h1 : arg T.v 5 < 2 ^ 47) (h2 : arg T.v 5 % 8 = 0) (h3 : arg T.v 4 ≤ 512) :
-    e = [] ∧ T' = some (.window (T.v.back 0) (arg T.v 5) (arg T.v 4)) := by
+    e = [] ∧ T' = some (T.opened (T.v.back 0) (arg T.v 5) (arg T.v 4)) := by
   obtain ⟨a, h⟩ := (o.step (N := fun _ => some T) rfl).call2 rfl c r h1 h2 h3
   have h := congrFun h q
   rw [put_same, put_same] at h; exact ⟨a, h⟩

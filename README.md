@@ -60,6 +60,9 @@ processes, page tables, messages, a scheduler, programs that sleep, a console an
 - a small server in Rust takes its questions in that way, and no other program in the image can silence it: whoever has
   knocked at it is on its list until it has answered him, and nobody gets there for somebody else (`src/Porter.lean`,
   `src/PorterAmong.lean`, `src/asm/KernelPorter.lean`); when the answer comes isn't proved;
+- a program can also say that only one other program may send it a message: then that one is heard at its first try, for
+  every image, however often others try, and these are told that they are refused (`src/Served.lean`,
+  `src/asm/KernelOnly.lean`); no compiled program uses this yet;
 - trusted are, among other things: the translation from rustc's MIR (`src/mir2lean.py`), the models of the processor, of
   address translation and of the serial port, which were compared with QEMU, `objdump` or a real processor, that the
   linked file contains the bytes of the theorem, which is a comparison, and the loader.

@@ -159,7 +159,7 @@ theorem Begun.pours_on (Bg : Begun cf N img p X u y t0) (h : PipeIn img) : Pours
   have Li := Bg.listens R pr S' O Ev Un
   -- what is true whenever a program runs
   have inv : ∀ {i}, (∃ x, Here u x (r i)) → ent u (procs r) i < 2 ^ 64 - 1 - (n + n1) → Many.Piped.Tells _ _ _ _ _ _ _ q' _ _ (momentAt u (r i).x.p) ∧ Many.Piped.Lit _ q' (momentAt u (r i).x.p) := fun {i} ⟨_, hx⟩ big =>
-    Bg.holds R pr S' (I := fun a => Many.Piped.Tells _ _ _ _ _ _ _ q' _ _ a ∧ Many.Piped.Lit _ q' a) ⟨i0, fun _ _ _ _ => .inl up⟩ (fun h c => ⟨Many.Piped.Tells.step X St Ro h.1 c, Many.Piped.Tells.lit X h.1 c h.2⟩) (Ev.obey O i (by omega)) (by omega) .nil (by omega) hx.1
+    Bg.holds R pr S' (I := fun a => Many.Piped.Tells _ _ _ _ _ _ _ q' _ _ a ∧ Many.Piped.Lit _ q' a) ⟨i0, fun _ _ _ _ _ => .inl up⟩ (fun h c => ⟨Many.Piped.Tells.step X St Ro h.1 c, Many.Piped.Tells.lit X h.1 c h.2⟩) (Ev.obey O i (by omega)) (by omega) .nil (by omega) hx.1
   rw [rw0, ww0] at inv
   -- the specification of the pipe is the composition
   have spec : ∀ l, ints (Guest.Pipe.onBytes (List.map MIR.Echo.conv) (Guest.Pipe.onBytes (fun l => (cook l).2) l)) = shout (ints l) := fun l => by

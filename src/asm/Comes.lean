@@ -507,9 +507,9 @@ theorem Notices.comes (No : Notices X img u t0) (S : Serves u t0) (Co : Comes u 
   have P := P.imp (P' := Elsewhere t.x.p.cr3) fun _ _ h => h.1
   obtain ⟨a, b⟩ := No.unnoticed R I P (by omega) h' c low
   exact ⟨n', k', t', P, le, h', c, a, b⟩
-/-- **A message that can be delivered arrives, on some path**: the program `q` runs and has the registers of service 3; the receiver is there, its window is large enough and it can write there; and the sender can read what it sends.  Then the machine can get to a state in which the receiver runs, for the first time since,
+/-- **A message that can be delivered arrives, on some path**: the program `q` runs and has the registers of service 3; the receiver is there, this program may use its window (service 14), which is large enough, and the receiver can write there; and the sender can read what it sends.  Then the machine can get to a state in which the receiver runs, for the first time since,
     and the processor finds the words that the sender had in the receiver's window, wherever it has the translations from -/
-theorem Serves.mail_comes (S : Serves u t0) (Co : Comes u t0) {q' : Nat} (R : RunsT u t0 n t) (h : t.x.p.prog.isSome) (w : Who u t.x.p q) (low : t.x.p.ip.toNat < 2 ^ 47) (nr : (t.x.p.st.g rax).toNat = 3) (to : (t.x.p.st.g rdi).toNat = q') (ne : q' ≠ q) (pr : Present u t.x.p q')
+theorem Serves.mail_comes (S : Serves u t0) (Co : Comes u t0) {q' : Nat} (R : RunsT u t0 n t) (h : t.x.p.prog.isSome) (w : Who u t.x.p q) (low : t.x.p.ip.toNat < 2 ^ 47) (nr : (t.x.p.st.g rax).toNat = 3) (to : (t.x.p.st.g rdi).toNat = q') (ne : q' ≠ q) (pr : Present u t.x.p q') (ad : allowed u t.x.p q' = 16 ∨ allowed u t.x.p q' = q)
     (n0 : 0 < (t.x.p.st.g rdx).toNat) (n1 : (t.x.p.st.g rdx).toNat ≤ winLen u t.x.p q') (al : (t.x.p.st.g rsi).toNat % 8 = 0) (hv : (t.x.p.st.g rsi).toNat < 2 ^ 47) (rd : ∀ i, i < (t.x.p.st.g rdx).toNat → sight u t.x.p q ((t.x.p.st.g rsi).toNat + 8 * i) ≠ none)
     (wr : ∀ i, i < (t.x.p.st.g rdx).toNat → sight u t.x.p q' (winAt u t.x.p q' + 8 * i) .write ≠ none) (big : n + 17 < 2 ^ 64) :
     ∃ n' k' t', Passes u (Idle u (· = q')) t n' k' t' ∧ n' ≤ 17 ∧ t'.x.p.prog.isSome ∧ Who u t'.x.p q' ∧
@@ -519,7 +519,7 @@ theorem Serves.mail_comes (S : Serves u t0) (Co : Comes u t0) {q' : Nat} (R : Ru
   have n6 : t.x.p.st.g rax ≠ 6 := fun e => by rw [e] at nr; cases nr
   obtain ⟨n1', k1', ta, P1, le1, ha⟩ := Co.answered R I pr (.inr ⟨low, .inr ⟨rfl, n6⟩⟩) (by omega)
   have As : ∀ Q, Asked u t0 t ta q 3 Q := fun Q => ⟨n, t1, n1', k1', R, I, P1.imp fun _ _ h => h.elim, by omega, ha, w, low, nr⟩
-  have ok := S.arrives (As _) to ne pr n0 n1 al hv rd wr
+  have ok := S.arrives (As _) to ne pr ad n0 n1 al hv rd wr
   have pa := (S.delivers (As _) to ne ok).2.1
   obtain ⟨n2, k2, t', P2, le2, h', _, w'⟩ := Co.reaches (P1.runs R1) ha pa (by omega)
   have P2 := P2.imp (P' := Idle u (· = q')) fun _ _ h => h.2

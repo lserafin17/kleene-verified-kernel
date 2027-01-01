@@ -231,6 +231,27 @@ for _ in range(250):
 for _ in range(250):
     W = lambda: C([0, 1, 1 | N(2**16) << 40, 1 | N(2**16) << 40, 1 | N(2**16) << 40 | 1 << 34, 1 | N(2**16) << 40 | 1 << 33, 1 | N(2**56), N(2**56), U()])
     o = [f'k 0 {N(16)}'] + [f'k {1 + i} {W()}' for i in range(16)] + [f't {i} {C([0, 1 + N(256), 1 + N(256)])}' for i in range(16)] + [f't {32 + i} {C([0, 1, 2, 512])}' for i in range(16)] + ['C 4096'] + [f'R {i} {N(2**47)}' for i in range(18)]
-    out.append(' '.join(o + sum((C([call(12, N(17), U()), call(12, N(16)), call(12, U()), call(13), call(13), call(14), call(10), call(9), call(11), call(2, 8 * N(2**44), N(514)), call(3, N(17), 8 * N(2**44), C([0, 1, 2])), call(6), ['T 1'], ['T 3']]) for _ in range(C([1, 2, 8]))), [])))
+    out.append(' '.join(o + sum((C([call(12, N(17), U()), call(12, N(16)), call(12, U()), call(13), call(13), call(15), call(10), call(9), call(11), call(2, 8 * N(2**44), N(514)), call(3, N(17), 8 * N(2**44), C([0, 1, 2])), call(6), ['T 1'], ['T 3']]) for _ in range(C([1, 2, 8]))), [])))
+# programs that say who may use their windows (14), and send messages, open windows, knock, end, and start others whose numbers were used before, in between
+for _ in range(300):
+    pc = N(2**35) << 12; o = [f'B {pc}'] + call(1, 1 << 30, 1); n = 1
+    for _ in range(C([8, 30, 120])):
+        r = R()
+        if r < .14 and n < 16: o += call(0, N(2**35) << 12, pc); n += 1
+        elif r < .18: o += C([call(6), ['T 14']]); n = max(n - 1, 1)
+        elif r < .26: o += call(1, 1 << 30, 1)
+        elif r < .42: o += call(14, C([N(n + 1), N(n + 1), N(17), 16, U()]), U(), U())
+        elif r < .56: o += call(2, (1 << 30) + 8 * N(512), C([1, 1, 2, 0]))
+        elif r < .84: o += call(3, C([N(n + 1), N(n + 1), N(17)]), (1 << 30) + 8 * N(512), C([1, 1, 2, 0]))
+        elif r < .88: o += call(11)
+        elif r < .92: o += call(C([12, 13]), N(n + 1))
+        elif r < .94: o += call(10)
+        else: o += C([['T 1'], ['T 3']]) * N(6)
+    out.append(' '.join(o + (call(3, N(n + 1), 1 << 30, 1) + call(11) + ['T 1']) * 3))
+# any words in `ready`, for the services 14 and 3 and those that change the same words
+for _ in range(300):
+    W = lambda: C([0, 1, 1 | (16 + N(16)) << 56, 1 | (16 + N(16)) << 56, 1 | (16 + N(16)) << 56 | N(2**16) << 40, 1 | (16 + N(16)) << 56 | (16 + N(16)) << 35, 1 | (16 + N(16)) << 56 | 1 << C([33, 34]), 1 | N(2**61), N(2**61), U()])
+    o = [f'k 0 {N(16)}'] + [f'k {1 + i} {W()}' for i in range(16)] + [f't {i} {C([0, 1 + N(256), 1 + N(256)])}' for i in range(16)] + [f't {32 + i} {C([0, 1, 2, 512])}' for i in range(16)] + ['C 4096'] + [f'R {i} {N(2**47)}' for i in range(18)]
+    out.append(' '.join(o + sum((C([call(14, N(17), U()), call(14, N(16)), call(14, U()), call(3, N(17), 8 * N(2**44), C([0, 1, 2])), call(3, N(16), 8 * N(2**44), 1), call(3, N(16), 8 * N(2**44), 1), call(15), call(13), call(12, N(16)), call(11), call(10), call(9), call(2, 8 * N(2**44), N(514)), call(6), ['T 1'], ['T 3']]) for _ in range(C([1, 2, 8]))), [])))
 wrap = lambda l: ' '.join(str(int(x) % 2**64) if x.isdigit() else x for x in l.split())     # an address plus something may be too large for a usize
 open('inputs10.txt', 'w').write('\n'.join(map(wrap, out)) + '\n')

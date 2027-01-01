@@ -179,8 +179,8 @@ theorem Begun.call_change (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) 
     exact absurd (show netAt u t.x.p x = none from hx) (by rw [netAt_some this]; nofun)
   · show count u t'.x.p q ≤ count u t.x.p q
     rw [Sh'.num_ w.1, cn w.1]
-    have nr : t.x.p.st.g 0 = 0 ∨ t.x.p.st.g 0 = 2 ∨ t.x.p.st.g 0 = 3 ∨ t.x.p.st.g 0 = 7 ∨ t.x.p.st.g 0 = 8 ∨ t.x.p.st.g 0 = 10 ∨ t.x.p.st.g 0 = 11 ∨ t.x.p.st.g 0 = 12 ∨ t.x.p.st.g 0 = 13 := nr
-    exact b2 (by rw [r0]; rcases nr with h | h | h | h | h | h | h | h | h <;> rw [h] <;> decide)
+    have nr : t.x.p.st.g 0 = 0 ∨ t.x.p.st.g 0 = 2 ∨ t.x.p.st.g 0 = 3 ∨ t.x.p.st.g 0 = 7 ∨ t.x.p.st.g 0 = 8 ∨ t.x.p.st.g 0 = 10 ∨ t.x.p.st.g 0 = 11 ∨ t.x.p.st.g 0 = 12 ∨ t.x.p.st.g 0 = 13 ∨ t.x.p.st.g 0 = 14 := nr
+    exact b2 (by rw [r0]; rcases nr with h | h | h | h | h | h | h | h | h | h <;> rw [h] <;> decide)
   · have g1 : t.x.p.st.g 0 = 1 := g1
     have m0 : m.r 0 = 1 := by rw [r0, g1]; rfl
     obtain ⟨xa, x1, x2, x3⟩ := near

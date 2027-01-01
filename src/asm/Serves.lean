@@ -50,7 +50,9 @@ def winLen (u : ULay) (b : Proc) (q : Nat) : Nat := kword u b (131108 + q)
 /-- **who has used its window since it has opened it**: the number of a process, or 16: nobody.  The kernel has that in five bits of its word about the process -/
 def signer (u : ULay) (b : Proc) (q : Nat) : Nat := Trap.author (kword u b (131125 + q))
 /-- **who has knocked at it** since it has asked the last time: bit `c` stands for the process `c`.  The kernel has that in 16 bits of its word about the process -/
-def knockers (u : ULay) (b : Proc) (q : Nat) : Nat := kword u b (131125 + q) >>> 40
+def knockers (u : ULay) (b : Proc) (q : Nat) : Nat := Trap.named (kword u b (131125 + q))
+/-- **who may use its window**: the number of the only process that may, or 16: everybody.  The kernel has that in the last bits of its word about the process -/
+def allowed (u : ULay) (b : Proc) (q : Nat) : Nat := Trap.warden (kword u b (131125 + q))
 def count (u : ULay) (b : Proc) (q : Nat) : Nat := kword u b (131447 + q)
 /-- none of the processes in `Q` runs.  (A condition on the step from `b` to `b'`, if a program runs in `b`) -/
 def Idle (u : ULay) (Q : Nat → Prop) (b _ : Proc) : Prop := ∀ q, Q q → ¬ Who u b q
@@ -74,6 +76,7 @@ structure Shown (u : ULay) (b : Proc) (m : Trap.Mach) : Prop where
   num_ : ∀ {q}, q < 16 → count u b q = Trap.frames 0 m.h q
   who_ : ∀ {q}, q < 16 → signer u b q = Trap.writer 0 m.h q
   calls_ : ∀ {q}, q < 16 → knockers u b q = Trap.callers 0 m.h q
+  may_ : ∀ {q}, q < 16 → allowed u b q = Trap.keeper 0 m.h q
 theorem Mirror.shown {X : X86.PMem} {u : ULay} {b : Proc} {f : Word} {c : Cpu} {m : Trap.Mach} {H0 : FailKAT.Heap MIR.Val} (M : Mirror X u b f c) (F : Trap.Entry.Fine 0 X H0 c m) (h : b.prog = some f) : Shown u b m := by
   have eh : m.h = c.h := F.shows.h
   have w : ∀ i j, i < 131463 → i = j → kword u b i = num m.h j := fun i j hi e => by subst e; rw [eh]; have := M.same.words i hi; rwa [Nat.zero_add] at this
@@ -102,7 +105,7 @@ theorem Mirror.shown {X : X86.PMem} {u : ULay} {b : Proc} {f : Word} {c : Cpu} {
     constructor
     · intro e; have := congrArg BitVec.toNat e; rw [OneCpu.W_nat (small q l), hc] at this; omega
     · intro e; exact BitVec.eq_of_toNat_eq (by rw [OneCpu.W_nat (small q l), hc, e])
-  refine ⟨lv, fun q => ?_, fun {q i} l hi => ?_, cpu, fun {q} l va a => ?_, fun {q va} l hv => ?_, fun {q} hq => w _ _ (by omega) (by omega), fun {q} hq => w _ _ (by omega) (by omega), fun {q} hq => w _ _ (by omega) (by omega), fun {q} hq => congrArg Trap.author (w _ _ (by omega) (by omega)), fun {q} hq => congrArg (· >>> 40) (w _ _ (by omega) (by omega))⟩
+  refine ⟨lv, fun q => ?_, fun {q i} l hi => ?_, cpu, fun {q} l va a => ?_, fun {q va} l hv => ?_, fun {q} hq => w _ _ (by omega) (by omega), fun {q} hq => w _ _ (by omega) (by omega), fun {q} hq => w _ _ (by omega) (by omega), fun {q} hq => congrArg Trap.author (w _ _ (by omega) (by omega)), fun {q} hq => congrArg Trap.named (w _ _ (by omega) (by omega)), fun {q} hq => congrArg Trap.warden (w _ _ (by omega) (by omega))⟩
   · constructor
     · intro ⟨a, x, e⟩
       rw [hc, c3 q a] at e
@@ -140,6 +143,15 @@ theorem Begun.rests_ (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (P : 
   obtain ⟨⟨m1, l, o, s0, c, w, s0', c', Hs, P, M, M', _⟩, _, _⟩ := Bg.later means_idle R P big ef ef'
   obtain ⟨_, m, F, _⟩ := OneCpu.user_known Hs M.user
   obtain ⟨m', F', A⟩ := Trap.Entry.UserCode.user_rests Hs F M.user P.along M'.user
+  exact ⟨m, m', M.shown F ef, F.reached, M'.shown F' ef', A⟩
+/-- ... and while neither of the two runs, the one waits for the other -/
+theorem Begun.waits_ (Bg : Begun cf N img p X u y t0) {q c : Nat} (R : RunsT u t0 n t) (P : Passes u (Idle u (fun x => x = q ∨ x = c)) t n' k' t') (big : n + n' < 2 ^ 64) (h : t.x.p.prog.isSome) (h' : t'.x.p.prog.isSome) :
+    ∃ m m', Shown u t.x.p m ∧ Trap.Reached 0 X (Trap.image 0 img) m ∧ Shown u t'.x.p m' ∧ Trap.Expects 0 q c m m' := by
+  obtain ⟨f, ef⟩ := Option.isSome_iff_exists.1 h
+  obtain ⟨f', ef'⟩ := Option.isSome_iff_exists.1 h'
+  obtain ⟨⟨m1, l, o, s0, c, w, s0', c', Hs, P, M, M', _⟩, _, _⟩ := Bg.later means_idle R P big ef ef'
+  obtain ⟨_, m, F, _⟩ := OneCpu.user_known Hs M.user
+  obtain ⟨m', F', A⟩ := Trap.Entry.UserCode.user_waits Hs F M.user P.along M'.user
   exact ⟨m, m', M.shown F ef, F.reached, M'.shown F' ef', A⟩
 /-- **A call**: `trap` has run once for it, with the registers that the program had, and since then the processes that haven't run have done nothing -/
 theorem Begun.asked (Bg : Begun cf N img p X u y t0) {q nr : Nat} (A : Asked u t0 t t' q nr Q) (n8 : nr ≠ 8) :
@@ -206,9 +218,20 @@ structure Serves (u : ULay) (t0 : TFull) : Prop where
     Present u t.x.p q' ∧ Present u t'.x.p q' ∧ 0 < (t.x.p.st.g rdx).toNat ∧ (t.x.p.st.g rdx).toNat ≤ winLen u t.x.p q' ∧ winLen u t'.x.p q' = 0 ∧
     (∀ i, i < (t.x.p.st.g rdx).toNat → sight u t.x.p q ((t.x.p.st.g rsi).toNat + 8 * i) ≠ none ∧ sight u t'.x.p q' (winAt u t.x.p q' + 8 * i) = sight u t.x.p q ((t.x.p.st.g rsi).toNat + 8 * i)) ∧
     (∀ va a, Outside (winAt u t.x.p q') (t.x.p.st.g rdx).toNat va → sight u t'.x.p q' va a = sight u t.x.p q' va a) ∧ ∀ i, i < 18 → regOf u t'.x.p q' i = regOf u t.x.p q' i
-  /-- **A message that can be delivered is**: the receiver is there, its window is large enough and it can write there, and the sender can read what it sends.  Then the answer is 0 -/
-  arrives : ∀ {t t' q q'}, Asked u t0 t t' q 3 (· = q) → (t.x.p.st.g rdi).toNat = q' → q' ≠ q → Present u t.x.p q' → 0 < (t.x.p.st.g rdx).toNat → (t.x.p.st.g rdx).toNat ≤ winLen u t.x.p q' → (t.x.p.st.g rsi).toNat % 8 = 0 → (t.x.p.st.g rsi).toNat < 2 ^ 47 →
+  /-- **A message that can be delivered is**: the receiver is there, this program may use its window (service 14), which is large enough, and the receiver can write there, and the sender can read what it sends.  Then the answer is 0 -/
+  arrives : ∀ {t t' q q'}, Asked u t0 t t' q 3 (· = q) → (t.x.p.st.g rdi).toNat = q' → q' ≠ q → Present u t.x.p q' → allowed u t.x.p q' = 16 ∨ allowed u t.x.p q' = q → 0 < (t.x.p.st.g rdx).toNat → (t.x.p.st.g rdx).toNat ≤ winLen u t.x.p q' → (t.x.p.st.g rsi).toNat % 8 = 0 → (t.x.p.st.g rsi).toNat < 2 ^ 47 →
     (∀ i, i < (t.x.p.st.g rdx).toNat → sight u t.x.p q ((t.x.p.st.g rsi).toNat + 8 * i) ≠ none) → (∀ i, i < (t.x.p.st.g rdx).toNat → sight u t.x.p q' (winAt u t.x.p q' + 8 * i) .write ≠ none) → regOf u t'.x.p q 0 = 0
+  /-- **14, who may use its window**: from now on only the process with the number in rdi, or everybody if that is 16 or more.  The answer is 0, and the kernel's note says so; or it is 4, if there is no such process, and then the note is as it was.  Nothing else has changed -/
+  admits : ∀ {t t' q}, Asked u t0 t t' q 14 (· = q) →
+    (16 ≤ (t.x.p.st.g rdi).toNat ∨ Present u t.x.p (t.x.p.st.g rdi).toNat → regOf u t'.x.p q 0 = 0 ∧ allowed u t'.x.p q = min (t.x.p.st.g rdi).toNat 16) ∧
+    (¬ (16 ≤ (t.x.p.st.g rdi).toNat ∨ Present u t.x.p (t.x.p.st.g rdi).toNat) → regOf u t'.x.p q 0 = 4 ∧ allowed u t'.x.p q = allowed u t.x.p q) ∧ ∀ va a, Beside u t.x.p q va → sight u t'.x.p q va a = sight u t.x.p q va a
+  /-- **... and no other program can change that**: as long as the process doesn't run, the note stays -/
+  admitted : ∀ {n t n' k' t' q}, RunsT u t0 n t → Passes u (Idle u (· = q)) t n' k' t' → n + n' < 2 ^ 64 → t.x.p.prog.isSome → t'.x.p.prog.isSome → Present u t.x.p q → allowed u t'.x.p q = allowed u t.x.p q
+  /-- **A message from a program that may not use the window is refused**, with the answer 5, whatever the message is, and whether the window is open or not -/
+  refuses : ∀ {t t' q q'}, Asked u t0 t t' q 3 (· = q) → (t.x.p.st.g rdi).toNat = q' → Present u t.x.p q' → allowed u t.x.p q' ≠ 16 → allowed u t.x.p q' ≠ q → regOf u t'.x.p q 0 = 5
+  /-- **So the window is kept for the one that may use it**: as long as neither this one, `c`, nor the process `q` itself runs, the window of `q` is where it was and as large as it was, **whatever all others do and however often they try** -/
+  kept : ∀ {n t n' k' t' q c}, RunsT u t0 n t → Passes u (Idle u (fun x => x = q ∨ x = c)) t n' k' t' → n + n' < 2 ^ 64 → t.x.p.prog.isSome → t'.x.p.prog.isSome → Present u t.x.p q → allowed u t.x.p q = c → c < 16 →
+    winAt u t'.x.p q = winAt u t.x.p q ∧ winLen u t'.x.p q = winLen u t.x.p q
   /-- **11, who has sent it**: the answer is the kernel's note about the window, and nothing else has changed -/
   tells : ∀ {t t' q}, Asked u t0 t t' q 11 (· = q) → regOf u t'.x.p q 0 = signer u t.x.p q ∧ signer u t.x.p q ≤ 16 ∧ ∀ va a, Beside u t.x.p q va → sight u t'.x.p q va a = sight u t.x.p q va a
   /-- **This note is right, whatever the message says**: the program `q` has sent a message, or a part of it, and neither of the two has run since; then the note about the receiver is `q` -/
@@ -330,7 +353,7 @@ theorem Begun.serves (Bg : Begun cf N img p X u y t0) : Serves u t0 where
     refine ⟨(Sh.there _).2 l, b1, n0, by rw [Sh.len l.1]; exact n1, b4.elim id id, fun i hi => ?_, fun va a o => ?_, fun i hi => (b2 i hi).trans ((g i hi).trans (Sh.regs l hi).symm)⟩
     · rw [Sh.sees_ r.1, Sh.at_ l.1, b7 _ _ (Trap.outside_closed _ _)]; exact w i hi
     · rw [b7 _ _ (Trap.outside_closed _ _), Sh.sees_ l]; exact v va a (by rw [← Sh.at_ l.1]; exact o)
-  arrives := fun {t t' q q'} A to ne pr n0 n1 al hv rd wr => by
+  arrives := fun {t t' q q'} A to ne pr ad n0 n1 al hv rd wr => by
     obtain ⟨m, m1, m', Sh, Rc, r, low, nr, st, Sh', Aw⟩ := Bg.asked A (by decide)
     have l1 := (Trap.trap_keeps Rc r.1 (.inr (Trap.goes_on low (by omega))) st).1
     rw [(Sh'.stays (Rc.next st) l1 (Aw q rfl)).2.1 0 (by decide)]
@@ -341,7 +364,40 @@ theorem Begun.serves (Bg : Begun cf N img p X u y t0) : Serves u t0 where
     rw [Sh.reg rsi] at al hv rd
     rw [Sh.len l.1] at n1
     rw [Sh.at_ l.1] at wr
-    exact Trap.sends_works Rc r low st nr ne l n0 n1 al hv (fun i hi => Sh.sees_ r.1 _ _ ▸ rd i hi) fun i hi => Sh.sees_ l _ _ ▸ wr i hi
+    rw [Sh.may_ l.1] at ad
+    exact Trap.sends_works Rc r low st nr ne l n0 n1 al hv (fun i hi => Sh.sees_ r.1 _ _ ▸ rd i hi) (fun i hi => Sh.sees_ l _ _ ▸ wr i hi) fun b => ad.elim b.2.1 b.2.2
+  admits := fun {t t' q} A => by
+    obtain ⟨m, m1, m', Sh, Rc, r, low, nr, st, Sh', Aw⟩ := Bg.asked A (by decide)
+    have l1 := (Trap.trap_keeps Rc r.1 (.inr (Trap.goes_on low (by omega))) st).1
+    obtain ⟨_, g, _, _, _, _, v⟩ := Sh'.stays (Rc.next st) l1 (Aw q rfl)
+    obtain ⟨a1, a2, _, _, k⟩ := Trap.call_admits Rc r low st nr
+    obtain ⟨_, k1, k2, k3⟩ := (k q).2 r.1
+    have nE := Trap.goes_on (r := m.r) low (by omega)
+    have nq : ¬ Trap.Quits 0 q m (.trap 0) := fun ⟨_, w, e, E⟩ => nE ((show w = 0 by injection e with e; exact e.symm) ▸ E)
+    obtain ⟨b1, b2⟩ := Trap.keeper_step Rc r.1 st nq
+    rw [g 0 (by decide), Sh.reg rdi, Sh'.may_ r.1.1, Trap.away_keeper (Rc.next st) l1 (Aw q rfl), Sh.may_ r.1.1, Sh.there]
+    exact ⟨fun h => ⟨a1 h, b1 _ ⟨rfl, r, nr, rfl, low, a1 h⟩⟩, fun h => ⟨a2 h, b2 fun c M => by have := M.2.2.2.2.2.symm.trans (a2 h); cases this⟩, fun va a o => by
+      rw [v va a (by rw [show Trap.buf 0 m1.h q = Trap.buf 0 m.h q from k1, show Trap.len 0 m1.h q = Trap.len 0 m.h q from k2, ← Sh.at_ r.1.1, ← Sh.len r.1.1]; exact o), k3, Sh.sees_ r.1]⟩
+  admitted := fun {n t n' k' t' q} R P big h h' pr => by
+    obtain ⟨m, m', Sh, Rc, Sh', A⟩ := Bg.rests_ R P big h h'
+    have l := (Sh.there q).1 pr
+    rw [Sh'.may_ l.1, Sh.may_ l.1]
+    exact Trap.away_keeper Rc l (A q rfl)
+  refuses := fun {t t' q q'} A to pr n1 n2 => by
+    obtain ⟨m, m1, m', Sh, Rc, r, low, nr, st, Sh', Aw⟩ := Bg.asked A (by decide)
+    have l1 := (Trap.trap_keeps Rc r.1 (.inr (Trap.goes_on low (by omega))) st).1
+    rw [(Sh'.stays (Rc.next st) l1 (Aw q rfl)).2.1 0 (by decide)]
+    have to : m.r 5 = q' := (Sh.reg rdi).symm.trans to
+    subst to
+    have l := (Sh.there _).1 pr
+    rw [Sh.may_ l.1] at n1 n2
+    exact (Trap.call_refused Rc r low st nr ⟨l.1, n1, n2⟩).1
+  kept := fun {n t n' k' t' q c} R P big h h' pr al hc => by
+    obtain ⟨m, m', Sh, Rc, Sh', A⟩ := Bg.waits_ R P big h h'
+    have l := (Sh.there q).1 pr
+    rw [Sh.may_ l.1] at al
+    obtain ⟨_, _, _, a, b⟩ := Trap.stays_open A Rc l hc al
+    exact ⟨(Sh'.at_ l.1).trans (a.trans (Sh.at_ l.1).symm), (Sh'.len l.1).trans (b.trans (Sh.len l.1).symm)⟩
   tells := fun {t t' q} A => by
     obtain ⟨m, m1, m', Sh, Rc, r, low, nr, st, Sh', Aw⟩ := Bg.asked A (by decide)
     have l1 := (Trap.trap_keeps Rc r.1 (.inr (Trap.goes_on low (by omega))) st).1

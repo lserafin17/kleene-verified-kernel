@@ -5,11 +5,11 @@
   Trap.lean has the most important parts: `call_maps`, `call_delivers`, `call_publishes`, `call_starts`.  They say what is new; not for each of them what stays, and what happens when the answer isn't 0.  And they speak about the moment when `trap` returns;
   a program sees the state in which it runs again, or in which the receiver of its message or the process that it has started runs for the first time.  Here is what is needed for that, on the machine of UserCode.lean and on bytes.
 
-    Part 1  each service, with all that stays (`maps_all`, `publishes_all`, `opens_all`, `sends_all`, `sends_works`, `launches_all`)
+    Part 1  each service, with all that stays (`maps_all`, `publishes_all`, `opens_all`, `sends_all`, `sends_works`, `launches_all`); and a window for one process only, whose message arrives at its first try (`heard_at_last`)
     Part 2  what stays of a process that does nothing: its window too (`away_window`)
-    Part 3  paths of the machine of UserCode.lean on which some processes don't run, from a call of the kernel on, or from any moment (`user_called`, `user_rests`)
+    Part 3  paths of the machine of UserCode.lean on which some processes don't run, from a call of the kernel on, or from any moment (`user_called`, `user_rests`, `user_waits`)
     Part 4  the page tables of any process, not only of the one that runs, as bytes (`sight_same`, `lacks_same`)
-    Part 5  an example: in the running system there are states with all the hypotheses of `sends_works`, and the word arrives (`message_there`); then the other one learns who has sent it (`sender_there`); and a knock arrives (`knocker_there`)
+    Part 5  an example: in the running system there are states with all the hypotheses of `sends_works`, and the word arrives (`message_there`), also in a window that only the sender may use (`admitted_there`); then the other one learns who has sent it (`sender_there`); and a knock arrives (`knocker_there`)
 
   asm/Serves.lean carries all this to the kernel in the finished file.
 -/
@@ -179,8 +179,15 @@ theorem sends_all (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 <
     (reg p s' q 0 = 0 → live p s.h (s.r 5) ∧ live p s'.h (s.r 5) ∧ 0 < s.r 3 ∧ s.r 3 ≤ len p s.h (s.r 5) ∧ len p s'.h (s.r 5) = 0 ∧
       (∀ i, i < s.r 3 → sees p s q (s.r 4 + 8 * i) ≠ none ∧ sees p s' (s.r 5) (buf p s.h (s.r 5) + 8 * i) = sees p s q (s.r 4 + 8 * i)) ∧
       (∀ va a, Outside (buf p s.h (s.r 5)) (s.r 3) va → sees p s' (s.r 5) va a = sees p s (s.r 5) va a) ∧ ∀ i, i < 18 → reg p s' (s.r 5) i = reg p s (s.r 5) i) := by
+  by_cases b : Refused p s q (s.r 5)
+  · -- it is refused, since the receiver takes messages from somebody else only
+    obtain ⟨e, _, _, k⟩ := call_refused R r low H nr b
+    obtain ⟨S, K, I, _⟩ := R.inv
+    obtain ⟨K1, n, I', _⟩ := I.refuses r low H nr b
+    unfold buf len
+    exact ⟨((k q).2 r.1).2.2.2, fun q' h _ => ⟨(I'.sys.buf h).trans (I.sys.buf h).symm, (I'.sys.len h).trans (I.sys.len h).symm⟩, fun h => by omega⟩
   obtain ⟨S, K, I, _⟩ := R.inv
-  obtain ⟨S', K1, n, I', eX, l, _, A, _⟩ := I.served r low (by omega) H
+  obtain ⟨S', K1, n, I', eX, l, _, A, _⟩ := I.served r low (by omega) H fun _ => b
   obtain ⟨T, G⟩ := I.sys.good
   rw [nr] at A
   have l' := (A.live l).1
@@ -215,11 +222,12 @@ theorem sends_all (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 <
         exact Rd _ (T.space _ lt) va a (.inr fun i hi => by unfold Outside at o; omega)
       · have nr : ¬ Running p s (s.r 5) := fun h => ne ((I.running_iff.1 h).2.symm.trans (I.running_iff.1 r).2)
         exact (undisturbed R (I.live.2 lt) (.cons H (.inl nr) .nil)).2.2.1 i hi
-/-- **A message that can be delivered is**: the receiver is there, its window is large enough, and it can write there; the sender can read all of the message, which has at least one word and begins at an address divisible by 8.  Then the answer is 0. -/
+/-- **A message that can be delivered is**: the receiver is there and doesn't take messages from somebody else only (`Refused`), its window is large enough, and it can write there; the sender can read all of the message, which has at least one word and begins at an address divisible by 8.  Then the answer is 0. -/
 theorem sends_works (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 < 2 ^ 47) (H : Step p s (.trap 0) s') (nr : s.r 0 = 3) (ne : s.r 5 ≠ q) (lt : live p s.h (s.r 5)) (n0 : 0 < s.r 3) (n1 : s.r 3 ≤ len p s.h (s.r 5))
-    (al : s.r 4 % 8 = 0) (hv : s.r 4 < 2 ^ 47) (rd : ∀ i, i < s.r 3 → sees p s q (s.r 4 + 8 * i) ≠ none) (wr : ∀ i, i < s.r 3 → sees p s (s.r 5) (buf p s.h (s.r 5) + 8 * i) .write ≠ none) : reg p s' q 0 = 0 := by
+    (al : s.r 4 % 8 = 0) (hv : s.r 4 < 2 ^ 47) (rd : ∀ i, i < s.r 3 → sees p s q (s.r 4 + 8 * i) ≠ none) (wr : ∀ i, i < s.r 3 → sees p s (s.r 5) (buf p s.h (s.r 5) + 8 * i) .write ≠ none)
+    (ad : ¬ Refused p s q (s.r 5)) : reg p s' q 0 = 0 := by
   obtain ⟨S, K, I, _⟩ := R.inv
-  obtain ⟨S', K1, n, I', eX, l, _, A, _⟩ := I.served r low (by omega) H
+  obtain ⟨S', K1, n, I', eX, l, _, A, _⟩ := I.served r low (by omega) H fun _ => ad
   obtain ⟨T, G⟩ := I.sys.good
   rw [nr] at A
   have A : Sent S q _ _ _ _ S' := A.served (.inl (by decide))
@@ -249,6 +257,21 @@ theorem sends_works (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16
       rw [em, us _ (T.space _ lt)] at h
       refine absurd ?_ h0
       unfold St.view uread; rw [h]; rfl
+/-- **Whoever is waited for is heard**, whatever all others do.  Process `q` has said that only process `c` may use its window (from `s0` to `s1`), and has opened it later (from `s2` to `s3`).  Then anything happens: the others may send to `q` as often and as fast as they can; but `q` doesn't end, doesn't open its window anew,
+    and says nothing else about who may use it, and `c` hasn't used it (`Expects`).  Now `c` sends a message that isn't longer than the window, and can be read where it is and written where it goes.  The answer is 0: it has arrived, at the first try -/
+theorem heard_at_last {s0 s1 s2 s3 : Mach} (R : Reached p X H0 s0) {q c} (ne : q ≠ c) (hc : c < 16) (H1 : Step p s0 (.trap 0) s1) (M : Admits p q c s0 (.trap 0) s1) (W1 : Unadmitted p q s1 s2) (H2 : Step p s2 (.trap 0) s3)
+    (O : Opens p q s2 (.trap 0) s3) (W : Expects p q c s3 s) (r : Running p s c) (low : s.r 16 < 2 ^ 47) (H : Step p s (.trap 0) s') (nr : s.r 0 = 3) (to : s.r 5 = q) (n0 : 0 < s.r 3) (n1 : s.r 3 ≤ s2.r 4) (al : s.r 4 % 8 = 0) (hv : s.r 4 < 2 ^ 47)
+    (rd : ∀ i, i < s.r 3 → sees p s c (s.r 4 + 8 * i) ≠ none) (wr : ∀ i, i < s.r 3 → sees p s q (s2.r 5 + 8 * i) .write ≠ none) : reg p s' c 0 = 0 := by
+  have lq := M.2.1.1
+  obtain ⟨R2, l2, k2⟩ := W1.keeps (R.next H1) (ends_itself R lq H1 M.stays).1
+  have k2 := k2.trans ((keeper_step R lq H1 M.stays).1 c M)
+  have k3 := ((keeper_step R2 l2 H2 O.stays).2 fun c' M' => by have := M'.2.2.1; have := O.2.2.1; omega).trans k2
+  obtain ⟨_, b2, _⟩ := opens_all R2 O.2.1 O.2.2.2.1 H2 O.2.2.1
+  obtain ⟨b, z⟩ := b2 O.2.2.2.2
+  obtain ⟨R3, l, k, b', z'⟩ := stays_open W (R2.next H2) (ends_itself R2 l2 H2 O.stays).1 hc k3
+  have b : buf p s.h q = s2.r 5 := b'.trans b
+  have z : len p s.h q = s2.r 4 := z'.trans z
+  exact sends_works R3 r low H nr (by rw [to]; exact ne) (by rw [to]; exact l) n0 (by rw [to, z]; exact n1) al hv rd (by rw [to, b]; exact wr) fun h => h.2.2 (by rw [to]; exact k)
 /-- **Service 0, a new process**: `call_starts` says what it is; its window is closed.  For the caller everything is as it was, whatever the answer is, and no window changes. -/
 theorem launches_all (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 < 2 ^ 47) (H : Step p s (.trap 0) s') (nr : s.r 0 = 0) :
     (∀ va a, sees p s' q va a = sees p s q va a) ∧ (∀ q', q' < 16 → buf p s'.h q' = buf p s.h q' ∧ len p s'.h q' = len p s.h q') ∧ (reg p s' q 0 < 16 → len p s'.h (reg p s' q 0) = 0) := by
@@ -321,6 +344,23 @@ theorem away_callers (R : Reached p X H0 s) {q c : Nat} (l : live p s.h q) (hc :
     by_cases k : Knocks p c q s a
     · exact h1 k
     · exact (h2 k nH).trans b
+/-- a process that does nothing neither ends nor calls the kernel -/
+theorem idle_calls {q a} (n : ¬ Running p s q ∨ Beat a ∧ s.r 16 < 2 ^ 47) : ¬ Quits p q s a ∧ (Running p s q → a ≠ .trap 0) := by
+  have no : Running p s q → a ≠ .trap 0 ∧ ∀ why, a = .trap why → ¬ Ended why s.r := fun r => by
+    obtain ⟨b, lo⟩ := n.resolve_left fun h => h r
+    exact ⟨fun e => by subst e; exact absurd (beat_iff.1 b) (by decide), fun why e => by subst e; exact tick ⟨beat_iff.1 b, lo⟩⟩
+  exact ⟨fun ⟨r, w, e, E⟩ => (no r).2 w e E, fun r => (no r).1⟩
+/-- **Who may use its window, only the process itself changes**: as long as it doesn't run, whatever the others do, it is as it was -/
+theorem away_keeper (R : Reached p X H0 s) {q : Nat} (l : live p s.h q) (A : Away p q s s') : keeper p s'.h q = keeper p s.h q := by
+  induction A with
+  | nil => rfl
+  | @cons s a s1 s' m n _ ih =>
+    obtain ⟨nq, no⟩ := idle_calls n
+    exact (ih (R.next m) (ends_itself R l m nq).1).trans ((keeper_step R l m nq).2 fun _ h => no h.2.1 h.1)
+/-- **Everybody may use the window of a new process**, until it says something else -/
+theorem born_all (R : Reached p X H0 s) {q a} (n : ¬ live p s.h q) (H : Step p s a s') (l : live p s'.h q) : keeper p s'.h q = 16 := by
+  obtain ⟨S, K, I, _⟩ := R.inv
+  unfold keeper; rw [show num s'.h (p + 131125 + q) = 1 from mark_born I n H l]; rfl
 /-- a closed window excludes no address -/
 theorem outside_closed (b va : Nat) : Outside b 0 va := by unfold Outside; omega
 /-- **A process whose window is closed finds everything as it was**, however long the others run -/
@@ -347,6 +387,16 @@ theorem keeps_idle {m1} : Keeps u p X H0 (Idles p Q) fun _ m => ∀ q, Q q → A
 theorem user_rests {s0 s m o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (F : Fine p X H0 s m) (md : s.mode = .user) (P : Along u p (Idles p Q) (.code s0 s) o' (.code s0' s')) (u' : s'.mode = .user) :
     ∃ m', Fine p X H0 s' m' ∧ ∀ q, Q q → Away p q m m' :=
   P.arrives (T := fun _ m' => ∀ q, Q q → Away p q m m') H (.here ⟨md, m, F, fun _ _ => .nil⟩) keeps_idle u'
+/-- a step in which neither of the two runs -/
+theorem waits_snoc {q c a} {m m1 m2 : Mach} (A : Expects p q c m m1) (H : Trap.Step p m1 a m2) (nq : ¬ Running p m1 q) (nc : ¬ Running p m1 c) : Expects p q c m m2 :=
+  .step A H (fun h => nq h.1) (fun h => nq h.2.1) (fun _ h => nq h.2.1) fun h => nc h.2.1
+/-- **While neither `q` nor `c` runs**, `q` waits for `c` in Trap.lean (`Expects`), whatever the others do -/
+theorem user_waits {s0 s m o' s0' s' q c} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (F : Fine p X H0 s m) (md : s.mode = .user) (P : Along u p (Idles p fun x => x = q ∨ x = c) (.code s0 s) o' (.code s0' s')) (u' : s'.mode = .user) :
+    ∃ m', Fine p X H0 s' m' ∧ Expects p q c m m' :=
+  P.arrives (T := fun _ m' => Expects p q c m m') H (.here ⟨md, m, F, .nil⟩) (fun s2 m2 d s3 w F2 us n A => by
+    have nq : ¬ Running p m2 q := fun r => n q (.inl rfl) (F2.whose us.isUser r)
+    have nc : ¬ Running p m2 c := fun r => n c (.inr rfl) (F2.whose us.isUser r)
+    exact ⟨fun _ _ st _ => waits_snoc A st nq nc, fun _ _ _ _ _ T st => waits_snoc (waits_snoc A (T.step (F2.user.1 us.isUser) F2.reached.regs) nq nc) st nq nc⟩) u'
 /-- **From a call of the kernel on**: a program executes `int 128`, but not to read a character, and later some program runs.  Then `trap` has run once for the call, and since then every process that hasn't run has done nothing. -/
 theorem user_called {s0 s s1 m o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (F : Fine p X H0 s m) (i : UStep u.int p s (.event (.int 128)) s1) (n8 : s.g 0 ≠ 8) (P : Along u p (Idles p Q) (.code s0 s1) o' (.code s0' s'))
     (u' : s'.mode = .user) : ∃ m1 m', Trap.Step p m (.trap 0) m1 ∧ Fine p X H0 s' m' ∧ ∀ q, Q q → Away p q m1 m' := by
@@ -398,19 +448,20 @@ namespace MIR.Calls.Paging.Process.Trap
 open MIR X86
 section
 variable {p : Nat} {X : PMem} {H0 : Heap Val} {s s' : Mach}
-/-- for every process: it stays, awake if it was, with its memory, its window, its count and its costs.  (Not: with its registers) -/
+/-- for every process: it stays, awake if it was, with its memory, its window, who may use it, its count and its costs.  (Not: with its registers) -/
 def Frozen (p : Nat) (s s' : Mach) : Prop := ∀ x, live p s.h x → live p s'.h x ∧ (awake p s x → awake p s' x) ∧ (∀ va a, sees p s' x va a = sees p s x va a) ∧ buf p s'.h x = buf p s.h x ∧ len p s'.h x = len p s.h x ∧
-  frames p s'.h x = frames p s.h x ∧ ∀ va, costs p s' x va = costs p s x va
+  frames p s'.h x = frames p s.h x ∧ (∀ va, costs p s' x va = costs p s x va) ∧ keeper p s'.h x = keeper p s.h x
 theorem Frozen.trans {s s1 s2} (a : Frozen p s s1) (b : Frozen p s1 s2) : Frozen p s s2 := fun x l => by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := a x l
-  obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := b x a1
-  exact ⟨b1, b2 ∘ a2, fun va c => (b3 va c).trans (a3 va c), b4.trans a4, b5.trans a5, b6.trans a6, fun va => (b7 va).trans (a7 va)⟩
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8⟩ := a x l
+  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8⟩ := b x a1
+  exact ⟨b1, b2 ∘ a2, fun va c => (b3 va c).trans (a3 va c), b4.trans a4, b5.trans a5, b6.trans a6, fun va => (b7 va).trans (a7 va), b8.trans a8⟩
 theorem frozen_comp {r'} (H : Step p s (.comp r') s') : Frozen p s s' := by
-  cases H; exact fun x l => ⟨l, id, fun _ _ => rfl, rfl, rfl, rfl, fun _ => rfl⟩
+  cases H; exact fun x l => ⟨l, id, fun _ _ => rfl, rfl, rfl, rfl, fun _ => rfl, rfl⟩
 /-- the timer changes nothing of that -/
 theorem frozen_timer (R : Reached p X H0 s) (low : s.r 16 < 2 ^ 47) (H : Step p s (.trap 1) s') : Frozen p s s' := fun x l => by
   have nq : ¬ Quits p x s (.trap 1) := fun ⟨_, w, e, E⟩ => tick (r := s.r) ⟨.inl rfl, low⟩ ((show w = 1 by injection e with e; exact e.symm) ▸ E)
   have aw : awake p s x → awake p s' x := fun w => sleeps_itself R l w H nq (fun h => absurd h.1 (by intro h; injection h with h; cases h))
+  have kp := (keeper_step R l H nq).2 fun _ h => by have := h.1; injection this with h; cases h
   obtain ⟨S, K, I, _⟩ := R.inv
   obtain ⟨S', K1, n, I', eX, _, D, _, _⟩ := I.trap H
   have lS := I.live.1 l
@@ -420,14 +471,14 @@ theorem frozen_timer (R : Reached p X H0 s) (low : s.r 16 < 2 ^ 47) (H : Step p 
     · rfl
     · exact absurd E (tick ⟨.inl rfl, low⟩)
     all_goals rfl
-  exact ⟨I'.live.2 lS, aw, fun va a => by rw [I'.sees lS, I.sees lS, eX], by unfold buf; rw [I'.sys.buf lS.1, I.sys.buf lS.1], by unfold len; rw [I'.sys.len lS.1, I.sys.len lS.1], by rw [I'.frames lS.1, I.frames lS.1], fun va => by rw [I'.costs lS, I.costs lS]⟩
+  exact ⟨I'.live.2 lS, aw, fun va a => by rw [I'.sees lS, I.sees lS, eX], by unfold buf; rw [I'.sys.buf lS.1, I.sys.buf lS.1], by unfold len; rw [I'.sys.len lS.1, I.sys.len lS.1], by rw [I'.frames lS.1, I.frames lS.1], fun va => by rw [I'.costs lS, I.costs lS], kp⟩
 theorem beats_frozen : ∀ (n : Nat) {s s' : Mach} {bs cs : List Act}, beats n = bs ++ cs → Life p s bs s' → Reached p X H0 s → Reached p X H0 s' ∧ Frozen p s s'
   | 0, s, s', bs, cs, h, L, R => by
     obtain rfl : bs = [] := (List.append_eq_nil_iff.1 h.symm).1
-    cases L; exact ⟨R, fun x l => ⟨l, id, fun _ _ => rfl, rfl, rfl, rfl, fun _ => rfl⟩⟩
+    cases L; exact ⟨R, fun x l => ⟨l, id, fun _ _ => rfl, rfl, rfl, rfl, fun _ => rfl, rfl⟩⟩
   | n + 1, s, s', bs, cs, h, L, R => by
     cases L with
-    | nil => exact ⟨R, fun x l => ⟨l, id, fun _ _ => rfl, rfl, rfl, rfl, fun _ => rfl⟩⟩
+    | nil => exact ⟨R, fun x l => ⟨l, id, fun _ _ => rfl, rfl, rfl, rfl, fun _ => rfl, rfl⟩⟩
     | @cons _ a s1 as _ m L =>
       injection h with e h
       subst e
@@ -442,16 +493,17 @@ theorem beats_frozen : ∀ (n : Nat) {s s' : Mach} {bs cs : List Act}, beats n =
         obtain ⟨R2, F2⟩ := beats_frozen n h L (R1.next m')
         exact ⟨R2, (F1.trans (frozen_timer R1 (by rw [r1]; decide) m')).trans F2⟩
 /-- whoever is awake gets its turn, and in the meantime nothing of that changes for anybody -/
-theorem gets_turn (R : Reached p X H0 s) {x} (l : live p s.h x) (w : awake p s x) : ∃ s', Reached p X H0 s' ∧ Running p s' x ∧ Frozen p s s' := by
+theorem gets_turn_ (R : Reached p X H0 s) {x} (l : live p s.h x) (w : awake p s x) : ∃ s' bs cs, beats 15 = bs ++ cs ∧ Life p s bs s' ∧ Reached p X H0 s' ∧ Running p s' x ∧ Frozen p s s' := by
   obtain ⟨_, L⟩ := beats_live 15 R l
   obtain ⟨bs, cs, s2, h, L, r⟩ := turn R l w L (Nat.le_of_eq (beats_traps 15).symm)
   obtain ⟨R2, F⟩ := beats_frozen 15 h L R
-  exact ⟨s2, R2, r, F⟩
+  exact ⟨s2, bs, cs, h, L, R2, r, F⟩
+theorem gets_turn (R : Reached p X H0 s) {x} (l : live p s.h x) (w : awake p s x) : ∃ s', Reached p X H0 s' ∧ Running p s' x ∧ Frozen p s s' := let ⟨s', _, _, _, _, h⟩ := gets_turn_ R l w; ⟨s', h⟩
 /-- the registers for a call: rax, rdi, rsi and rdx, and an address in the lower half -/
 def regs4 (a b c d : Nat) : Nat → Nat := fun i => if i = 0 then a else if i = 5 then b else if i = 4 then c else if i = 3 then d else 0
 /-- **a program puts numbers into its registers and calls the kernel** -/
-theorem calls_with (R : Reached p X H0 s) {x} (r : Running p s x) (a b c d : Nat) (h : a < 2 ^ 64 ∧ b < 2 ^ 64 ∧ c < 2 ^ 64 ∧ d < 2 ^ 64) (n6 : a ≠ 6) (n10 : a ≠ 10) :
-    ∃ s1 s2, Reached p X H0 s1 ∧ Running p s1 x ∧ s1.r = regs4 a b c d ∧ s1.h = s.h ∧ Frozen p s s1 ∧ Step p s1 (.trap 0) s2 ∧ Reached p X H0 s2 ∧ ∀ y, live p s1.h y → live p s2.h y ∧ (awake p s1 y → awake p s2 y) := by
+theorem calls_with_ (R : Reached p X H0 s) {x} (r : Running p s x) (a b c d : Nat) (h : a < 2 ^ 64 ∧ b < 2 ^ 64 ∧ c < 2 ^ 64 ∧ d < 2 ^ 64) (n6 : a ≠ 6) (n10 : a ≠ 10) :
+    ∃ s1 s2, Step p s (.comp (regs4 a b c d)) s1 ∧ Reached p X H0 s1 ∧ Running p s1 x ∧ s1.r = regs4 a b c d ∧ s1.h = s.h ∧ Frozen p s s1 ∧ Step p s1 (.trap 0) s2 ∧ Reached p X H0 s2 ∧ ∀ y, live p s1.h y → live p s2.h y ∧ (awake p s1 y → awake p s2 y) := by
   have z : s.c ≠ 0 := fun z => halts_idle R z r.1 (live_able R r.1)
   have m : Step p s (.comp (regs4 a b c d)) { s with r := regs4 a b c d } := .comp z fun i _ => by
     unfold regs4
@@ -460,9 +512,36 @@ theorem calls_with (R : Reached p X H0 s) {x} (r : Running p s x) (a b c d : Nat
   have R1 := R.next m
   obtain ⟨_, s2, H⟩ := trap_ends R1 z (why := 0) (by decide)
   have nq : ∀ y, ¬ Quits p y { s with r := regs4 a b c d } (.trap 0) := fun y ⟨_, w, e, E⟩ => goes_on (r := regs4 a b c d) (show 0 < 2 ^ 47 by decide) (show a ≠ 6 from n6) ((show w = 0 by injection e with e; exact e.symm) ▸ E)
-  exact ⟨_, s2, R1, r, rfl, rfl, frozen_comp m, H, R1.next H, fun y l => ⟨(ends_itself R1 l H (nq y)).1, fun w => sleeps_itself R1 l w H (nq y) fun h => n10 h.2.2.1⟩⟩
-/-- **Messages arrive, in the running system**, with all the hypotheses of `sends_works`: the first program starts another one; that one asks for a page, and opens a window of one word in it; and the first one sends it a word of the image.  The answer is 0, and the other one has the word. -/
-theorem message_there (p : Nat) (X : PMem) (img : Nat → Nat) (h : ∀ i, i < 8192 → img i < 2 ^ 64) : ∃ s s' q c v, Reached p X (image p img) s ∧ Running p s q ∧ s.r = regs4 3 c 0 1 ∧ c ≠ q ∧ live p s.h c ∧ buf p s.h c = 4096 ∧ len p s.h c = 1 ∧
+  exact ⟨_, s2, m, R1, r, rfl, rfl, frozen_comp m, H, R1.next H, fun y l => ⟨(ends_itself R1 l H (nq y)).1, fun w => sleeps_itself R1 l w H (nq y) fun h => n10 h.2.2.1⟩⟩
+theorem calls_with (R : Reached p X H0 s) {x} (r : Running p s x) (a b c d : Nat) (h : a < 2 ^ 64 ∧ b < 2 ^ 64 ∧ c < 2 ^ 64 ∧ d < 2 ^ 64) (n6 : a ≠ 6) (n10 : a ≠ 10) :
+    ∃ s1 s2, Reached p X H0 s1 ∧ Running p s1 x ∧ s1.r = regs4 a b c d ∧ s1.h = s.h ∧ Frozen p s s1 ∧ Step p s1 (.trap 0) s2 ∧ Reached p X H0 s2 ∧ ∀ y, live p s1.h y → live p s2.h y ∧ (awake p s1 y → awake p s2 y) :=
+  let ⟨s1, s2, _, k⟩ := calls_with_ R r a b c d h n6 n10; ⟨s1, s2, k⟩
+/-- ... by steps in which nobody calls the kernel, and nobody ends; so a relation that such steps don't leave still holds -/
+theorem beats_quiet {P : Mach → Mach → Prop} (nil : ∀ s, P s s) (step : ∀ {s s1 s2 a}, P s s1 → Step p s1 a s2 → a ≠ .trap 0 → (∀ q, ¬ Quits p q s1 a) → P s s2) :
+    ∀ (n : Nat) {s0 s s' : Mach} {bs cs : List Act}, beats n = bs ++ cs → P s0 s → Life p s bs s' → P s0 s'
+  | 0, s0, s, s', bs, cs, h, P0, L => by
+    obtain rfl : bs = [] := (List.append_eq_nil_iff.1 h.symm).1
+    cases L; exact P0
+  | n + 1, s0, s, s', bs, cs, h, P0, L => by
+    cases L with
+    | nil => exact P0
+    | @cons _ a s1 as _ m L =>
+      injection h with e h
+      subst e
+      have r1 : s1.r = fun _ => 0 := by cases m; rfl
+      have P1 := step P0 m nofun fun _ ⟨_, _, e, _⟩ => by cases e
+      cases L with
+      | nil => exact P1
+      | @cons _ a s2 as _ m' L =>
+        injection h with e h
+        subst e
+        refine beats_quiet nil step n h (step P1 m' (fun e => by injection e with e; cases e) fun _ ⟨_, w, e, E⟩ => ?_) L
+        rw [r1] at E
+        exact tick (r := fun _ => 0) ⟨.inl rfl, by decide⟩ ((show w = 1 by injection e with e; exact e.symm) ▸ E)
+/-- **A window for one program only, and its message arrives, in the running system**, with all the hypotheses of `heard_at_last` and `sends_works`: the first program `q` starts another one, `c`; that one asks for a page, says that only `q` may use its window (service 14), and opens a window of one word in that page; and the
+    first one sends it a word of the image.  The answer is 0, and the other one has the word. -/
+theorem admitted_there (p : Nat) (X : PMem) (img : Nat → Nat) (h : ∀ i, i < 8192 → img i < 2 ^ 64) : ∃ s0 s1 s2 s3 s s' q c v, (Reached p X (image p img) s0 ∧ Step p s0 (.trap 0) s1 ∧ Admits p c q s0 (.trap 0) s1 ∧ Unadmitted p c s1 s2 ∧ Step p s2 (.trap 0) s3 ∧ Opens p c s2 (.trap 0) s3 ∧
+      s2.r 5 = 4096 ∧ s2.r 4 = 1 ∧ Expects p c q s3 s) ∧ Reached p X (image p img) s ∧ Running p s q ∧ s.r = regs4 3 c 0 1 ∧ c ≠ q ∧ live p s.h c ∧ buf p s.h c = 4096 ∧ len p s.h c = 1 ∧
     Step p s (.trap 0) s' ∧ reg p s' q 0 = 0 ∧ sees p s q 0 = some v ∧ sees p s c 4096 = some 0 ∧ sees p s' c 4096 = some v := by
   obtain ⟨Im, _, j⟩ := image_only (p := p) h
   obtain ⟨_, ⟨s, B⟩, _⟩ := boot_safe (X := X) j Im (pc := 0) (by decide)
@@ -497,7 +576,7 @@ theorem message_there (p : Nat) (X : PMem) (img : Nat → Nat) (h : ∀ i, i < 8
   have F4 := F3.trans F4
   have low4 : s4.r 16 < 2 ^ 47 := by rw [e4]; decide
   have e45 : s4.r 5 = 4096 := by rw [e4]; rfl
-  obtain ⟨_, _, a3, _, _, a6, a7⟩ := F4 c lc
+  obtain ⟨_, _, a3, _, _, a6, a7, _⟩ := F4 c lc
   have g := call_gets R4 r4 low4 H4 (by rw [e4]; rfl) (by rw [e45]; decide) (by rw [e45, a3]; exact o1) (by rw [e45, a6, a7]; omega)
   obtain ⟨_, _, V4⟩ := (maps_all R4 r4 low4 H4 (by rw [e4]; rfl)).1 g
   rw [e45, show s4.r 4 = 1 by rw [e4]; rfl] at V4
@@ -509,13 +588,31 @@ theorem message_there (p : Nat) (X : PMem) (img : Nat → Nat) (h : ∀ i, i < 8
   have wq := (k4 q (F4 q lq).1).2 ((F4 q lq).2.1 wq)
   have lq := (k4 q (F4 q lq).1).1
   -- and opens a window in it
-  obtain ⟨s6, R6, r6, F6⟩ := gets_turn R5 lc wc
-  obtain ⟨s7, s8, R7, r7, e7, h7, F7, H7, R8, k7⟩ := calls_with R6 r6 2 4096 1 0 (by decide) (by decide) (by decide)
+  obtain ⟨t6, T6, q6, G6⟩ := gets_turn R5 lc wc
+  obtain ⟨t7, t8, T7, q7, f7, g7, G7, J7, T8, j7⟩ := calls_with T6 q6 14 q 0 0 ⟨by decide, by have := r.1.1; omega, by decide, by decide⟩ (by decide) (by decide)
+  have G7 := G6.trans G7
+  have lot : t7.r 16 < 2 ^ 47 := by rw [f7]; show 0 < 2 ^ 47; decide
+  have t75 : t7.r 5 = q := by rw [f7]; rfl
+  obtain ⟨c0, _, _, _, ck⟩ := call_admits T7 q7 lot J7 (by rw [f7]; rfl)
+  have c0 := c0 (.inr (by rw [t75]; exact (G7 q lq).1))
+  have Ad : Admits p c q t7 (.trap 0) t8 := ⟨rfl, q7, by rw [f7]; rfl, by rw [t75]; exact Nat.min_eq_left (Nat.le_of_lt r.1.1), lot, c0⟩
+  have yq := other T7 q7 J7 (G7 q lq).1 (by rw [(G7 q lq).2.2.1]; exact yq)
+  have z5 : sees p t8 c 4096 = some 0 := by rw [((ck c).2 (G7 c lc).1).2.2.2, (G7 c lc).2.2.1]; exact z5
+  have w5 : sees p t8 c 4096 .write ≠ none := by rw [((ck c).2 (G7 c lc).1).2.2.2, (G7 c lc).2.2.1]; exact w5
+  have wc := (j7 c (G7 c lc).1).2 ((G7 c lc).2.1 wc)
+  have lc := (j7 c (G7 c lc).1).1
+  have wq := (j7 q (G7 q lq).1).2 ((G7 q lq).2.1 wq)
+  have lq := (j7 q (G7 q lq).1).1
+  obtain ⟨s6, b6, c6, hb6, L6, R6, r6, F6⟩ := gets_turn_ T8 lc wc
+  have U6 : Unadmitted p c t8 s6 := beats_quiet (fun _ => .nil) (fun P m n nq => .step P m (nq c) fun _ h => n h.1) 15 hb6 .nil L6
+  obtain ⟨s7, s8, m7, R7, r7, e7, h7, F7, H7, R8, k7⟩ := calls_with_ R6 r6 2 4096 1 0 (by decide) (by decide) (by decide)
   have F7 := F6.trans F7
+  have U7 := U6.step m7 (fun ⟨_, _, e, _⟩ => nomatch e) fun _ h => nomatch h.1
   have low7 : s7.r 16 < 2 ^ 47 := by rw [e7]; decide
   obtain ⟨b1, b2, _, b4, _⟩ := opens_all R7 r7 low7 H7 (by rw [e7]; rfl)
   rw [show s7.r 5 = 4096 by rw [e7]; rfl, show s7.r 4 = 1 by rw [e7]; rfl] at b1 b2
   obtain ⟨wa, wl⟩ := b2 (b1.2 (by decide))
+  have Op : Opens p c s7 (.trap 0) s8 := ⟨rfl, r7, by rw [e7]; rfl, low7, b1.2 (by decide)⟩
   have yq := other R7 r7 H7 (F7 q lq).1 (by rw [(F7 q lq).2.2.1]; exact yq)
   have z8 : sees p s8 c 4096 = some 0 := by rw [b4, (F7 c lc).2.2.1]; exact z5
   have w8 : sees p s8 c 4096 .write ≠ none := by rw [b4, (F7 c lc).2.2.1]; exact w5
@@ -523,9 +620,11 @@ theorem message_there (p : Nat) (X : PMem) (img : Nat → Nat) (h : ∀ i, i < 8
   have wq := (k7 q (F7 q lq).1).2 ((F7 q lq).2.1 wq)
   have lq := (k7 q (F7 q lq).1).1
   -- the first one sends
-  obtain ⟨s9, R9, r9, F9⟩ := gets_turn R8 lq wq
-  obtain ⟨sa, sb, Ra, ra, ea, ha, Fa, Ha, _⟩ := calls_with R9 r9 3 c 0 1 ⟨by decide, by omega, by decide, by decide⟩ (by decide) (by decide)
+  obtain ⟨s9, b9, c9, hb9, L9, R9, r9, F9⟩ := gets_turn_ R8 lq wq
+  have E9 : Expects p c q s8 s9 := beats_quiet (fun _ => .nil) (fun P m n nq => .step P m (nq c) (fun h => n h.1) (fun _ h => n h.1) fun h => n h.1) 15 hb9 .nil L9
+  obtain ⟨sa, sb, ma, Ra, ra, ea, ha, Fa, Ha, _⟩ := calls_with_ R9 r9 3 c 0 1 ⟨by decide, by omega, by decide, by decide⟩ (by decide) (by decide)
   have Fa := F9.trans Fa
+  have Ea := E9.step ma (fun ⟨_, _, e, _⟩ => nomatch e) (fun h => nomatch h.1) (fun _ h => nomatch h.1) fun h => nomatch h.1
   have lowa : sa.r 16 < 2 ^ 47 := by rw [ea]; show 0 < 2 ^ 47; decide
   obtain ⟨la, _, d3, d4, d5, _⟩ := Fa c lc
   have x5 : sa.r 5 = c := by rw [ea]; rfl
@@ -533,16 +632,22 @@ theorem message_there (p : Nat) (X : PMem) (img : Nat → Nat) (h : ∀ i, i < 8
   have x3 : sa.r 3 = 1 := by rw [ea]; rfl
   have yq : sees p sa q 0 ≠ none := by rw [(Fa q lq).2.2.1]; exact yq
   have A := sends_all Ra ra lowa Ha (by rw [ea]; rfl) (by rw [x5]; exact ne)
-  have B := sends_works Ra ra lowa Ha (by rw [ea]; rfl) (by rw [x5]; exact ne)
-  rw [x5, x4, x3, d4, d5, wa, wl] at A B
-  have ok := B la (by decide) (by decide) (by decide) (by decide)
+  have B := heard_at_last T7 ne r.1.1 J7 Ad U7 H7 Op Ea ra lowa Ha (by rw [ea]; rfl) x5
+  rw [x5, x4, x3, d4, d5, wa, wl] at A
+  rw [x4, x3, show s7.r 5 = 4096 by rw [e7]; rfl, show s7.r 4 = 1 by rw [e7]; rfl] at B
+  have ok := B (by decide) (by decide) (by decide) (by decide)
     (fun i hi => by obtain rfl : i = 0 := by omega
                     exact yq)
     (fun i hi => by obtain rfl : i = 0 := by omega
                     rw [d3]; exact w8)
   have m := (A.2.2 ok).2.2.2.2.2.1 0 (by decide)
   obtain ⟨v, ev⟩ := Option.ne_none_iff_exists'.1 yq
-  exact ⟨sa, sb, q, c, v, Ra, ra, ea, ne, la, d4.trans wa, d5.trans wl, Ha, ok, ev, (d3 _ _).trans z8, m.2.trans ev⟩
+  exact ⟨t7, t8, s7, s8, sa, sb, q, c, v, ⟨T7, J7, Ad, U7, H7, Op, by rw [e7]; rfl, by rw [e7]; rfl, Ea⟩, Ra, ra, ea, ne, la, d4.trans wa, d5.trans wl, Ha, ok, ev, (d3 _ _).trans z8, m.2.trans ev⟩
+/-- **Messages arrive, in the running system**, with all the hypotheses of `sends_works` -/
+theorem message_there (p : Nat) (X : PMem) (img : Nat → Nat) (h : ∀ i, i < 8192 → img i < 2 ^ 64) : ∃ s s' q c v, Reached p X (image p img) s ∧ Running p s q ∧ s.r = regs4 3 c 0 1 ∧ c ≠ q ∧ live p s.h c ∧ buf p s.h c = 4096 ∧ len p s.h c = 1 ∧
+    Step p s (.trap 0) s' ∧ reg p s' q 0 = 0 ∧ sees p s q 0 = some v ∧ sees p s c 4096 = some 0 ∧ sees p s' c 4096 = some v :=
+  let ⟨_, _, _, _, s, s', q, c, v, _, h⟩ := admitted_there p X img h
+  ⟨s, s', q, c, v, h⟩
 /-- while the programs only compute and the timer ticks, nothing happens to a window -/
 theorem beats_untouched {q : Nat} : ∀ (n : Nat) {s s' : Mach} {bs cs : List Act}, beats n = bs ++ cs → Life p s bs s' → Untouched p q s s'
   | 0, s, s', bs, cs, h, L => by
@@ -645,9 +750,12 @@ end MIR.Calls.Paging.Process.Trap
 #print axioms MIR.Calls.Paging.Process.Trap.opens_all
 #print axioms MIR.Calls.Paging.Process.Trap.sends_all
 #print axioms MIR.Calls.Paging.Process.Trap.sends_works
+#print axioms MIR.Calls.Paging.Process.Trap.heard_at_last
+#print axioms MIR.Calls.Paging.Process.Trap.admitted_there
 #print axioms MIR.Calls.Paging.Process.Trap.launches_all
 #print axioms MIR.Calls.Paging.Process.Trap.away_window
 #print axioms MIR.Calls.Paging.Process.Trap.Entry.UserCode.user_rests
+#print axioms MIR.Calls.Paging.Process.Trap.Entry.UserCode.user_waits
 #print axioms MIR.Calls.Paging.Process.Trap.Entry.UserCode.user_called
 #print axioms OneCpu.sight_same
 #print axioms OneCpu.lacks_same

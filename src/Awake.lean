@@ -111,7 +111,11 @@ theorem few_gets (R : Reached p X H0 s) (r : Running p s q) (low : s.r 16 < 2 ^ 
 /-- services 0, 2 and 3 take no frames from the caller's count -/
 theorem call_keeps_few (R : Reached p X H0 s) (r : Running p s q) (low : s.r 16 < 2 ^ 47) (H : Step p s (.trap 0) s') (nr : s.r 0 = 0 ∨ s.r 0 = 2 ∨ s.r 0 = 3) : frames p s'.h q ≤ frames p s.h q := by
   obtain ⟨S, K, I, _⟩ := R.inv
-  obtain ⟨S', K1, n, I', eX, l, _, A, _⟩ := I.served r low (by omega) H
+  by_cases bd : s.r 0 = 3 ∧ Refused p s q (s.r 5)
+  · -- a message that is refused changes nothing
+    obtain ⟨K1, n, I', _, l, _⟩ := I.refuses r low H bd.1 bd.2
+    rw [I'.frames l.1, I.frames l.1]; exact Nat.le_refl _
+  obtain ⟨S', K1, n, I', eX, l, _, A, _⟩ := I.served r low (by omega) H fun h b => bd ⟨h, b⟩
   rw [I'.frames l.1, I.frames l.1]
   have A := A.served (.inl (by omega)) (by omega)
   obtain ⟨_, h2, h3⟩ := A.held I.sys.good.1 I.sys.good.2 l
@@ -163,7 +167,7 @@ theorem Once.marks {why : Nat} {w : List Io} (O : Once 0 m why w m') (R : Reache
 /-- **What `trap` does to the numbers of frames**, if it runs once, and when it gives a page, or starts a process -/
 theorem Once.shares {w : List Io} (O : Once 0 m 0 w m') (R : Reached 0 X H0 m) (nz : m.c ≠ 0) (r : Running 0 m q) (low : m.r 16 < 2 ^ 47) :
     (∀ x, ¬ live 0 m.h x → live 0 m'.h x → frames 0 m'.h x ≤ 5) ∧
-    (m.r 0 = 0 ∨ m.r 0 = 2 ∨ m.r 0 = 3 ∨ m.r 0 = 7 ∨ m.r 0 = 8 ∨ m.r 0 = 10 ∨ m.r 0 = 11 ∨ m.r 0 = 12 ∨ m.r 0 = 13 → frames 0 m'.h q ≤ frames 0 m.h q) ∧
+    (m.r 0 = 0 ∨ m.r 0 = 2 ∨ m.r 0 = 3 ∨ m.r 0 = 7 ∨ m.r 0 = 8 ∨ m.r 0 = 10 ∨ m.r 0 = 11 ∨ m.r 0 = 12 ∨ m.r 0 = 13 ∨ m.r 0 = 14 → frames 0 m'.h q ≤ frames 0 m.h q) ∧
     (m.r 0 = 1 → m.r 5 < 2 ^ 47 → sees 0 m q (m.r 5) = none → (∃ va a, va < 2 ^ 47 ∧ va / 2097152 = m.r 5 / 2097152 ∧ sees 0 m q va a ≠ none) → (frames 0 m.h q + 1 ≤ 12 ∨ frames 0 m.h q + 1 ≤ 76 ∧ ∀ x, x ≠ q → live 0 m.h x → frames 0 m.h x ≤ 12) →
       reg 0 m' q 0 = 0 ∧ frames 0 m'.h q ≤ frames 0 m.h q + 1) ∧
     (m.r 0 = 0 → m.r 5 < 2 ^ 47 → m.r 4 < 2 ^ 47 → sees 0 m q (m.r 4) ≠ none → (∃ x, x < 16 ∧ ¬ live 0 m.h x) → reg 0 m' q 0 < 16) := by
@@ -182,7 +186,7 @@ theorem Once.shares {w : List Io} (O : Once 0 m 0 w m') (R : Reached 0 X H0 m) (
     have A := A.served (.inl (by omega)) (by omega)
     rw [I'.frames l.1]
     exact (((A.held I.sys.good.1 I.sys.good.2 lq).2.2 z).2 x l.1 (by rw [e])).2
-  · by_cases e : m.r 0 = 7 ∨ m.r 0 = 8 ∨ m.r 0 = 10 ∨ m.r 0 = 11 ∨ m.r 0 = 12 ∨ m.r 0 = 13
+  · by_cases e : m.r 0 = 7 ∨ m.r 0 = 8 ∨ m.r 0 = 10 ∨ m.r 0 = 11 ∨ m.r 0 = 12 ∨ m.r 0 = 13 ∨ m.r 0 = 14
     · exact Nat.le_of_eq (call_keeps R r low e T st)
     · obtain rfl := same (by omega)
       exact call_keeps_few R r low st (by omega)

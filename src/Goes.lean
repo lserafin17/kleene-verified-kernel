@@ -34,7 +34,7 @@ variable {N : Net} {C : Crew} {q : Nat} {X : Actor} {T : Task} (Y : Ready K p) (
 include Y Ro
 /-- a process that is on its way gets to the end of it -/
 theorem along {Q : St × Word → Prop} {R0 : View} (t : N q = some T) (G : Good K p S0 T X) (w : On (p X.k).l Q T.v) (R : Rts T.v R0) (h : R0 = org S0 X ∨ R0 = P1 (org S0 X) ∨ R0 = P2 (org S0 X)) :
-    ∃ v, Steps N [] (N.put q (some ⟨v, T.at_, T.len⟩)) ∧ Q (v.st, v.ip) ∧ Rts v R0 ∧ Codes K p X v := by
+    ∃ v, Steps N [] (N.put q (some ⟨v, T.at_, T.len, T.only⟩)) ∧ Q (v.st, v.ip) ∧ Rts v R0 ∧ Codes K p X v := by
   have R' : Rts T.v (org S0 X) ∨ Rts T.v (P1 (org S0 X)) ∨ Rts T.v (P2 (org S0 X)) := by
     rcases h with rfl | rfl | rfl
     · exact .inl R
@@ -61,14 +61,14 @@ theorem Matches.reach (m : Matches K p S0 N C) (c : C q = some X) (b : X.box = .
   have run : ∀ {N T}, Matches K p S0 N C → N q = some T → Good K p S0 T X → T.len = 0 → Rts T.v (P2 (org S0 X)) → On (p X.k).l (AtCall (p X.k).rd (p X.k).B X.A) T.v →
       ∃ N' T, Steps N [] N' ∧ Matches K p S0 N' C ∧ N' q = some T ∧ Good K p S0 T X ∧ T.len = 0 ∧ Rts T.v (P2 (org S0 X)) ∧ AtCall (p X.k).rd (p X.k).B X.A (T.v.st, T.v.ip) := fun {N T} m t G z R w => by
     obtain ⟨v, s, h, R', cd⟩ := along Y Ro t G w R (.inr (.inr rfl))
-    have G' : Good K p S0 ⟨v, T.at_, T.len⟩ X := ⟨G.k, G.own, cd, .run z b R' (.here h)⟩
+    have G' : Good K p S0 ⟨v, T.at_, T.len, T.only⟩ X := ⟨G.k, G.all, G.own, cd, .run z b R' (.here h)⟩
     exact ⟨_, _, s, m.stay c G', put_same, G', z, R', h⟩
   -- when it still needs its second page
   have data : ∀ {N T}, Matches K p S0 N C → N q = some T → Good K p S0 T X → T.len = 0 → X.A = [] → Rts T.v (P1 (org S0 X)) → On (p X.k).l (AskP 3606 dat fun _ => True) T.v →
       ∃ N' T, Steps N [] N' ∧ Matches K p S0 N' C ∧ N' q = some T ∧ Good K p S0 T X ∧ T.len = 0 ∧ Rts T.v (P2 (org S0 X)) ∧ AtCall (p X.k).rd (p X.k).B X.A (T.v.st, T.v.ip) := fun {N T} m t G z a R w => by
     obtain ⟨v, s, h, R', cd⟩ := along Y Ro t G w R (.inr (.inl rfl))
-    have G' : Good K p S0 ⟨v, T.at_, T.len⟩ X := ⟨G.k, G.own, cd, .data z a b R' (.here h)⟩
-    have o := Step.own (N := N.put q (some ⟨v, T.at_, T.len⟩)) (q := q) put_same (.page ((Y.dressed G.k).calls G'.code h.1 (by decide +kernel) (by decide +kernel)) h.2.1 (by rw [show v.st.g 5 = _ from h.2.2.1]; decide) fun a e => by
+    have G' : Good K p S0 ⟨v, T.at_, T.len, T.only⟩ X := ⟨G.k, G.all, G.own, cd, .data z a b R' (.here h)⟩
+    have o := Step.own (N := N.put q (some ⟨v, T.at_, T.len, T.only⟩)) (q := q) put_same (.page ((Y.dressed G.k).calls G'.code h.1 (by decide +kernel) (by decide +kernel)) h.2.1 (by rw [show v.st.g 5 = _ from h.2.2.1]; decide) fun a e => by
       have e : a.toNat / 4096 = dat / 4096 := e.trans (by rw [show v.st.g 5 = _ from h.2.2.1]; decide)
       rw [show v.rd = _ from R'.1]; exact (if_neg (by omega)).trans (org_free Ro (.inr e)))
     have e := page_is h (by decide); unfold arg at e
@@ -91,8 +91,8 @@ theorem Matches.reach (m : Matches K p S0 N C) (c : C q = some X) (b : X.box = .
   | data z a _ R w => exact data m t G z a R w
   | mail z a _ R w =>
     obtain ⟨v, s, h, R', cd⟩ := along Y Ro t G w R (.inl rfl)
-    have G' : Good K p S0 ⟨v, T.at_, T.len⟩ X := ⟨G.k, G.own, cd, .mail z a b R' (.here h)⟩
-    have o := Step.own (N := N.put q (some ⟨v, T.at_, T.len⟩)) (q := q) put_same (.page ((Y.dressed G.k).calls G'.code h.1 (by decide +kernel) (by decide +kernel)) h.2.1 (by rw [show v.st.g 5 = _ from h.2.2.1]; decide) fun a e => by
+    have G' : Good K p S0 ⟨v, T.at_, T.len, T.only⟩ X := ⟨G.k, G.all, G.own, cd, .mail z a b R' (.here h)⟩
+    have o := Step.own (N := N.put q (some ⟨v, T.at_, T.len, T.only⟩)) (q := q) put_same (.page ((Y.dressed G.k).calls G'.code h.1 (by decide +kernel) (by decide +kernel)) h.2.1 (by rw [show v.st.g 5 = _ from h.2.2.1]; decide) fun a e => by
       have e : a.toNat / 4096 = M / 4096 := e.trans (by rw [show v.st.g 5 = _ from h.2.2.1]; decide)
       rw [show v.rd = _ from R'.1]; exact org_free Ro (.inl e))
     have e := page_is h (by decide); unfold arg at e
@@ -131,7 +131,7 @@ theorem Matches.next (m : Matches K p S0 N C) (c : C q = some X) (b : X.box = .s
   have hM : M = 4325376 := rfl
   have hb : base = 4194304 := rfl
   refine ⟨f, if 1 ≤ f.ar then low (y.g 5) else 0, if 2 ≤ f.ar then low (y.g 4) else 0, fun r ok => let ⟨_, r'⟩ := returns y (W r); ⟨_, H.call f B ok r'⟩, ?_⟩
-  have did : ∀ {v : View} {n at_ : Nat} {c : Call}, n = 0 → Rts v (P2 (org S0 X)) → Codes K p X v → On (p X.k).l (AtCall (p X.k).rd (p X.k).B (X.A ++ [c])) v → Good K p S0 ⟨v, at_, n⟩ (X.did c) := fun z R C w => ⟨G.k, G.own, C, .run z rfl R w⟩
+  have did : ∀ {v : View} {n at_ : Nat} {c : Call}, n = 0 → Rts v (P2 (org S0 X)) → Codes K p X v → On (p X.k).l (AtCall (p X.k).rd (p X.k).B (X.A ++ [c])) v → Good K p S0 ⟨v, at_, n, T.only⟩ (X.did c) := fun z R C w => ⟨G.k, G.all, G.own, C, .run z rfl R w⟩
   cases f with
   | get => exact trivial
   | put =>
@@ -148,7 +148,7 @@ theorem Matches.next (m : Matches K p S0 N C) (c : C q = some X) (b : X.box = .s
     have a4 : arg T.v 4 = 1 := by unfold arg; rw [g4]; rfl
     have o := Step.opens t (D.calls C0 ip (by decide +kernel) (by decide +kernel)) g0 (by rw [a5]; decide) (by rw [a5]; decide) (by rw [a4]; decide)
     rw [a5, a4] at o
-    exact ⟨_, _, s1.snoc o, rfl, rfl, m1.put (T := ⟨T.v.back 0, M, 1⟩) ⟨G.k, G.own, G.codes, .waits R B r8 (Solo.Hosted.Near.set Nr 0 (0 : Word) (by decide)) g5 (.inl (ip2 ip)) ⟨rfl, rfl, wo⟩⟩⟩
+    exact ⟨_, _, s1.snoc o, rfl, rfl, m1.put (T := ⟨T.v.back 0, M, 1, T.only⟩) ⟨G.k, G.all, G.own, G.codes, .waits R B r8 (Solo.Hosted.Near.set Nr 0 (0 : Word) (by decide)) g5 (.inl (ip2 ip)) ⟨rfl, rfl, wo⟩⟩⟩
   | send =>
     obtain ⟨ip, g0, g5, g4, g3, wo⟩ := h
     dsimp only at Nr ip g0 g5 g4 g3 wo
@@ -168,12 +168,12 @@ theorem Matches.next (m : Matches K p S0 N C) (c : C q = some X) (b : X.box = .s
       rcases G2.win Y with ⟨_, h⟩ | ⟨_, h⟩
       · exact absurd oz h
       · exact h
-    have o := Step.sends (j := 1) (a := 0) t (D.calls C0 ip (by decide +kernel) (by decide +kernel)) g0 (by rw [a5]; exact ne) (by rw [a5]; exact to) (by rw [a4]; decide) (by rw [a4]; decide) (by rw [a3]; decide) (by rw [a3, rl]; exact Nat.le_refl _) (by decide) (.inl ⟨rfl, a3.symm⟩)
+    have o := Step.sends (j := 1) (a := 0) t (D.calls C0 ip (by decide +kernel) (by decide +kernel)) g0 (by rw [a5]; exact ne) (by rw [a5]; exact to) (by rw [a4]; decide) (by rw [a4]; decide) (by rw [a3]; decide) (by rw [a3, rl]; exact Nat.le_refl _) (Task.bars_all G2.all q) (by decide) (.inl ⟨rfl, a3.symm⟩)
       (fun i hi => ⟨by rw [a4]; exact (ri.m _ (by rw [OneCpu.W_nat (by omega)]; omega)).1, by rw [ra]; exact rw_ i hi⟩)
     rw [a5, a4, ra] at o
     have G3 := G2.mailed (s := q) Y oz (v := T.v) (by rw [wo]; exact l4)
     rw [wo] at G3
-    exact ⟨_, _, s1.snoc o, rfl, rfl, (m1.put (q := q) (T := ⟨T.v.back 0, T.at_, T.len⟩) (did z R G.codes (after_send D H ri r8 Nr B ip (by decide)))).put G3⟩
+    exact ⟨_, _, s1.snoc o, rfl, rfl, (m1.put (q := q) (T := ⟨T.v.back 0, T.at_, T.len, T.only⟩) (did z R G.codes (after_send D H ri r8 Nr B ip (by decide)))).put G3⟩
   | start =>
     obtain ⟨ip, g0, g5, g4⟩ := h
     dsimp only at Nr ip g0 g5 g4
@@ -203,7 +203,7 @@ theorem Matches.next (m : Matches K p S0 N C) (c : C q = some X) (b : X.box = .s
         · cases sj
     have NG := G.born Y sj
     rw [← pg, ← a5] at NG
-    exact ⟨_, _, s1.snoc o, rfl, rfl, (m1.put (q := q) (T := ⟨T.v.back (W i), T.at_, T.len⟩) (did z R G.codes (after_start D H ri r8 Nr B ip (by omega)))).put NG⟩
+    exact ⟨_, _, s1.snoc o, rfl, rfl, (m1.put (q := q) (T := ⟨T.v.back (W i), T.at_, T.len, T.only⟩) (did z R G.codes (after_start D H ri r8 Nr B ip (by omega)))).put NG⟩
   | exit =>
     obtain ⟨ip, g0⟩ := h
     exact ⟨_, _, s1.snoc (.quits t (D.calls C0 ip (by decide +kernel) (by decide +kernel)) g0), rfl, rfl, m1.gone⟩
@@ -227,28 +227,28 @@ theorem Matches.hear (m : Matches K p S0 N C) (c : C q = some X) {w : Nat} (b : 
     obtain ⟨z, wo, lt⟩ := wm
     -- what stays
     let Keep : St → Prop := fun s => Near s y ∧ s.g 5 = W M ∧ word s.mem = w
-    have look : ∀ {N : Net} {v : View}, Matches K p S0 N C → N q = some ⟨v, T.at_, T.len⟩ → Good K p S0 ⟨v, T.at_, T.len⟩ X → Rts v (P2 (org S0 X)) → Keep v.st → v.ip = W (base + 3702) → Leads K p S0 N [] [] (C.set q (some (X.did ⟨.recv, 0, 0, w⟩))) := fun {N v} m t G R ⟨Nr, g5, wo⟩ ip => by
+    have look : ∀ {N : Net} {v : View}, Matches K p S0 N C → N q = some ⟨v, T.at_, T.len, T.only⟩ → Good K p S0 ⟨v, T.at_, T.len, T.only⟩ X → Rts v (P2 (org S0 X)) → Keep v.st → v.ip = W (base + 3702) → Leads K p S0 N [] [] (C.set q (some (X.did ⟨.recv, 0, 0, w⟩))) := fun {N v} m t G R ⟨Nr, g5, wo⟩ ip => by
       have ri := rich H R
       have lk : exec ⟨v.rd, v.wr, v.st.fl⟩ (W (base + 3705)) (.load .q false 0 ⟨some 5, none, 0⟩) v.st = some (v.st.put 0 (Machine.extend false (BitVec.ofNat (8 * 8) (rdN v.st.mem 8 (W M)))), W (base + 3705)) := by
         show (if may v.rd 8 ((⟨some 5, none, 0⟩ : Machine.Addr).at v.st) = true then some (v.st.put 0 (Machine.extend false (BitVec.ofNat (8 * 8) (rdN v.st.mem 8 ((⟨some 5, none, 0⟩ : Machine.Addr).at v.st)))), W (base + 3705)) else none) = _
         rw [at_reg g5, if_pos (ri.may_ (a := M) (by decide)).1]
       have o := Step.own t (.op (codeL_next G.code (by rw [ip]; exact cl D 27 rfl)) lk)
-      exact ⟨_, _, Steps.nil.snoc o, rfl, rfl, m.put ⟨G.k, G.own, G.codes, .run z rfl R (after_recv D H ri r8 Nr B wo lt)⟩⟩
+      exact ⟨_, _, Steps.nil.snoc o, rfl, rfl, m.put ⟨G.k, G.all, G.own, G.codes, .run z rfl R (after_recv D H ri r8 Nr B wo lt)⟩⟩
     -- from the other places back to the first one
-    have walk : ∀ {N : Net} {v : View} {Q : St × Word → Prop}, Matches K p S0 N C → N q = some ⟨v, T.at_, T.len⟩ → Good K p S0 ⟨v, T.at_, T.len⟩ X → Rts v (P2 (org S0 X)) → On (p X.k).l Q v → (∀ x, Q x → Keep x.1 ∧ Place { v with st := x.1, ip := x.2 }) →
-        ∃ N' v', Steps N [] N' ∧ Matches K p S0 N' C ∧ N' q = some ⟨v', T.at_, T.len⟩ ∧ Good K p S0 ⟨v', T.at_, T.len⟩ X ∧ Rts v' (P2 (org S0 X)) ∧ Q (v'.st, v'.ip) := fun {N v Q} m t G R w k => by
+    have walk : ∀ {N : Net} {v : View} {Q : St × Word → Prop}, Matches K p S0 N C → N q = some ⟨v, T.at_, T.len, T.only⟩ → Good K p S0 ⟨v, T.at_, T.len, T.only⟩ X → Rts v (P2 (org S0 X)) → On (p X.k).l Q v → (∀ x, Q x → Keep x.1 ∧ Place { v with st := x.1, ip := x.2 }) →
+        ∃ N' v', Steps N [] N' ∧ Matches K p S0 N' C ∧ N' q = some ⟨v', T.at_, T.len, T.only⟩ ∧ Good K p S0 ⟨v', T.at_, T.len, T.only⟩ X ∧ Rts v' (P2 (org S0 X)) ∧ Q (v'.st, v'.ip) := fun {N v Q} m t G R w k => by
       obtain ⟨v', s, h, R', cd⟩ := along Y Ro t G w R (.inr (.inr rfl))
       obtain ⟨⟨n, g5, wo⟩, pl⟩ := k _ h
-      have G' : Good K p S0 ⟨v', T.at_, T.len⟩ X := ⟨G.k, G.own, cd, .waits R' B r8 n g5 pl (by rw [b]; exact ⟨z, wo, lt⟩)⟩
+      have G' : Good K p S0 ⟨v', T.at_, T.len, T.only⟩ X := ⟨G.k, G.all, G.own, cd, .waits R' B r8 n g5 pl (by rw [b]; exact ⟨z, wo, lt⟩)⟩
       exact ⟨_, v', s, m.stay c G', put_same, G', R', h⟩
     have more : ∀ {N N1 : Net} {C'}, Steps N [] N1 → Leads K p S0 N1 [] [] C' → Leads K p S0 N [] [] C' := fun s ⟨es, N', s', a, b, m⟩ => ⟨es, N', s.trans s', a, b, m⟩
-    have last : ∀ {N : Net} {v : View}, Matches K p S0 N C → N q = some ⟨v, T.at_, T.len⟩ → Good K p S0 ⟨v, T.at_, T.len⟩ X → Rts v (P2 (org S0 X)) → Keep v.st → v.ip = W (base + 3719) → Leads K p S0 N [] [] (C.set q (some (X.did ⟨.recv, 0, 0, w⟩))) := fun {N v} m t G R k ip => by
+    have last : ∀ {N : Net} {v : View}, Matches K p S0 N C → N q = some ⟨v, T.at_, T.len, T.only⟩ → Good K p S0 ⟨v, T.at_, T.len, T.only⟩ X → Rts v (P2 (org S0 X)) → Keep v.st → v.ip = W (base + 3719) → Leads K p S0 N [] [] (C.set q (some (X.did ⟨.recv, 0, 0, w⟩))) := fun {N v} m t G R k ip => by
       obtain ⟨N', v', s, m', t', G', R', k', ip'⟩ := walk (Q := fun x => Keep x.1 ∧ x.2 = W (base + 3702)) m t G R (by unfold On; rw [ip]; exact .one (cl D 32 rfl) fun _ => ⟨_, rfl, .here ⟨k, rfl⟩⟩) fun x h => ⟨h.1, .inl h.2⟩
       exact more s (look m' t' G' R' k' ip')
-    have nap : ∀ {N : Net} {v : View}, Matches K p S0 N C → N q = some ⟨v, T.at_, T.len⟩ → Good K p S0 ⟨v, T.at_, T.len⟩ X → Rts v (P2 (org S0 X)) → Keep v.st → v.ip = W (base + 3717) ∧ v.st.g 0 = 10 → Leads K p S0 N [] [] (C.set q (some (X.did ⟨.recv, 0, 0, w⟩))) := fun {N v} m t G R ⟨n, g5, wo⟩ ⟨ip, g0⟩ => by
+    have nap : ∀ {N : Net} {v : View}, Matches K p S0 N C → N q = some ⟨v, T.at_, T.len, T.only⟩ → Good K p S0 ⟨v, T.at_, T.len, T.only⟩ X → Rts v (P2 (org S0 X)) → Keep v.st → v.ip = W (base + 3717) ∧ v.st.g 0 = 10 → Leads K p S0 N [] [] (C.set q (some (X.did ⟨.recv, 0, 0, w⟩))) := fun {N v} m t G R ⟨n, g5, wo⟩ ⟨ip, g0⟩ => by
       have o := Step.own t (.sleep (a := 0) (D.calls G.code ip (by decide +kernel) (by decide +kernel)) g0 (by decide))
       have n' : Near (v.back 0).st y := Solo.Hosted.Near.set n 0 (0 : Word) (by decide)
-      have G' : Good K p S0 ⟨v.back 0, T.at_, T.len⟩ X := ⟨G.k, G.own, G.codes, .waits R B r8 n' g5 (.inr (.inr (.inr (.inr (.inr (ip2 ip)))))) (by rw [b]; exact ⟨z, wo, lt⟩)⟩
+      have G' : Good K p S0 ⟨v.back 0, T.at_, T.len, T.only⟩ X := ⟨G.k, G.all, G.own, G.codes, .waits R B r8 n' g5 (.inr (.inr (.inr (.inr (.inr (ip2 ip)))))) (by rw [b]; exact ⟨z, wo, lt⟩)⟩
       exact more (Steps.nil.snoc o) (last (m.stay c G') put_same G' R ⟨n', g5, wo⟩ (ip2 ip))
     have sleepy : ∀ {v : View}, Keep v.st → On (p X.k).l (fun x => Keep x.1 ∧ x.2 = W (base + 3717) ∧ x.1.g 0 = 10) { v with ip := W (base + 3712) } := fun {v} ⟨n, g5, wo⟩ =>
       .one (cl D 31 rfl) fun _ => ⟨_, rfl, .here ⟨⟨Solo.Hosted.Near.set n 0 _ (by decide), g5, wo⟩, rfl, rfl⟩⟩

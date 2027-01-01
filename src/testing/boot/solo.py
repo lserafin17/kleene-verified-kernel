@@ -465,7 +465,7 @@ def attacks(rng, old):
     """what the others do: none of them writes, and none sends a word from 16 on to a client of `guard`, which would be the number of another lock server"""
     pause = "mov $%d, %%ecx\n9: dec %%rcx\njne 9b\n" % rng.choice([10, 1000, 100000]); word = lambda w, at="0x600000": TOLD % (w, rng.randrange(16), at, pause)
     back = 16 if old else 0                                                    # what gives the lock back
-    return [word(back), word(back), word(1), word(0), word(rng.randrange(16)), word(2 ** 64 - 1), word(2 ** 32), word(2 ** 40 + 1), word(1, "0x700000"), TAKES % (rng.choice([1, 10 ** 5]), back), TAKES % (1, 1)] + [x for x in STRANGERS if "self:" in x or "jmp ." in x or "$12, %eax" in x or x in ("ud2", "hlt", "iretq")]
+    return [word(back), word(back), word(1), word(0), word(rng.randrange(16)), word(2 ** 64 - 1), word(2 ** 32), word(2 ** 40 + 1), word(1, "0x700000"), TAKES % (rng.choice([1, 10 ** 5]), back), TAKES % (1, 1)] + [x for x in STRANGERS if "self:" in x or "jmp ." in x or "$12, %eax" in x or "$14, %eax" in x or x in ("ud2", "hlt", "iretq")]
 def guard(n, old=False, change=None):
     """a lock server among programs that attack it; `old`: the one that believes what messages say; `change`: something to do to the two programs first"""
     bs = [bytes(int(x) for x in re.search(r"def " + x + r" : List Nat := \[(.*?)\]", open("../../Library.lean").read(), re.S)[1].replace("\n", "").split(",")) for x in ("head", "tail")]
@@ -1071,6 +1071,8 @@ STRANGERS = ["jmp .", "ud2", "hlt", "cli\njmp .", "int3", "int $32", "int $36", 
     "movabs $0x7ffffffff000, %rdi\nmov $0x500000, %esi\nmov $4, %eax\nint $128\nmov $2, %edi\nmov $0x500000, %esi\nmov $1, %edx\nmov $3, %eax\nmovabs $0x7ffffffffffe, %rcx\njmp *%rcx\n.org 4094\nint $128",
     # knocks at everybody, again and again
     "1: mov %rbx, %rdi\nmov $12, %eax\nint $128\nmov $13, %eax\nint $128\ninc %rbx\nand $31, %rbx\njmp 1b",
+    # says that only one process may use its window, each time another one, or everybody, and opens it
+    "1: mov %rbx, %rdi\nmov $14, %eax\nint $128\nmov $0x500000, %edi\nmov $8, %esi\nmov $2, %eax\nint $128\ninc %rbx\nand $31, %rbx\njmp 1b",
     # all memory; all numbers; messages to everybody else, of any length, from anywhere; windows anywhere
     "mov $0x600000, %ebx\n1: mov %rbx, %rdi\nmov $1, %esi\nmov $1, %eax\nint $128\nadd $4096, %rbx\njmp 1b", "1: mov $0x500000, %edi\nmov $0x500000, %esi\nmov $0, %eax\nint $128\njmp 1b",
     "mov $2, %ebx\n1: mov %rbx, %rdi\nmov %rbx, %rsi\nshl $20, %rsi\nmov %rbx, %rdx\nmov $3, %eax\nint $128\ninc %rbx\nand $1023, %rbx\nor $2, %rbx\njmp 1b", "mov $1, %ebx\n1: mov %rbx, %rdi\nmov $512, %esi\nmov $2, %eax\nint $128\nimul $1103515245, %rbx, %rbx\nadd $8, %rbx\njmp 1b"]
@@ -1086,7 +1088,7 @@ def strangers(n):
             build(page(FRIEND % m) + cb.ljust(4096, b"\0") + b"".join(pages), div, opt)
             want = bytes(97 + k % 26 for k in range(m)); open("serial.in", "wb").write(b""); q = run.Q(); t = time.time(); size = lambda: os.path.getsize("serial.out")
             while time.time() - t < (20 if silent else 90) and size() < m: time.sleep(0.05)
-            time.sleep(0.5); r = q.hmp("info registers"); w = struct.unpack("<131463Q", q.mem(run.sym("f68"), 131463 * 8)); q.close(); out = open("serial.out", "rb").read()
+            time.sleep(0.5); r = q.hmp("info registers"); w = struct.unpack("<131463Q", q.mem(run.sym("f69"), 131463 * 8)); q.close(); out = open("serial.out", "rb").read()
             there = w[131077] != 0 and w[131178:131180] == (0x600000, 256)                   # the process 1, with what it always has in rbx and rcx
             ok = (out == want if not silent else len(out) < m and want.startswith(out) and w[131109] == 0) and there and not run.ended(r); bad += not ok
             print("strangers, kernel optimized:", opt, "timer", div, "kinds", kinds, "and one that silences it;" if silent else ";", "it is there," if there else "IT IS GONE,", len(out), "of", m, "characters", "ok" if ok else "WRONG: " + repr(out[:60]), flush=True)

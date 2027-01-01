@@ -13,7 +13,7 @@ def trace(out, limit, rng):
         g = Gdb()
         S = {run.sym("ustub_%d" % i) + V: i for i in range(N)}
         A = {i: a for a, i in S.items()}
-        top, K, ksp, lo, hi = [run.sym(n) + V for n in ("stack_top", "f68", "KSP", "own_low", "own_top")]
+        top, K, ksp, lo, hi = [run.sym(n) + V for n in ("stack_top", "f69", "KSP", "own_low", "own_top")]
         sp = 0                                          # rsp at the call
         def kstate():
             r = g.regs(); f = r[17]; c = g.cr3()
