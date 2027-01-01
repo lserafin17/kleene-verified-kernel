@@ -134,8 +134,8 @@ theorem meets [End] {cf : Config.CompilerConfig} (V : KernelRuns.Sysv cf) (Vc : 
 /-! ## The check -/
 /-- the external functions are where the library has them -/
 def gatesOK (T : List Place) (p : X86.Asm.program) : Bool := (p.prog_defs.zip T).all fun x => match x.1.2 with | .Gfun (.External ef) => fns.all fun f => !decide (ef = efF f) || decide (x.2.1 = f.adr) | _ => true
-/-- the compiled functions end before the library begins.  (Functions of the library that a program doesn't use aren't in the table: the compiler leaves them out) -/
-def below (T : List Place) : Bool := T.all fun x => x.2.isEmpty || decide (x.1 + x.2.sum ≤ Solo.Parrot.base + 3584)
+/-- the compiled functions end before the library begins.  (Functions of the library that a program doesn't use aren't in the table: the compiler leaves them out.  Static data are in the page for data) -/
+def below (T : List Place) : Bool := T.all fun x => x.2.isEmpty || decide (x.1 + x.2.sum ≤ Solo.Parrot.base + 3584) || decide (dat ≤ x.1)
 /-- the bytes: between those of the library, in one page -/
 def dressedOK (l : List Nat) : Bool := decide (l.take 72 = head) && decide (l.drop 3584 = tail) && decide (l.length ≤ 4096)
 theorem dressed_is {l : List Nat} (h : dressedOK l = true) : Dressed head tail l := by
@@ -203,7 +203,9 @@ theorem Fits.gate_at (F : Fits cf T l hi N p) {a ef} (h : gateP T p a = some ef)
   exact ⟨f, rfl, congrArg _ (g.resolve_left fun n => n rfl)⟩
 /-- the compiled code is below the library -/
 theorem Fits.below_ (F : Fits cf T l hi N p) {a x} (c : codeP T p a = some x) : a.toNat < Solo.Parrot.base + 3584 := by
-  obtain ⟨⟨_, a2, _, a5, _⟩, ⟨_, _, h, _⟩, _⟩ := F.all
+  obtain ⟨⟨_, a2, _, a5, _⟩, ⟨_, _, h, _, dr⟩, _⟩ := F.all
+  have high := (Solo.Hosted.codeL_in (fun e => nomatch (F.code c).symm.trans e)).2
+  have len := (dressed_is dr).len
   obtain ⟨sb, hs⟩ := Loads.main_there a2
   have mb : mainB p = sb := by unfold mainB; rw [hs]; rfl
   obtain ⟨fb, j, rfl, lt⟩ := Loads.code_no c
@@ -211,8 +213,8 @@ theorem Fits.below_ (F : Fits cf T l hi N p) {a x} (c : codeP T p a = some x) : 
   obtain ⟨t, le, po⟩ := Linked.at_fun a5 (mb ▸ hs) ne
   have := List.all_eq_true.1 h _ (List.mem_of_getElem? t)
   rw [Loads.flat_size ((Loads.bodies a2).2 fb), ← le] at lt
-  rw [Bool.or_eq_true] at this
-  rcases this with z | b
+  rw [Bool.or_eq_true, Bool.or_eq_true] at this
+  rcases this with (z | b) | d
   · rw [List.isEmpty_iff.1 z] at lt; cases lt
   · have b := of_decide_eq_true b
     have pos := of_decide_eq_true (List.all_eq_true.1 po _ (List.getElem_mem lt))
@@ -224,6 +226,23 @@ theorem Fits.below_ (F : Fits cf T l hi N p) {a x} (c : codeP T p a = some x) : 
     show (OneCpu.W (Linked.base T fb + Linked.off T fb j)).toNat < _
     unfold Linked.base
     rw [OneCpu.W_nat (by omega)]; omega
+  · -- static data aren't code, which is in the page of the program
+    have d := of_decide_eq_true d
+    have pos := of_decide_eq_true (List.all_eq_true.1 po _ (List.getElem_mem lt))
+    have o : Linked.off T fb j < (Linked.tb T fb).2.sum := by
+      unfold Linked.off
+      conv => rhs; rw [← List.take_append_drop j (Linked.tb T fb).2, List.sum_append, List.drop_eq_getElem_cons lt, List.sum_cons]
+      omega
+    have big := List.all_eq_true.1 F.all.1.2.2.2.2.2.1 _ (List.mem_of_getElem? t)
+    rw [Bool.and_eq_true, Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq] at big
+    have big := big.1.2
+    unfold Linked.Place.top at big
+    have bb : Solo.Parrot.base = 4194304 := rfl
+    have dd : dat = 4259840 := rfl
+    have high : (OneCpu.W (Linked.base T fb + Linked.off T fb j)).toNat < Solo.Parrot.base + l.length := high
+    unfold Linked.base at high
+    rw [OneCpu.W_nat (by omega)] at high
+    omega
 theorem adr_big (f : Fn) : Solo.Parrot.base + 3584 ≤ f.adr ∧ f.adr < 2 ^ 32 := by cases f <;> decide
 theorem adr_inj {f g : Fn} (h : OneCpu.W f.adr = OneCpu.W g.adr) : f = g := by
   have := congrArg BitVec.toNat h
@@ -468,17 +487,20 @@ abbrev mk (fs : List Cfrontend.Clight.function) : Cfrontend.Clight.program := pr
 section
 open StackBound (cost)
 variable {σ : Type} {P : Proto σ} {M : TModule} {cf : Config.CompilerConfig} {H : Hints} {T : List Place} {l : List Nat} {hi N : Nat} {Tb : StackBound.Table}
-/-- **From the logic to the bytes**: a module that keeps to a protocol as a Clight program (`keeps_clight`), compiled, with the check computed by Lean's kernel -/
-theorem follows_of (V : KernelRuns.Sysv cf) (Vc : Conv cf) (pl : P.Plain) (K : ∀ {fs beh}, compileX halt M exts = some fs → program_behaves (Cfrontend.Clight.semantics2 io (mk fs)) beh → Keeps P beh) (b : l.all (fun x => decide (x < 256)) = true)
-    (c : KernelRuns.okR (fun p => fits T l hi N p && StackBound.check (cost Tb) need (N : Nat) p) (Guest.asmK cf H M exts mk) = true) : Follows P ⟨l, Rt hi N, Rt hi N, Been T hi N (Guest.asmByX cf H M exts mk)⟩ := by
+/-- **From the logic to the bytes**: a module that keeps to a protocol as a Clight program, which `mk'` makes of its functions, compiled, with the check computed by Lean's kernel -/
+theorem follows_with (mk' : List Cfrontend.Clight.function → Cfrontend.Clight.program) (V : KernelRuns.Sysv cf) (Vc : Conv cf) (pl : P.Plain) (K : ∀ {fs beh}, compileX halt M exts = some fs → program_behaves (Cfrontend.Clight.semantics2 io (mk' fs)) beh → Keeps P beh) (b : l.all (fun x => decide (x < 256)) = true)
+    (c : KernelRuns.okR (fun p => fits T l hi N p && StackBound.check (cost Tb) need (N : Nat) p) (Guest.asmK cf H M exts mk') = true) : Follows P ⟨l, Rt hi N, Rt hi N, Been T hi N (Guest.asmByX cf H M exts mk')⟩ := by
   obtain ⟨ok, fs, c1, c2⟩ := Guest.asmByX_ok c
   rw [Bool.and_eq_true] at ok
-  have st : AnyReturn.stills (Guest.asmByX cf H M exts mk) = true := by
+  have st : AnyReturn.stills (Guest.asmByX cf H M exts mk') = true := by
     have := ok.1; unfold fits at this; rw [Bool.and_eq_true] at this; exact this.2
-  have E : ∀ {sh}, Fine sh → ∀ {beh}, program_behaves (Any.semantics cf io need sh N (Guest.asmByX cf H M exts mk)) beh → Keeps P beh := fun {sh} F {beh} h => by
+  have E : ∀ {sh}, Fine sh → ∀ {beh}, program_behaves (Any.semantics cf io need sh N (Guest.asmByX cf H M exts mk')) beh → Keeps P beh := fun {sh} F {beh} h => by
     have := (AnyReturn.any_iff F c2 ok.2 st fun beh h => by obtain ⟨_, rfl, _⟩ := K c1 h; exact trivial).1 h
     exact K c1 (asm_from c2 (fun hb t e => by subst e; obtain ⟨_, e, _⟩ := K c1 hb; cases e) this)
   exact (⟨ok.1, V, Vc, fun _ F _ h => .inr (let ⟨T, e, _⟩ := E F h; ⟨T, e⟩)⟩ : Fits cf T l hi N _).follows b pl E
+/-- ... for a program without memory of its own (`keeps_clight`) -/
+theorem follows_of (V : KernelRuns.Sysv cf) (Vc : Conv cf) (pl : P.Plain) (K : ∀ {fs beh}, compileX halt M exts = some fs → program_behaves (Cfrontend.Clight.semantics2 io (mk fs)) beh → Keeps P beh) (b : l.all (fun x => decide (x < 256)) = true)
+    (c : KernelRuns.okR (fun p => fits T l hi N p && StackBound.check (cost Tb) need (N : Nat) p) (Guest.asmK cf H M exts mk) = true) : Follows P ⟨l, Rt hi N, Rt hi N, Been T hi N (Guest.asmByX cf H M exts mk)⟩ := follows_with mk V Vc pl K b c
 end
 
 /-! ## An assembler and a linker for such programs -/

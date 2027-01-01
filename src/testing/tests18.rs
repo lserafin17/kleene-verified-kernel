@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Test set 18: functions that call external ones (input and output).  `echo` and `filter` are verified in Echo.lean,
 // `tty` in Tty.lean, `keeper`, `writer` and `starter`, a lock server, its clients and the program that starts them, in Locks.lean,
-// and `guard` and `member`, a lock server and a client that ask the kernel who has sent a message, in Guard.lean.
+// `guard` and `member`, a lock server and a client that ask the kernel who has sent a message, in Guard.lean,
+// and `store` and `scribe`, a server that keeps words for others and a program that uses it, in Store.lean.
 // Reads lines "function argument / answers"; the answers are what the external functions return, one after another.
 // Prints the result, "panic", or "stop" if the answers run out, and then every external call with its arguments and answer.
 extern "C-unwind" {
@@ -169,6 +170,57 @@ pub unsafe fn member() -> i32 {
     }
     loop { proc_exit(); }
 }
+// a store: 16 words of 16 bits for each process, which only this process can change, and everybody can read
+pub unsafe fn store(b: *mut [u16; 256]) -> i32 {
+    let mut c: u32 = 16;
+    let mut a: u32 = 0;
+    let mut t: u32 = 0;
+    loop {
+        if t > 0 {
+            t -= 1;
+            if msg_send(c, a) == 0 { t = 0; }
+        } else {
+            let m = msg_take();
+            c = msg_from();
+            if c < 16 {
+                let mut j = m / 65536 % 256;
+                let o = m / 16777216;
+                if o < 2 { j = 16 * c + j % 16; }
+                if o == 0 { (*b)[j as usize] = (m % 65536) as u16; }
+                else { a = (*b)[j as usize] as u32; t = 64; }
+            }
+        }
+    }
+}
+pub unsafe fn fetch(k: u32, w: u32) -> u32 {
+    while msg_send(k, w) != 0 {}
+    let mut a = msg_take();
+    let mut s = msg_from();
+    while s != k { a = msg_take(); s = msg_from(); }
+    a
+}
+pub unsafe fn fill(k: u32, b: u32) {
+    let mut i: u32 = 0;
+    while i < 10 { if msg_send(k, 65536 * i + b + i) == 0 { i += 1; } }
+}
+pub unsafe fn tell(k: u32) {
+    let mut i: u32 = 0;
+    while i < 10 { con_put(fetch(k, 16777216 + 65536 * i) as u8); i += 1; }
+}
+pub unsafe fn scribe() -> i32 {
+    let mut m = msg_take();
+    while m < 16 { m = msg_take(); }
+    let k = m % 16;
+    let me = m / 16 % 16;
+    let mut n: u32 = 0;
+    while n < 3 {
+        fill(k, 65 + 16 * n + me);
+        tell(k);
+        con_put(10);
+        n += 1;
+    }
+    loop { proc_exit(); }
+}
 fn main() {
     std::panic::set_hook(Box::new(|_| {}));
     for l in std::io::stdin().lines() {
@@ -183,7 +235,7 @@ fn main() {
         let r = std::panic::catch_unwind(|| unsafe {
             match f.as_str() {
                 "echo" => echo() as i128, "filter" => filter() as i128, "types" => types(a) as i128,
-                "tty" => { let mut b = [0u8; 80]; tty(&mut b) as i128 } "down" => down(a) as i128, "keeper" => keeper() as i128, "writer" => writer() as i128, "starter" => starter() as i128, "guard" => guard() as i128, "member" => member() as i128, "wait" => wait(a) as i128, _ => unreachable!(),
+                "tty" => { let mut b = [0u8; 80]; tty(&mut b) as i128 } "down" => down(a) as i128, "keeper" => keeper() as i128, "writer" => writer() as i128, "starter" => starter() as i128, "guard" => guard() as i128, "member" => member() as i128, "store" => { let mut b = [0u16; 256]; store(&mut b) as i128 } "scribe" => scribe() as i128, "wait" => wait(a) as i128, _ => unreachable!(),
             }
         });
         let s = match r {

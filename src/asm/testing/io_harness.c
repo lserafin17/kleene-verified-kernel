@@ -53,6 +53,8 @@ int main(void) {
     else if (!strcmp(f, "starter")) { int r = starter_(); printf("%d%s\n", r, lg); }
     else if (!strcmp(f, "guard")) { int r = guard_(); printf("%d%s\n", r, lg); }
     else if (!strcmp(f, "member")) { int r = member_(); printf("%d%s\n", r, lg); }
+    else if (!strcmp(f, "store")) { static uint16_t b[256]; memset(b, 0, sizeof b); int r = store_(b); printf("%d%s\n", r, lg); }
+    else if (!strcmp(f, "scribe")) { int r = scribe_(); printf("%d%s\n", r, lg); }
     else if (!strcmp(f, "types")) { uint64_t r = types_(a); printf("%llu%s\n", (unsigned long long)r, lg); }
     else if (!strcmp(f, "down")) { uint32_t r = down_(a); printf("%u%s\n", r, lg); }
     else { uint64_t r = wait_(a); printf("%llu%s\n", (unsigned long long)r, lg); }

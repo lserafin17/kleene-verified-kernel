@@ -16,6 +16,7 @@ python3 solo.py locks [RUNS]    a lock server and its clients, compiled Rust pro
 python3 solo.py served [RUNS]   the same programs, in QEMU's log: lines must be finished, and each client whose question has reached the lock server must be served in turn, as often as `user` is entered at most as `LinesOn` in asm/KernelLines.lean says; and it counts how long clients ask in vain, of which nothing is proved
 python3 solo.py guard [RUNS]    the lock server and the client of asm/GuestAmong.lean (the same `lake env lean --run testing/GuestMain.lean` first) among programs that attack them with messages: as `Guarded` in asm/KernelGuard.lean says, the lock holds, so only whole lines may come out, as long as the others don't write and don't pretend to be the lock server.  That the clients get on isn't proved: who sends often enough can keep a client from being heard, and it says how often that happened
 python3 solo.py believing [RUNS]   the same attacks on the lock server and the clients of `locks`, which believe what a message says: most of these runs must go wrong
+python3 solo.py stored [RUNS]   the store and its user of asm/GuestStoreAmong.lean (the same `lake env lean --run testing/GuestMain.lean` first) among programs that attack both: as `Stored` in asm/KernelStore.lean says, what each client writes must be the beginning of its text, though it gets every letter from the store.  QEMU's log shows who writes.  That they get on isn't proved, and it says how many texts are finished
 python3 solo.py strangers [RUNS]   the second program of Relay.lean among programs that do what they like (random bytes, forbidden instructions and accesses, calls with odd arguments): as `Unharmed` in asm/KernelOpen.lean says, nobody can harm it, and what its friend sends to it comes out, and nothing else
 """
 import os, random, re, socket, struct, subprocess, sys, time
@@ -476,6 +477,37 @@ def guard(n, old=False, change=None):
         stuck = len(q.out) < want; bad += not ok; slow += stuck; total += len(ls)
         print("believing," if old else "guard,", "programs optimized:", *optimized, "kernel optimized:", opt, "timer", div, "strangers:", *chosen[:many], ";", len(ls), "lines by", len({l[0] for l in ls}), "processes,", wrong, "broken", ("ok" if not stuck else "ok, but some wait for ever") if ok else "WRONG", flush=True)
     print(f"{8 * n} runs, {bad} wrong, {total} lines; in {slow} runs the clients didn't get on, which the theorems don't say"); return bad
+# a message for the store, the process 1, again and again, each time another one: `%d`: the first one, what is added each time, and which bits are kept
+FLOOD = "1: mov $1, %%eax\nmov $0x600000, %%edi\nmov $1, %%esi\nint $128\ntest %%rax, %%rax\njne 1b\nmov $%d, %%ebx\n2: mov %%rbx, (0x600000)\nmov $1, %%edi\nmov $0x600000, %%esi\nmov $1, %%edx\nmov $3, %%eax\nint $128\nadd $%d, %%rbx\nand $%d, %%rbx\n%sjmp 2b"
+def stored(n, change=None):
+    """the store and its clients among programs that send to the store whatever they like, and to everybody what looks like an answer; `change`: something to do to the two programs first.  Nobody else writes, and nobody sends a client a word from 16 on, which would be the number of another store"""
+    bad = total = done = slow = 0; page = lambda src: programs.assemble(src + "\n").ljust(4096, b"\0")[:4096]; f = lambda x, l: int(re.search(r"\b" + x + r" *=(\w+)", l)[1], 16)
+    for i in range(8 * n):
+        optimized = [("false", "true")[i >> k & 1] for k in range(2)]; opt = ("false", "true")[(i >> 1 ^ i >> 3) & 1]; rng = random.Random(9500 + i); div = [40, 300, 100, 11932, 60][i % 5]
+        ps = [bytearray(open(f"store_{k + 1}_{o}.bin", "rb").read()) for k, o in enumerate(optimized)]
+        if change: change(ps)
+        # most strangers wait between two messages: one that never does can keep the window of the store closed for all others (every fifth run or so)
+        pause = "mov $%d, %%ecx\n9: dec %%rcx\njne 9b\n" % (rng.choice([3000, 30000]) if i % 5 != 2 else 10); word = lambda w: TOLD % (w, rng.randrange(16), "0x600000", pause)
+        kinds = [FLOOD % (88, 65536, 2 ** 24 - 1, pause), FLOOD % (rng.randrange(65536), 65537, 2 ** 24 - 1, pause), FLOOD % (2 ** 24, 65536, 2 ** 25 - 1, pause), FLOOD % (2 ** 25, 65536, 2 ** 26 - 1, pause), FLOOD % (rng.randrange(2 ** 31), 1103515245, 2 ** 31 - 1, pause), FLOOD % (2 ** 24 + rng.randrange(2 ** 24), 65537, 2 ** 25 - 1, pause),
+                 word(0), word(1), word(rng.randrange(16)), word(2 ** 64 - 1), word(2 ** 32), word(2 ** 40 + 1)] + [x for x in STRANGERS if "self:" in x or "jmp ." in x or x in ("ud2", "hlt", "iretq")]
+        many = rng.choice([1, 3, 6, 9]) if i % 8 else 0; chosen = [rng.randrange(len(kinds)) if k > 1 else rng.randrange(12) for k in range(13)]
+        build(page(HOST % (many, TELLS["guard"])) + b"".join(bytes(p).ljust(4096, b"\0") for p in ps) + b"".join(page(kinds[c]) for c in chosen), div, opt)
+        q = run.Q(["-d", "int", "-D", "turns.log"]); t = time.time(); want = 33 * 15
+        while time.time() - t < 20 and os.path.getsize("serial.out") < want: time.sleep(0.05)
+        r = q.hmp("info registers"); q.close(); out = open("serial.out", "rb").read(); texts = {}; wrong = full = part = 0; seen = b""
+        for b in re.split(r"(?m)^(?=\s*\d+: v=)", open("turns.log", errors="replace").read()):
+            m = re.match(r"\s*\d+: v=80 e=\w+ i=1 cpl=3", b)
+            if not m or not re.search(r"CR3=\w+ CR4=\w+", b): continue
+            a, who = f("RAX", b), f("CR3", b)
+            if a == 7: seen += bytes([f("RDI", b) & 255]); texts[who] = texts.get(who, b"") + seen[-1:]
+            if a == 6 and who in texts: l = texts.pop(who); full += l == story(l[0] - 65); wrong += l != story(l[0] - 65)
+        for l in texts.values(): part += 1; wrong += not story(l[0] - 65).startswith(l)
+        ok = not wrong and seen.startswith(out) and not run.ended(r); stuck = len(out) < want; bad += not ok; slow += stuck; total += len(seen); done += full
+        print("stored, programs optimized:", *optimized, "kernel optimized:", opt, "timer", div, "strangers:", *chosen[:many], ";", len(seen), "letters,", full, "whole texts,", part, "begun,", wrong, "wrong", ("ok" if not stuck else "ok, but not as many as expected in 20 seconds") if ok else "WRONG", flush=True)
+    print(f"{8 * n} runs, {bad} wrong, {total} letters, {done} whole texts; in {slow} runs the clients were too slow or not heard at all, of which the theorems say nothing"); return bad
+def story(me):
+    """the text of a client, as `text` in StoreAmong.lean says"""
+    return b"".join(bytes(65 + 16 * n + me + i & 255 for i in range(10)) + b"\n" for n in range(3))
 def served(n, change=None):
     """the lock server and its clients get on.  In QEMU's log: each entry of `user`, each interrupt and call of a program, with its CR3, and the answer to each message"""
     bad = total = 0; f = lambda x, l: int(re.search(r"\b" + x + r" *=(\w+)", l)[1], 16); sent = 0x400000 + 3745
@@ -995,4 +1027,4 @@ def strangers(n):
 if __name__ == "__main__":
     k = int(sys.argv[2]) if len(sys.argv) > 2 else 5
     ttytrace = lambda k: trace(k, lambda rng, i: open(f"tty_{['true', 'false'][i // 2 % 2]}.bin", "rb").read(), lambda rng: lines(rng, 400)[:400])
-    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "pipe": pipe, "ttytrace": ttytrace, "turns": turns, "heard": heard, "crowd": crowd, "flow": flow, "keys": keys, "locks": locks, "served": served, "guard": guard, "believing": lambda n: guard(n, True) == 0, "strangers": strangers}[sys.argv[1]](k) > 0)
+    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "pipe": pipe, "ttytrace": ttytrace, "turns": turns, "heard": heard, "crowd": crowd, "flow": flow, "keys": keys, "locks": locks, "served": served, "guard": guard, "stored": stored, "believing": lambda n: guard(n, True) == 0, "strangers": strangers}[sys.argv[1]](k) > 0)

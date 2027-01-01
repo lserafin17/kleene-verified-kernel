@@ -71,4 +71,26 @@ for _ in range(400):
         for _ in range(random.choice([0, 0, 1, 4])): t += random.choice([[1, (k + 1) % 16], [0, k], [val('u32') | 2, c()]])
         t += [1, k] + no()
     out('member', 0, t if random.random() < .7 else t[:random.randint(0, len(t))] if random.random() < .6 else [random.choice([0, 1, c(), k]) for _ in range(20)])
+for _ in range(400):
+    c = lambda: random.choice([random.randint(0, 15)] * 8 + [16, 17, val('u32')])
+    # the store: words are changed and asked for, by their owners and by others, some of whom don't listen; the answers are worked out here only to know how many there are
+    t, n = [], random.randint(0, 60); few = random.choice([2, 16]); cells = random.choice([1, 3, 16])
+    for _ in range(n):
+        s = c() if random.random() < .3 else random.randrange(few)
+        o = random.choice([0, 0, 0, 1, 1, 2, 2, random.randint(3, 255)])
+        m = (o << 24 | random.randrange(16) << 20 | random.randrange(cells) << 16 | random.randrange(65536)) if random.random() < .95 else val('u32')
+        t += [m, s]
+        if s < 16 and m >> 24:
+            no = random.choice([0, 0, 1, 5, 63, 64, 70]); t += [val('u32') | 1 for _ in range(min(no, 64))] + ([0] if no < 64 else [])
+    out('store', 0, t)
+    no = lambda: [val('u32') | 1 for _ in range(random.choice([0, 0, 0, 1, 3]))] + [0]
+    k, me = random.randint(0, 15), random.randint(0, 15)
+    t = [random.randint(0, 15) for _ in range(random.choice([0, 0, 2]))] + [k + 16 * me + 256 * random.choice([0, 1, val('u16')])]
+    for r in range(3):
+        for _ in range(10): t += no()
+        for i in range(10):
+            t += no()
+            for _ in range(random.choice([0, 0, 0, 1, 4])): t += [val('u32'), (k + random.randint(1, 15)) % 16 if random.random() < .8 else random.choice([16, 17])]
+            t += [65 + 16 * r + me + i if random.random() < .8 else val('u32'), k]
+    out('scribe', 0, t if random.random() < .7 else t[:random.randint(0, len(t))] if random.random() < .6 else [random.choice([0, 1, c(), k]) for _ in range(20)])
 open('inputs18.txt', 'w').write('\n'.join(L) + '\n')
