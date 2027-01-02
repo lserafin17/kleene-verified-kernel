@@ -44,6 +44,12 @@ def lacks (u : ULay) (b : Proc) (q va : Nat) : Nat := X86.lacking (OneCpu.tabs b
 def cpuReg (b : Proc) (i : Nat) : Nat := if h : i < 16 then (b.st.g ⟨i, h⟩).toNat else if i = 16 then b.ip.toNat else (b.prog.getD 0).toNat
 /-- **the registers of the process `q`**, whether it runs or not: those of the processor, or those that the kernel keeps -/
 def regOf (u : ULay) (b : Proc) (q i : Nat) : Nat := if b.cr3 = topOf u b q then cpuReg b i else kword u b (131159 + (q * 18 + i))
+theorem regOf_lt (u : ULay) (b : Proc) (q i : Nat) : regOf u b q i < 2 ^ 64 := by
+  unfold regOf; split
+  · unfold cpuReg; split
+    · exact BitVec.isLt _
+    · split <;> exact BitVec.isLt _
+  · exact OneCpu.rdN_lt _ 8 _
 /-- its window for a message, and how many words it has; the kernel's count of its frames -/
 def winAt (u : ULay) (b : Proc) (q : Nat) : Nat := kword u b (131092 + q)
 def winLen (u : ULay) (b : Proc) (q : Nat) : Nat := kword u b (131108 + q)
@@ -54,6 +60,10 @@ def knockers (u : ULay) (b : Proc) (q : Nat) : Nat := Trap.named (kword u b (131
 /-- **who may use its window**: the number of the only process that may, or 16: everybody.  The kernel has that in the last bits of its word about the process -/
 def allowed (u : ULay) (b : Proc) (q : Nat) : Nat := Trap.warden (kword u b (131125 + q))
 def count (u : ULay) (b : Proc) (q : Nat) : Nat := kword u b (131447 + q)
+/-- **its name**: 16 times how many processes with this number there have been, plus the number.  The kernel has that from bit 16 on in another word, which stays when the process is over -/
+def title (u : ULay) (b : Proc) (q : Nat) : Nat := kword u b (131463 + q) / 65536 * 16 + q
+/-- whether the process `c` has hailed it since it has asked who that is; in bit `c` of the same word -/
+def hailedBy (u : ULay) (b : Proc) (q c : Nat) : Bool := (kword u b (131463 + q)).testBit c
 /-- none of the processes in `Q` runs.  (A condition on the step from `b` to `b'`, if a program runs in `b`) -/
 def Idle (u : ULay) (Q : Nat → Prop) (b _ : Proc) : Prop := ∀ q, Q q → ¬ Who u b q
 theorem means_idle {u : ULay} {Q : Nat → Prop} : Means u (Idle u Q) (Idles 0 Q) := fun {b b' c c'} S _ _ _ h q hq w => h q hq (by
@@ -77,9 +87,10 @@ structure Shown (u : ULay) (b : Proc) (m : Trap.Mach) : Prop where
   who_ : ∀ {q}, q < 16 → signer u b q = Trap.writer 0 m.h q
   calls_ : ∀ {q}, q < 16 → knockers u b q = Trap.callers 0 m.h q
   may_ : ∀ {q}, q < 16 → allowed u b q = Trap.keeper 0 m.h q
+  badge_ : ∀ {q}, q < 16 → kword u b (131463 + q) = Trap.badge 0 m.h q
 theorem Mirror.shown {X : X86.PMem} {u : ULay} {b : Proc} {f : Word} {c : Cpu} {m : Trap.Mach} {H0 : FailKAT.Heap MIR.Val} (M : Mirror X u b f c) (F : Trap.Entry.Fine 0 X H0 c m) (h : b.prog = some f) : Shown u b m := by
   have eh : m.h = c.h := F.shows.h
-  have w : ∀ i j, i < 131463 → i = j → kword u b i = num m.h j := fun i j hi e => by subst e; rw [eh]; have := M.same.words i hi; rwa [Nat.zero_add] at this
+  have w : ∀ i j, i < 131479 → i = j → kword u b i = num m.h j := fun i j hi e => by subst e; rw [eh]; have := M.same.words i hi; rwa [Nat.zero_add] at this
   have hc : b.cr3.toNat = m.c * 4096 := by rw [M.same.cr3]; exact (F.runs M.user).1
   have lv : ∀ q, Present u b q ↔ live 0 m.h q := fun q => by
     constructor
@@ -105,7 +116,7 @@ theorem Mirror.shown {X : X86.PMem} {u : ULay} {b : Proc} {f : Word} {c : Cpu} {
     constructor
     · intro e; have := congrArg BitVec.toNat e; rw [OneCpu.W_nat (small q l), hc] at this; omega
     · intro e; exact BitVec.eq_of_toNat_eq (by rw [OneCpu.W_nat (small q l), hc, e])
-  refine ⟨lv, fun q => ?_, fun {q i} l hi => ?_, cpu, fun {q} l va a => ?_, fun {q va} l hv => ?_, fun {q} hq => w _ _ (by omega) (by omega), fun {q} hq => w _ _ (by omega) (by omega), fun {q} hq => w _ _ (by omega) (by omega), fun {q} hq => congrArg Trap.author (w _ _ (by omega) (by omega)), fun {q} hq => congrArg Trap.named (w _ _ (by omega) (by omega)), fun {q} hq => congrArg Trap.warden (w _ _ (by omega) (by omega))⟩
+  refine ⟨lv, fun q => ?_, fun {q i} l hi => ?_, cpu, fun {q} l va a => ?_, fun {q va} l hv => ?_, fun {q} hq => w _ _ (by omega) (by omega), fun {q} hq => w _ _ (by omega) (by omega), fun {q} hq => w _ _ (by omega) (by omega), fun {q} hq => congrArg Trap.author (w _ _ (by omega) (by omega)), fun {q} hq => congrArg Trap.named (w _ _ (by omega) (by omega)), fun {q} hq => congrArg Trap.warden (w _ _ (by omega) (by omega)), fun {q} hq => w _ _ (by omega) (by omega)⟩
   · constructor
     · intro ⟨a, x, e⟩
       rw [hc, c3 q a] at e
@@ -143,6 +154,15 @@ theorem Begun.rests_ (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (P : 
   obtain ⟨⟨m1, l, o, s0, c, w, s0', c', Hs, P, M, M', _⟩, _, _⟩ := Bg.later means_idle R P big ef ef'
   obtain ⟨_, m, F, _⟩ := OneCpu.user_known Hs M.user
   obtain ⟨m', F', A⟩ := Trap.Entry.UserCode.user_rests Hs F M.user P.along M'.user
+  exact ⟨m, m', M.shown F ef, F.reached, M'.shown F' ef', A⟩
+/-- **Two moments, whatever has happened in between**: a part of a history of Trap.lean -/
+theorem Begun.goes_ (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (P : Passes u (Idle u fun _ => False) t n' k' t') (big : n + n' < 2 ^ 64) (h : t.x.p.prog.isSome) (h' : t'.x.p.prog.isSome) :
+    ∃ m m', Shown u t.x.p m ∧ Trap.Reached 0 X (Trap.image 0 img) m ∧ Shown u t'.x.p m' ∧ ∃ acts, Trap.Life 0 m acts m' := by
+  obtain ⟨f, ef⟩ := Option.isSome_iff_exists.1 h
+  obtain ⟨f', ef'⟩ := Option.isSome_iff_exists.1 h'
+  obtain ⟨⟨m1, l, o, s0, c, w, s0', c', Hs, P, M, M', _⟩, _, _⟩ := Bg.later means_idle R P big ef ef'
+  obtain ⟨_, m, F, _⟩ := OneCpu.user_known Hs M.user
+  obtain ⟨m', F', A⟩ := Trap.Entry.UserCode.user_goes Hs F M.user P.along M'.user
   exact ⟨m, m', M.shown F ef, F.reached, M'.shown F' ef', A⟩
 /-- ... and while neither of the two runs, the one waits for the other -/
 theorem Begun.waits_ (Bg : Begun cf N img p X u y t0) {q c : Nat} (R : RunsT u t0 n t) (P : Passes u (Idle u (fun x => x = q ∨ x = c)) t n' k' t') (big : n + n' < 2 ^ 64) (h : t.x.p.prog.isSome) (h' : t'.x.p.prog.isSome) :
@@ -187,7 +207,7 @@ structure Serves (u : ULay) (t0 : TFull) : Prop where
     Present u t'.x.p q ∧ (∀ i, i < 18 → regOf u t'.x.p q i = regOf u t.x.p q i) ∧ winAt u t'.x.p q = winAt u t.x.p q ∧ (winLen u t'.x.p q = winLen u t.x.p q ∨ winLen u t'.x.p q = 0) ∧ count u t'.x.p q = count u t.x.p q ∧
     (∀ va, va < 2 ^ 47 → lacks u t'.x.p q va = lacks u t.x.p q va) ∧ ∀ va a, Beside u t.x.p q va → sight u t'.x.p q va a = sight u t.x.p q va a
   /-- **After a call the caller has its registers**, but for rax, where the answer is.  (Not for service 6, which ends it, and 8, which puts a character into rdi: `reads` in `Notices`) -/
-  returns : ∀ {t t' q nr}, Asked u t0 t t' q nr (· = q) → nr ≠ 6 → nr ≠ 8 → Present u t'.x.p q ∧ (regOf u t'.x.p q 0 < 100 ∨ nr = 13 ∧ regOf u t'.x.p q 0 < 2 ^ 16) ∧ ∀ i, 1 ≤ i → i < 18 → regOf u t'.x.p q i = cpuReg t.x.p i
+  returns : ∀ {t t' q nr}, Asked u t0 t t' q nr (· = q) → nr ≠ 6 → nr ≠ 8 → Present u t'.x.p q ∧ (regOf u t'.x.p q 0 < 100 ∨ nr = 13 ∧ regOf u t'.x.p q 0 < 2 ^ 16 ∨ nr = 15 ∧ regOf u t'.x.p q 0 < 2 ^ 54) ∧ ∀ i, 1 ≤ i → i < 18 → regOf u t'.x.p q i = cpuReg t.x.p i
   /-- **1, a page** at the address in rdi.  If the answer is 0, the program found nothing there, in no way, and now it has a page of zeros, which it can read, and also write if rsi isn't 0, and else execute.  All the rest is as it was, except in its window; with any other answer, everything is.  It has as many frames
       more as the page costs, and none with any other answer -/
   maps : ∀ {t t' q}, Asked u t0 t t' q 1 (· = q) →
@@ -248,6 +268,16 @@ structure Serves (u : ULay) (t0 : TFull) : Prop where
   waits : ∀ {n t n' k' t' q c}, RunsT u t0 n t → Passes u (Idle u (· = q)) t n' k' t' → n + n' < 2 ^ 64 → t.x.p.prog.isSome → t'.x.p.prog.isSome → Present u t.x.p q → c < 16 → (knockers u t.x.p q).testBit c = true → (knockers u t'.x.p q).testBit c = true
   /-- **13, who has knocked**: the answer is the kernel's note, and nothing else has changed -/
   heeds : ∀ {t t' q}, Asked u t0 t t' q 13 (· = q) → regOf u t'.x.p q 0 = knockers u t.x.p q ∧ knockers u t.x.p q < 2 ^ 16 ∧ ∀ va a, Beside u t.x.p q va → sight u t'.x.p q va a = sight u t.x.p q va a
+  /-- **15, who is the process with the number in rdi**: 0 if there is none; else twice its name, and 1 more if it has hailed the caller, by the kernel's note.  Nothing else has changed for the caller -/
+  who : ∀ {t t' q}, Asked u t0 t t' q 15 (· = q) →
+    (Present u t.x.p (t.x.p.st.g rdi).toNat → regOf u t'.x.p q 0 = title u t.x.p (t.x.p.st.g rdi).toNat * 2 + (if hailedBy u t.x.p q (t.x.p.st.g rdi).toNat then 1 else 0) ∧ 16 ≤ title u t.x.p (t.x.p.st.g rdi).toNat) ∧
+    (¬ Present u t.x.p (t.x.p.st.g rdi).toNat → regOf u t'.x.p q 0 = 0) ∧ ∀ va a, Beside u t.x.p q va → sight u t'.x.p q va a = sight u t.x.p q va a
+  /-- **16, it hails the process with the name in rdi**: 0 if there is a process with this name; else the answer is 4.  Nothing else has changed for the caller -/
+  hails : ∀ {t t' q}, Asked u t0 t t' q 16 (· = q) →
+    (Present u t.x.p ((t.x.p.st.g rdi).toNat % 16) ∧ title u t.x.p ((t.x.p.st.g rdi).toNat % 16) = (t.x.p.st.g rdi).toNat → regOf u t'.x.p q 0 = 0) ∧
+    (¬ (Present u t.x.p ((t.x.p.st.g rdi).toNat % 16) ∧ title u t.x.p ((t.x.p.st.g rdi).toNat % 16) = (t.x.p.st.g rdi).toNat) → regOf u t'.x.p q 0 = 4) ∧ ∀ va a, Beside u t.x.p q va → sight u t'.x.p q va a = sight u t.x.p q va a
+  /-- **The name of a process stays**, whatever the others do, as long as it doesn't run -/
+  titled : ∀ {n t n' k' t' q}, RunsT u t0 n t → Passes u (Idle u (· = q)) t n' k' t' → n + n' < 2 ^ 64 → t.x.p.prog.isSome → t'.x.p.prog.isSome → Present u t.x.p q → title u t'.x.p q = title u t.x.p q
   /-- **0, a new process**, which begins at the address in rdi with a copy of the page at the address in rsi.  For the caller: its memory is as it was, except in its window.  If there is a number for the new process, the addresses are in the lower half and the page is there, then the answer is this number: memory is never missing -/
   launches : ∀ {t t' q}, Asked u t0 t t' q 0 (· = q) → (∀ va a, Beside u t.x.p q va → sight u t'.x.p q va a = sight u t.x.p q va a) ∧
     ((t.x.p.st.g rdi).toNat < 2 ^ 47 → (t.x.p.st.g rsi).toNat < 2 ^ 47 → sight u t.x.p q (t.x.p.st.g rsi).toNat ≠ none → (∃ q', q' < 16 ∧ ¬ Present u t.x.p q') → regOf u t'.x.p q 0 < 16)
@@ -462,6 +492,37 @@ theorem Begun.serves (Bg : Begun cf N img p X u y t0) : Serves u t0 where
     rw [g 0 (by decide), Sh.calls_ r.1.1]
     exact ⟨a1 nr, Trap.callers_lt Rc r.1, fun va a o => by
       rw [v va a (by rw [show Trap.buf 0 m1.h q = Trap.buf 0 m.h q from k1, show Trap.len 0 m1.h q = Trap.len 0 m.h q from k2, ← Sh.at_ r.1.1, ← Sh.len r.1.1]; exact o), k3, Sh.sees_ r.1]⟩
+  who := fun {t t' q} A => by
+    obtain ⟨m, m1, m', Sh, Rc, r, low, nr, st, Sh', Aw⟩ := Bg.asked A (by decide)
+    have l1 := (Trap.trap_keeps Rc r.1 (.inr (Trap.goes_on low (by omega))) st).1
+    obtain ⟨_, g, _, _, _, _, v⟩ := Sh'.stays (Rc.next st) l1 (Aw q rfl)
+    obtain ⟨_, _, k⟩ := Trap.call_naming Rc r low st (.inl nr)
+    obtain ⟨_, k1, k2, k3⟩ := (k q).2 r.1
+    have a := Trap.call_who Rc r low st nr
+    rw [g 0 (by decide), Sh.reg rdi]
+    refine ⟨fun h => ?_, fun h => a.1 fun l => h ((Sh.there _).2 l), fun va a o => by
+      rw [v va a (by rw [show Trap.buf 0 m1.h q = Trap.buf 0 m.h q from k1, show Trap.len 0 m1.h q = Trap.len 0 m.h q from k2, ← Sh.at_ r.1.1, ← Sh.len r.1.1]; exact o), k3, Sh.sees_ r.1]⟩
+    have l := (Sh.there _).1 h
+    have b := a.2 l
+    unfold title hailedBy
+    rw [Sh.badge_ l.1, Sh.badge_ r.1.1]; exact b
+  hails := fun {t t' q} A => by
+    obtain ⟨m, m1, m', Sh, Rc, r, low, nr, st, Sh', Aw⟩ := Bg.asked A (by decide)
+    have l1 := (Trap.trap_keeps Rc r.1 (.inr (Trap.goes_on low (by omega))) st).1
+    obtain ⟨_, g, _, _, _, _, v⟩ := Sh'.stays (Rc.next st) l1 (Aw q rfl)
+    obtain ⟨_, _, k⟩ := Trap.call_naming Rc r low st (.inr nr)
+    obtain ⟨_, k1, k2, k3⟩ := (k q).2 r.1
+    have a := Trap.call_hails Rc r low st nr
+    have lt : m.r 5 % 16 < 16 := Nat.mod_lt _ (by decide)
+    rw [g 0 (by decide), Sh.reg rdi, Sh.there, show title u t.x.p (m.r (rdi : Fin 16) % 16) = Trap.nameAt 0 m.h (m.r 5 % 16) by unfold title Trap.nameAt; rw [Sh.badge_ (q := m.r (rdi : Fin 16) % 16) lt]; rfl]
+    exact ⟨a.1, a.2, fun va a o => by
+      rw [v va a (by rw [show Trap.buf 0 m1.h q = Trap.buf 0 m.h q from k1, show Trap.len 0 m1.h q = Trap.len 0 m.h q from k2, ← Sh.at_ r.1.1, ← Sh.len r.1.1]; exact o), k3, Sh.sees_ r.1]⟩
+  titled := fun {n t n' k' t' q} R P big h h' pr => by
+    obtain ⟨m, m', Sh, Rc, Sh', A⟩ := Bg.rests_ R P big h h'
+    have l := (Sh.there q).1 pr
+    unfold title
+    rw [Sh'.badge_ l.1, Sh.badge_ l.1]
+    exact Trap.away_name Rc l (A q rfl)
   launches := fun {t t' q} A => by
     obtain ⟨m, m1, m', Sh, Rc, r, low, nr, st, Sh', Aw⟩ := Bg.asked A (by decide)
     have l1 := (Trap.trap_keeps Rc r.1 (.inr (Trap.goes_on low (by omega))) st).1

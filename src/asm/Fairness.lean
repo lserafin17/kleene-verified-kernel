@@ -78,7 +78,7 @@ theorem Begun.device_change (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t
   rcases mv with ⟨_, e1, rfl⟩ | ⟨e1, _⟩
   rotate_left
   · cases e1
-  obtain ⟨a1, _, a3, _, _, _⟩ := O.marks Rc nz r
+  obtain ⟨a1, _, a3, _, _, _, _⟩ := O.marks Rc nz r
   have nE : ¬ Trap.Ended (Event.irq v).why m.r := Trap.Entry.irq_goes_on v low'
   have nD : ¬ Trap.Dozes (Event.irq v).why m.r := fun h => Trap.Entry.irq_ne v h.1
   have a3 := a3 nE nD
@@ -108,7 +108,7 @@ theorem Begun.call_change (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) 
   obtain ⟨_, st⟩ := mv.resolve_left fun h => by obtain ⟨⟨_, e⟩, _⟩ := h; cases e
   have w1 : Who u y1.x.p q := by rw [e1]; exact w
   have r := (Sh.runs q).1 w1
-  obtain ⟨a1, a2, a3, a4, a5, a6⟩ := O.marks Rc nz r
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := O.marks Rc nz r
   -- the words of the kernel are the same in `t` and `y1`
   have kw : ∀ i, kword u y1.x.p i = kword u t.x.p i := fun i => by rw [e1]
   have U0 : ∀ q, q < 16 → (Up u t.x.p q ↔ Trap.awake 0 m q) ∧ (Noted u t.x.p q ↔ Trap.noted 0 m.h q) := fun q hq => by
@@ -128,7 +128,7 @@ theorem Begun.call_change (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) 
     exact this
   obtain ⟨b1, b2, b3, b4⟩ := O.shares Rc nz r (by rw [r16]; exact low)
   have g0 : (look (tables t.x.p) t.x.p).st.g 0 = t.x.p.st.g 0 := rfl
-  refine .call ((U0 q w.1).1.2 (Trap.runs_awake Rc r)) nq cs (by show Many.Step (netAt u t.x.p) q es (netAt u t'.x.p); rw [Sh'.net]; exact st) wr ⟨fun x ne hx => ?_, fun x hx hx' => ?_, fun n6 n10 => ?_, fun g10 nt => ?_, fun x Ra Rb ne ha hb l => ?_, fun g12 x ne to hx => ?_, fun x ne hx => ?_, fun x hx hx' => ?_, fun nr => ?_, fun g1 h5 new near few => ?_, fun g00 h5 h4 rd free => ?_⟩
+  refine .call ((U0 q w.1).1.2 (Trap.runs_awake Rc r)) nq cs (by show Many.Step (netAt u t.x.p) q es (netAt u t'.x.p); rw [Sh'.net]; exact st) wr ⟨fun x ne hx => ?_, fun x hx hx' => ?_, fun n6 n10 => ?_, fun g10 nt => ?_, fun x Ra Rb ne ha hb l => ?_, fun g12 x ne to hx => ?_, fun g16 z' x ne to hx => ?_, fun x ne hx => ?_, fun x hx hx' => ?_, fun nr => ?_, fun g1 h5 new near few => ?_, fun g00 h5 h4 rd free => ?_⟩
   · have pr := there_of hx
     have := a1 x ne (pr1 pr)
     exact ⟨fun h => (U' x pr.1).1.2 (this.1 ((U0 x pr.1).1.1 h)), fun h => (U' x pr.1).2.2 (this.2 ((U0 x pr.1).2.1 h))⟩
@@ -166,6 +166,22 @@ theorem Begun.call_change (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) 
     have a := a6 rfl (by rw [r0, g12]; rfl) (by rw [r16]; exact low) (by rw [to]; exact pr1 pr)
     rw [to] at a
     exact ⟨(U' x pr.1).1.2 (a.elim And.left And.right), fun h => (U' x pr.1).2.2 (a.elim And.right fun n => absurd ((U0 x pr.1).1.1 h) n.1)⟩
+  · have g16 : t.x.p.st.g 0 = 16 := g16
+    have pr := there_of hx
+    have to : m.r 5 % 16 = x := (congrArg (· % 16) r5).trans to
+    obtain ⟨T', hT', z'⟩ := z'
+    have pq := there_of (show netAt u t'.x.p q ≠ none by rw [show netAt u t'.x.p q = _ from hT']; nofun)
+    have z : Trap.reg 0 m' q 0 = 0 := by
+      have : netAt u t'.x.p q = some T' := hT'
+      rw [netAt_some pq] at this
+      cases this
+      have z' : OneCpu.W (regOf u t'.x.p q 0) = 0 := z'
+      have := congrArg BitVec.toNat z'
+      rw [OneCpu.W_nat (regOf_lt ..)] at this
+      rw [← Sh'.regs ((Sh'.there q).1 pq) (by decide)]; exact this
+    have a := a7 rfl (by rw [r0, g16]; rfl) (by rw [r16]; exact low) z (by rw [to]; exact pr1 pr)
+    rw [to] at a
+    exact ⟨(U' x pr.1).1.2 (a.elim And.left And.right), fun h => (U' x pr.1).2.2 (a.elim And.right fun n => absurd ((U0 x pr.1).1.1 h) n.1)⟩
   · have pr := there_of hx
     show count u t'.x.p x = count u t.x.p x
     rw [Sh'.num_ pr.1, cn pr.1]
@@ -179,8 +195,8 @@ theorem Begun.call_change (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) 
     exact absurd (show netAt u t.x.p x = none from hx) (by rw [netAt_some this]; nofun)
   · show count u t'.x.p q ≤ count u t.x.p q
     rw [Sh'.num_ w.1, cn w.1]
-    have nr : t.x.p.st.g 0 = 0 ∨ t.x.p.st.g 0 = 2 ∨ t.x.p.st.g 0 = 3 ∨ t.x.p.st.g 0 = 7 ∨ t.x.p.st.g 0 = 8 ∨ t.x.p.st.g 0 = 10 ∨ t.x.p.st.g 0 = 11 ∨ t.x.p.st.g 0 = 12 ∨ t.x.p.st.g 0 = 13 ∨ t.x.p.st.g 0 = 14 := nr
-    exact b2 (by rw [r0]; rcases nr with h | h | h | h | h | h | h | h | h | h <;> rw [h] <;> decide)
+    have nr : t.x.p.st.g 0 = 0 ∨ t.x.p.st.g 0 = 2 ∨ t.x.p.st.g 0 = 3 ∨ t.x.p.st.g 0 = 7 ∨ t.x.p.st.g 0 = 8 ∨ t.x.p.st.g 0 = 10 ∨ t.x.p.st.g 0 = 11 ∨ t.x.p.st.g 0 = 12 ∨ t.x.p.st.g 0 = 13 ∨ t.x.p.st.g 0 = 14 ∨ t.x.p.st.g 0 = 15 ∨ t.x.p.st.g 0 = 16 := nr
+    exact b2 (by rw [r0]; rcases nr with h | h | h | h | h | h | h | h | h | h | h | h <;> rw [h] <;> decide)
   · have g1 : t.x.p.st.g 0 = 1 := g1
     have m0 : m.r 0 = 1 := by rw [r0, g1]; rfl
     obtain ⟨xa, x1, x2, x3⟩ := near

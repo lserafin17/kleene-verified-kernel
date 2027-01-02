@@ -61,7 +61,7 @@ variable [End]
 theorem Begun.stirs (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (I : Interrupted u t e t1) (w : Who u t.x.p q) (Q : Passes u Quiet t1 n' k' t') (big : n + n' < 2 ^ 64) (h' : t'.x.p.prog.isSome) : Stirs q (sightAt u t.x.p) (sightAt u t'.x.p) := by
   obtain ⟨m, m', o, Sh, Sh', Rc, nz, O, wi, U, U'⟩ := Bg.once_ R I Q big h'
   have r := (Sh.runs q).1 w
-  obtain ⟨a1, a2, _, _, _, a6⟩ := O.marks Rc nz r
+  obtain ⟨a1, a2, _, _, _, a6, _⟩ := O.marks Rc nz r
   refine ⟨fun x ne hx => ?_, fun x ne hx hd => ?_, fun x hx hx' => ?_⟩
   · have pr := there_of hx
     have l := (Sh.there x).1 pr

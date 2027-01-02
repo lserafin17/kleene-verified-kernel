@@ -64,6 +64,9 @@ processes, page tables, messages, a scheduler, programs that sleep, a console an
 - a program can also say that only one other program may send it a message: then that one is heard at its first try, for
   every image, however often others try, and these are told that they are refused (`src/Served.lean`,
   `src/asm/KernelOnly.lean`);
+- a process has a name that no other process gets later, though its number is used again: a program can ask who the
+  process with a number is, and hail it by its name, which fails if that one is over, and who is hailed learns by whom,
+  for every image (`src/Trap.lean`, `src/asm/KernelNames.lean`); no compiled program uses that yet;
 - a small server in Rust listens to one process at a time in this way: who has knocked is called in, and while it waits
   for his word, nothing that other programs send reaches it, whoever they are; so what it writes behind the letter of a
   process was said by that process, when it had been called in (`src/Desk.lean`, `src/DeskAmong.lean`,

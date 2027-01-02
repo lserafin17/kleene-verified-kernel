@@ -156,8 +156,8 @@ end
 structure InFile (S : Spots) (A : Book) (bt : List (List Nat)) (t : List (Nat × List Nat)) (img : Nat → Nat) (x : Full) : Prop where
   begins : StartUp.Begins A S.us.at bt x
   text : Holds t x.p.st.mem
-  zeros : ∀ c, c < 131463 → OneCpu.wd x.p.st.mem (kvA + 8 * c) = 0
-  image : ∀ i, i < 8192 → OneCpu.wd x.p.st.mem (kvA + 8 * (131463 + i)) = img i
+  zeros : ∀ c, c < 131479 → OneCpu.wd x.p.st.mem (kvA + 8 * c) = 0
+  image : ∀ i, i < 8192 → OneCpu.wd x.p.st.mem (kvA + 8 * (131479 + i)) = img i
 /-- **What is checked of the start-up code's addresses**: they fit to those of the kernel; the tables lie among the bytes that nobody writes, from `r.1` to `r.2`; and `ltr` doesn't write to the kernel's code -/
 def Joins (S : Spots) (A : Book) (r : Nat × Nat) (t : List (Nat × List Nat)) : Prop :=
   A.top = S.int ∧ A.loc (StartUp.boot A).length = S.ss.1 ∧ (r.1 ≤ A.gdt ∧ A.gdt + 56 ≤ r.2) ∧ (r.1 ≤ A.idt ∧ A.idt + 4096 ≤ r.2) ∧ (r.1 ≤ A.tss ∧ A.tss + 104 ≤ r.2) ∧ (r.1 ≤ A.idle ∧ A.idle + 640 ≤ r.2) ∧ (S.main = A.idt ∧ S.idle = A.idle ∧ S.ps.at 29 = A.wake) ∧ (t.all fun e => decide (e.1 + e.2.length ≤ A.gdt) || decide (A.gdt + 56 ≤ e.1)) = true

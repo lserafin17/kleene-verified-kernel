@@ -138,13 +138,14 @@ theorem Once.marks {why : Nat} {w : List Io} (O : Once 0 m why w m') (R : Reache
     (¬ Ended why m.r → ¬ Dozes why m.r → awake 0 m' q ∧ (noted 0 m.h q → noted 0 m'.h q)) ∧
     (Dozes why m.r → noted 0 m.h q → awake 0 m' q) ∧
     (∀ x, x ≠ q → live 0 m.h x → len 0 m'.h x ≠ len 0 m.h x → awake 0 m' x ∧ (awake 0 m x → noted 0 m'.h x)) ∧
-    (why = 0 → m.r 0 = 12 → m.r 16 < 2 ^ 47 → live 0 m.h (m.r 5) → awake 0 m' (m.r 5) ∧ noted 0 m'.h (m.r 5) ∨ ¬ awake 0 m (m.r 5) ∧ awake 0 m' (m.r 5)) := by
+    (why = 0 → m.r 0 = 12 → m.r 16 < 2 ^ 47 → live 0 m.h (m.r 5) → awake 0 m' (m.r 5) ∧ noted 0 m'.h (m.r 5) ∨ ¬ awake 0 m (m.r 5) ∧ awake 0 m' (m.r 5)) ∧
+    (why = 0 → m.r 0 = 16 → m.r 16 < 2 ^ 47 → reg 0 m' q 0 = 0 → live 0 m.h (m.r 5 % 16) → awake 0 m' (m.r 5 % 16) ∧ noted 0 m'.h (m.r 5 % 16) ∨ ¬ awake 0 m (m.r 5 % 16) ∧ awake 0 m' (m.r 5 % 16)) := by
   obtain ⟨r', T, st⟩ := O
   have R1 := T.reached nz R
   have r1 : Running 0 { m with r := r' } q := r
   have other : ∀ {x}, x ≠ q → ¬ Running 0 { m with r := r' } x := fun ne h => ne (Many.runs_one R r h)
   have dz : Dozes why r' ↔ Dozes why m.r := by unfold Dozes; rw [T.reg (by decide), T.reg (by decide)]
-  refine ⟨fun x ne l => ⟨fun w => ?_, fun b => ?_⟩, fun x n l => ?_, fun ne nd => ?_, fun d b => ?_, fun x ne l h => ?_, fun w0 nr low l => ?_⟩
+  refine ⟨fun x ne l => ⟨fun w => ?_, fun b => ?_⟩, fun x n l => ?_, fun ne nd => ?_, fun d b => ?_, fun x ne l h => ?_, fun w0 nr low l => ?_, fun w0 nr low z l => ?_⟩
   · exact sleeps_itself (s := { m with r := r' }) R1 l w st (fun h => other ne h.1) fun h => other ne h.2.1
   · exact note_keeps (s := { m with r := r' }) R1 l st (fun h => other ne h.1) (fun h => other ne h.2.1) b
   · exact born_awake (s := { m with r := r' }) R1 n st l
@@ -162,12 +163,19 @@ theorem Once.marks {why : Nat} {w : List Io} (O : Once 0 m why w m') (R : Reache
     have M : Knocks 0 q (m.r 5) m (.trap 0) := ⟨rfl, r, nr, rfl, low, l⟩
     have w := knock_wakes R st M
     by_cases w0 : awake 0 m (m.r 5)
-    · exact .inl ⟨w, ring_notes R l w0 st (.inr (.inr (.inr ⟨q, M⟩))) M.stays⟩
+    · exact .inl ⟨w, ring_notes R l w0 st (.inr (.inr (.inr (.inl ⟨q, M⟩)))) M.stays⟩
+    · exact .inr ⟨w0, w⟩
+  · subst w0
+    obtain rfl := T.same fun a => by have := a.2.1; omega
+    have M : Hails 0 q (m.r 5 % 16) m (.trap 0) m' := ⟨rfl, r, nr, rfl, low, z⟩
+    have w := hail_wakes R st M
+    by_cases w0 : awake 0 m (m.r 5 % 16)
+    · exact .inl ⟨w, ring_notes R l w0 st (.inr (.inr (.inr (.inr ⟨q, M⟩)))) M.stays⟩
     · exact .inr ⟨w0, w⟩
 /-- **What `trap` does to the numbers of frames**, if it runs once, and when it gives a page, or starts a process -/
 theorem Once.shares {w : List Io} (O : Once 0 m 0 w m') (R : Reached 0 X H0 m) (nz : m.c ≠ 0) (r : Running 0 m q) (low : m.r 16 < 2 ^ 47) :
     (∀ x, ¬ live 0 m.h x → live 0 m'.h x → frames 0 m'.h x ≤ 5) ∧
-    (m.r 0 = 0 ∨ m.r 0 = 2 ∨ m.r 0 = 3 ∨ m.r 0 = 7 ∨ m.r 0 = 8 ∨ m.r 0 = 10 ∨ m.r 0 = 11 ∨ m.r 0 = 12 ∨ m.r 0 = 13 ∨ m.r 0 = 14 → frames 0 m'.h q ≤ frames 0 m.h q) ∧
+    (m.r 0 = 0 ∨ m.r 0 = 2 ∨ m.r 0 = 3 ∨ m.r 0 = 7 ∨ m.r 0 = 8 ∨ m.r 0 = 10 ∨ m.r 0 = 11 ∨ m.r 0 = 12 ∨ m.r 0 = 13 ∨ m.r 0 = 14 ∨ m.r 0 = 15 ∨ m.r 0 = 16 → frames 0 m'.h q ≤ frames 0 m.h q) ∧
     (m.r 0 = 1 → m.r 5 < 2 ^ 47 → sees 0 m q (m.r 5) = none → (∃ va a, va < 2 ^ 47 ∧ va / 2097152 = m.r 5 / 2097152 ∧ sees 0 m q va a ≠ none) → (frames 0 m.h q + 1 ≤ 12 ∨ frames 0 m.h q + 1 ≤ 76 ∧ ∀ x, x ≠ q → live 0 m.h x → frames 0 m.h x ≤ 12) →
       reg 0 m' q 0 = 0 ∧ frames 0 m'.h q ≤ frames 0 m.h q + 1) ∧
     (m.r 0 = 0 → m.r 5 < 2 ^ 47 → m.r 4 < 2 ^ 47 → sees 0 m q (m.r 4) ≠ none → (∃ x, x < 16 ∧ ¬ live 0 m.h x) → reg 0 m' q 0 < 16) := by
@@ -186,7 +194,7 @@ theorem Once.shares {w : List Io} (O : Once 0 m 0 w m') (R : Reached 0 X H0 m) (
     have A := A.served (.inl (by omega)) (by omega)
     rw [I'.frames l.1]
     exact (((A.held I.sys.good.1 I.sys.good.2 lq).2.2 z).2 x l.1 (by rw [e])).2
-  · by_cases e : m.r 0 = 7 ∨ m.r 0 = 8 ∨ m.r 0 = 10 ∨ m.r 0 = 11 ∨ m.r 0 = 12 ∨ m.r 0 = 13 ∨ m.r 0 = 14
+  · by_cases e : m.r 0 = 7 ∨ m.r 0 = 8 ∨ m.r 0 = 10 ∨ m.r 0 = 11 ∨ m.r 0 = 12 ∨ m.r 0 = 13 ∨ m.r 0 = 14 ∨ m.r 0 = 15 ∨ m.r 0 = 16
     · exact Nat.le_of_eq (call_keeps R r low e T st)
     · obtain rfl := same (by omega)
       exact call_keeps_few R r low st (by omega)

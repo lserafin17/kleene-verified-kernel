@@ -519,7 +519,7 @@ theorem trap_ready0 {s m h' l w} {why a : Nat} (F : Fine p X H0 s m) (u' : s.mod
   obtain ⟨S, K, I, Fl⟩ := F.inv
   have st : Trap.Step p m (.trap _) ⟨m.X, h', loadRegs p h', a⟩ := .trap nz hw R e
   obtain ⟨S', K1, q, I', _, hc, D, P, G⟩ := I.trap st
-  have O : KOk S { K with frame := m.r } := ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.regs, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word, I.ok.up⟩
+  have O : KOk S { K with frame := m.r } := ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.regs, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word, I.ok.up, I.ok.tag⟩
   have f17 : legal (m.r 17) = true := by rw [F.shows.r u' 17 (by decide)]; exact F.leg u'
   have Fl1 := Handled.flags D O hc f17 Fl
   refine ⟨_, st, ⟨(machine_confined F.reached).1, rfl, Entry.Reached.snoc F.reached st, ⟨S', _, I', fun q' l z => by rw [resumed_regs]; rw [resumed_ready] at z; exact Fl1 q' l z⟩, returns_low F.reached st, fun z => ?_⟩, rfl, rfl⟩
@@ -776,7 +776,7 @@ theorem arr_fit {a n : Nat} {f : Nat → Nat} {h : Heap Val} {i : Nat} (hf : ∀
   · rw [arr_ne (by omega)]; exact r (by omega)
 set_option maxRecDepth 20000 in
 /-- **Every word of the kernel's structure is a number of 64 bits**, in every state of the running system -/
-theorem reached_fits (R : Reached p X H0 m) : ∀ i, i < 131463 → ∃ n : Nat, m.h (.ptr (p + i)) = some (.int n) ∧ n < 2 ^ 64 := fun i l => by
+theorem reached_fits (R : Reached p X H0 m) : ∀ i, i < 131479 → ∃ n : Nat, m.h (.ptr (p + i)) = some (.int n) ∧ n < 2 ^ 64 := fun i l => by
   obtain ⟨S, K, I, le⟩ := reached_marks R
   obtain ⟨h1, ⟨h2, ⟨T, b, rfl, P⟩, rfl⟩, j⟩ := (sys_iff I.clear).1 I.sys
   have j : Join (kcells p b S K) H0 m.h := j
@@ -801,7 +801,7 @@ theorem reached_fits (R : Reached p X H0 m) : ∀ i, i < 131463 → ∃ n : Nat,
     · subst c; exact ⟨K.cur, pt_same _ _ _, by have := I.ok.cur; omega⟩
     · rw [pt_ne _ _ (by omega)]
       exact arr_fit (fun q l => by have := le q l; omega) (by omega) fun h => arr_fit I.ok.frame (by omega) fun h => arr_fit I.ok.regs (by omega) fun h =>
-        arr_fit (fun q l => Nat.lt_of_le_of_lt (I.ok.share.most l) (by decide)) (by omega) fun h => by omega
+        arr_fit (fun q l => Nat.lt_of_le_of_lt (I.ok.share.most l) (by decide)) (by omega) fun h => arr_fit (fun q l => (I.ok.tag q l).1) (by omega) fun h => by omega
   obtain ⟨n, e, hn⟩ := key
   exact ⟨n, (j.left (by rw [e]; nofun)).2.trans e, hn⟩
 /-- so are the registers -/

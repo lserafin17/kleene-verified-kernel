@@ -608,7 +608,7 @@ variable {N N' : Net} {q : Nat} {T : Task} {e : List Io}
 local macro "other_ " t:ident c:ident r:ident : tactic => `(tactic| (first
   | (cases Option.some.inj ($t |>.symm.trans ‹N q = some _›); first
       | exact absurd (($r).symm.trans ‹_›) (by decide)
-      | (exfalso; have h := ‹14 < arg _ 0›; unfold arg at h; rw [$r:ident] at h; revert h; decide)
+      | (exfalso; have h := ‹16 < arg _ 0›; unfold arg at h; rw [$r:ident] at h; revert h; decide)
       | (rename_i h _; exact absurd (View.calls_next $c) (by rw [h]; nofun))
       | (rename_i h; exact absurd (View.calls_next $c) (by rw [h]; nofun)))))
 /-- 6: it is over -/

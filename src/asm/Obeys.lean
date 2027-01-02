@@ -344,7 +344,7 @@ theorem State.settle (Bg : Begun cf N img p X u y t0) {s0 : Solo.View} {w0 : Lis
       rw [List.filterMap_append, ← List.append_assoc]
       exact List.Sublist.trans (d.append (List.Sublist.refl _)) (List.sublist_append_left _ _)
 /-- **An instruction of the program doesn't change the words of the kernel's structure**, but for those of the frames -/
-theorem Begun.kwords (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (big : n < 2 ^ 64) (h : t.x.p.prog.isSome) {st ip} (D : Did (tables t.x.p) t.x.p st ip t'.x.p) : ∀ i, i < 131463 → (i < 4 ∨ 131076 ≤ i) → kword u t'.x.p i = kword u t.x.p i := fun i li o => by
+theorem Begun.kwords (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (big : n < 2 ^ 64) (h : t.x.p.prog.isSome) {st ip} (D : Did (tables t.x.p) t.x.p st ip t'.x.p) : ∀ i, i < 131479 → (i < 4 ∨ 131076 ≤ i) → kword u t'.x.p i = kword u t.x.p i := fun i li o => by
   obtain ⟨g1, _⟩ := OneCpu.geo u
   have k := OneCpu.kv_num
   refine OneCpu.rdN_congr 8 _ fun j lj => D.other _ fun va pa e x => ?_

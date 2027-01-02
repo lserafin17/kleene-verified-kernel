@@ -44,7 +44,7 @@ inductive TWStep (cfg : Config.CompilerConfig) (ge : AGe) (u : ULay) (img : Nat 
   -- the code of `user`, or a program, which writes wherever old entries lead it
   | code {b ofs m k s0 s s' O O'} : UGo u 0 (.code s0 s) O [] (some (.code s0 s', O')) → TWStep cfg ge u img (.call b ofs m k s0 s) O [] [] (some (.call b ofs m k s0 s', O'))
   -- the return
-  | ret {b ofs m k s0 s s' m' O O'} : UGo u 0 (.code s0 s) O [] (some (.back s0 s', O')) → Kept u 0 s0 s' → puts b (Integers.Ptrofs.unsigned ofs) (wd s'.h) 131463 m = some m' →
+  | ret {b ofs m k s0 s s' m' O O'} : UGo u 0 (.code s0 s) O [] (some (.back s0 s', O')) → Kept u 0 s0 s' → puts b (Integers.Ptrofs.unsigned ofs) (wd s'.h) 131479 m = some m' →
       TWStep cfg ge u img (.call b ofs m k s0 s) O [⟨s0.h, s0.g 4, s'.h, s'.g 0⟩] [] (some (.kern s'.X (k (L (s'.g 0)) m'), O'))
   -- what must not happen: what must not happen in `WholeAsm.lean`,
   | wrong {ws O r c} : WStep cfg ge u img ws r c none → TWStep cfg ge u img ws O r c none
@@ -429,7 +429,7 @@ theorem code_path (C : CompiledKernel complete cfg sel inl ra en img pc tp) (hi 
     | ret m1 c1 =>
       obtain ⟨s2, _, rfl⟩ := Option.map_eq_some_iff.1 eo.symm
       have kept : Kept u 0 s0 s2 := Classical.byContradiction fun c => whole_never_fails C hi hp W n (.broken g c)
-      cases p : puts b (Integers.Ptrofs.unsigned ofs) (wd s2.h) 131463 m with
+      cases p : puts b (Integers.Ptrofs.unsigned ofs) (wd s2.h) 131479 m with
       | none => exact absurd (.closed g p) (whole_never_fails C hi hp W n)
       | some m' =>
         have q : Q (.back s0 s2) := by cases nxt _ g with | here q => exact q

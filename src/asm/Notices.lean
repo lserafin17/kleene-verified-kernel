@@ -86,7 +86,7 @@ theorem means_lasts {u : ULay} {c : Word} : Means u (Lasts u c) (Lives u c.toNat
 section
 variable {img : Nat → Nat} {X : X86.PMem} {U : World} {cf : Config.CompilerConfig} {N : Nat} {p : X86.Asm.program} {u : ULay} {y : PLay} {code : XCode}
 /-- the kernel goes on to the next call: `next_hist` in KernelOneCpu.lean, for a given history -/
-theorem next_step {l : List Round} {oa ob : List Trap.Io} {m0 m1 w w' c s0 s1 s} (S : Story X img U m1 (events 0 (l ++ [⟨s0.h, s0.g 4, s.h, s.g 0⟩])) (oa ++ ob) (machOf X img w' c)) (ew : wordsOf 131463 w' = wordsOf 131463 w) (nz : u64n c ≠ 0)
+theorem next_step {l : List Round} {oa ob : List Trap.Io} {m0 m1 w w' c s0 s1 s} (S : Story X img U m1 (events 0 (l ++ [⟨s0.h, s0.g 4, s.h, s.g 0⟩])) (oa ++ ob) (machOf X img w' c)) (ew : wordsOf 131479 w' = wordsOf 131479 w) (nz : u64n c ≠ 0)
     (D : Does U (l ++ [⟨s0.h, s0.g 4, s.h, s.g 0⟩])) (H : Hist u 0 X (Trap.image 0 img) pc m0 l oa (.back s0 s)) (Cd : Called u s1) (eX : s1.X = X) (eh : s1.h = shown img w) (ec : s1.g 4 = u64n c) : CStep u 0 (.back s0 s) ob (some (.code s1 s1)) := by
   have g := hist_good H
   rw [events_snoc] at S
@@ -512,7 +512,7 @@ omit [End]
 theorem current_finds (H : Current t) (h : t.x.p.prog = some f) {M} (U : Uses t.old M) (va a) : finds M (now t.x.p) (root t.x.p) va a = X86.uread (now t.x.p) (root t.x.p) va a := by
   unfold Trap.Entry.Tlb.finds
   rw [H.user (by rw [h]; rfl) M U va a]; rfl
-theorem Mirror.word (M : Mirror X u b f c) {i} (h : i < 131463) : kword u b i = num c.h (0 + i) := M.same.words i h
+theorem Mirror.word (M : Mirror X u b f c) {i} (h : i < 131479) : kword u b i = num c.h (0 + i) := M.same.words i h
 theorem Mirror.whose (M : Mirror X u b f c) {q} (h : Trap.Entry.UserCode.Whose 0 c q) : Who u b q := by
   obtain ⟨⟨h1, h2⟩, h3⟩ := h
   have e := M.word (i := 131076 + q) (by omega)

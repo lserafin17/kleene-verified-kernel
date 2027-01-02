@@ -28,10 +28,10 @@ set_option linter.unusedSimpArgs false
 set_option linter.deprecated false
 namespace KernelRuns
 /-- the number of words in the kernel's structure -/
-def words : Nat := 131463
+def words : Nat := 131479
 /-! ## What `user`, `putc`, `getc` and `rest` do, on numbers -/
 /-- **What happens at a call of an external function of the kernel.**
-    `user`: rdi is the address of the kernel's structure, 131463 words, and rsi has the value for CR3.  The event shows both.  At the return the words are those that the world `U` leaves for some `k`, and rax has the reason; no other byte has changed, but for the 96 bytes of the stack that `user` may use, and those of its own (`own`: the stack for interrupts and the word where it keeps rsp).
+    `user`: rdi is the address of the kernel's structure, 131479 words, and rsi has the value for CR3.  The event shows both.  At the return the words are those that the world `U` leaves for some `k`, and rax has the reason; no other byte has changed, but for the 96 bytes of the stack that `user` may use, and those of its own (`own`: the stack for interrupts and the word where it keeps rsp).
     `putc` shows rdi, `getc` returns any number `k`, and `rest` shows only that it was called; these leave memory alone, but for their part of the stack.  All four keep rbx, rbp, r12 to r15 and return with `ret` -/
 inductive KOut (own : Word → Bool) (U : World) : Outside
   | user {s s' : Machine.St} {k : int64} : Returns own 96 s (wrs s.mem (s.g 5) (U (wordsOf words (got s.mem (s.g 5))) (w64 (s.g 4)) (.EVlong k)).1 words) s' → s'.g rax = bl (U (wordsOf words (got s.mem (s.g 5))) (w64 (s.g 4)) (.EVlong k)).2 →
@@ -299,7 +299,7 @@ theorem machOf_eq {w w' : Nat → int64} {c c' r r'} (e : handover userName word
   have : shown img w = shown img w' := MIR.Calls.arr_congr fun i l => congrArg (fun x => (u64n x : Int)) (k i l)
   unfold machOf; rw [this]
 theorem always_of {beh t} (h : ∃ s0 q, Trap.Boots 0 X (Trap.image 0 img) pc s0 ∧ Trap.Running 0 s0 q ∧
-      ∀ e, Shows beh e → (∃ k r, e = putE k r ∧ k < 256) ∨ (∃ r, e = getE r) ∨ (∃ r, e = restE r) ∨ ∃ w c r l, e = handover userName 131463 w c r ∧ u64n c ≠ 0 ∧ Trap.Life 0 s0 l (machOf X img w c) ∧ Trap.Reached 0 X (Trap.image 0 img) (machOf X img w c) ∧
+      ∀ e, Shows beh e → (∃ k r, e = putE k r ∧ k < 256) ∨ (∃ r, e = getE r) ∨ (∃ r, e = restE r) ∨ ∃ w c r l, e = handover userName 131479 w c r ∧ u64n c ≠ 0 ∧ Trap.Life 0 s0 l (machOf X img w c) ∧ Trap.Reached 0 X (Trap.image 0 img) (machOf X img w c) ∧
       (Trap.Stays 0 q s0 (machOf X img w c) → ∀ va, pc / 4096 ≤ va / 4096 → va / 4096 < pc / 4096 + 16 → Trap.sees 0 (machOf X img w c) q va .exec = some (img ((va / 4096 - pc / 4096) * 512 + va % 4096 / 8)))) (q : Seen beh t) :
     ∃ s0 q, Trap.Boots 0 X (Trap.image 0 img) pc s0 ∧ Trap.Running 0 s0 q ∧ ∀ w c r, handover userName words w c r ∈ (show List event from t) → Trap.Reached 0 X (Trap.image 0 img) (machOf X img w c) ∧
       (Trap.Stays 0 q s0 (machOf X img w c) → ∀ va, pc / 4096 ≤ va / 4096 → va / 4096 < pc / 4096 + 16 → Trap.sees 0 (machOf X img w c) q va .exec = some (img ((va / 4096 - pc / 4096) * 512 + va % 4096 / 8))) := by

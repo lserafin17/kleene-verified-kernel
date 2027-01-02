@@ -83,7 +83,7 @@ theorem sofar_of (K : Checks cf N img p) (law : Lawful X img U) (hi : ∀ i, i <
   · obtain ⟨t2, e⟩ := q; exact S.start e
   · obtain ⟨n, rfl⟩ := q; exact S n
 /-- the history goes on with the next call, as in `call_first` and `call_next` in `WholeAsm.lean` -/
-theorem next_hist (T : KTab X) {l : List Round} {o : List Trap.Io} {m1 w w' c s0} (B : Trap.Boots 0 X (Trap.image 0 img) pc m1) (S : Story X img U m1 (events 0 l) o (machOf X img w' c)) (ew : wordsOf 131463 w' = wordsOf 131463 w) (nz : u64n c ≠ 0) (D : Does U l)
+theorem next_hist (T : KTab X) {l : List Round} {o : List Trap.Io} {m1 w w' c s0} (B : Trap.Boots 0 X (Trap.image 0 img) pc m1) (S : Story X img U m1 (events 0 l) o (machOf X img w' c)) (ew : wordsOf 131479 w' = wordsOf 131479 w) (nz : u64n c ≠ 0) (D : Does U l)
     (J : l = [] ∨ ∃ m0 l' oa ob s0 s, l = l' ++ [⟨s0.h, s0.g 4, s.h, s.g 0⟩] ∧ o = oa ++ ob ∧ Hist u 0 X (Trap.image 0 img) pc m0 l' oa (.back s0 s))
     (Cd : Called u s0) (eX : s0.X = X) (eh : s0.h = shown img w) (ec : s0.g 4 = u64n c) : ∃ m0, Hist u 0 X (Trap.image 0 img) pc m0 l o (.code s0 s0) ∧ ∃ m, Trap.Entry.UserCode.Ready' 0 X (Trap.image 0 img) m ∧ s0.h = m.h ∧ s0.g 4 = m.c ∧ m.c ≠ 0 := by
   rcases J with rfl | ⟨m0, l', oa, ob, s1, s, rfl, rfl, H⟩
@@ -171,7 +171,7 @@ end
 
 /-! ## Part 3. The calls and the returns -/
 theorem u64n_w64 (x : Word) : u64n (w64 x) = x.toNat := u64n_L x.isLt
-theorem heap_num {i : Nat} (l : i < 131463) : num (heap img u b) i = OneCpu.wd b.st.mem (u.int.kv + 8 * i) := by
+theorem heap_num {i : Nat} (l : i < 131479) : num (heap img u b) i = OneCpu.wd b.st.mem (u.int.kv + 8 * i) := by
   refine (num_shown l).trans ?_
   unfold got
   rw [u64n_w64, W_add, ← rd8_nat]
@@ -467,7 +467,7 @@ end
 /-- **The machine shows the state `m` of `Trap.lean`** while a program runs: the words of the kernel's structure, all frames of the programs among them, are those of `m`; the registers, the address of the next instruction and rflags are the program's; CR3 names the top table of its address space; and the page tables, as bytes of this memory, lead every address where they lead in `m`, to the same word (`walks`, `reads`) -/
 structure Visible (X : X86.PMem) (u : ULay) (b : Proc) (m : Trap.Mach) : Prop where
   rest_ : m.X = X
-  words : ∀ i, i < 131463 → OneCpu.wd b.st.mem (u.int.kv + 8 * i) = num m.h i
+  words : ∀ i, i < 131479 → OneCpu.wd b.st.mem (u.int.kv + 8 * i) = num m.h i
   regs : ∀ r : Reg, (b.st.g r).toNat = m.r r.val
   ip : b.ip.toNat = m.r 16
   flags : ∀ f, b.prog = some f → f.toNat = m.r 17

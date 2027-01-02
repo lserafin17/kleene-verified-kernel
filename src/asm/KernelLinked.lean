@@ -31,7 +31,7 @@ set_option linter.deprecated false
 namespace KernelRuns
 /-- where the kernel's structure is, and its size with the image -/
 def kvA : Nat := KV + 16777184
-def kvS : Nat := 1117240
+def kvS : Nat := 1117368
 /-- **Where the linker has put everything.**  `T`: the definitions of the compiled program, in their order; `us`: the code of `user`; `ps`: that of `putc`, `getc` and `rest`; `ss`: the last two instructions of the start-up code;
     `int`: the upper end of the stack for interrupts; `ksp`: the word in which `user` keeps rsp; `lo`, `hi`: the stack of compiled code; `main`, `idle`: the two interrupt tables; `atop`, `aroom`: the upper end and the size of a part of the memory with both stacks and `ksp` -/
 structure Spots where
@@ -116,8 +116,8 @@ structure Start (S : Spots) (img : Nat → Nat) (b : Proc) : Prop where
   df : b.df = false
   cr3 : b.cr3.toNat = Trap.Entry.kcr3
   tab : KTab (OneCpu.tabs b.st.mem)
-  zeros : ∀ c, c < 131463 → OneCpu.wd b.st.mem (kvA + 8 * c) = 0
-  image : ∀ i, i < 8192 → OneCpu.wd b.st.mem (kvA + 8 * (131463 + i)) = img i
+  zeros : ∀ c, c < 131479 → OneCpu.wd b.st.mem (kvA + 8 * c) = 0
+  image : ∀ i, i < 8192 → OneCpu.wd b.st.mem (kvA + 8 * (131479 + i)) = img i
   idt : b.idtr = ⟨W S.main, 4095⟩
 theorem image_size (img : Nat → Nat) : (intOfZ (AST.init_data_list_size (kernelV img).gvar_init)).toNat = kvS := by
   rw [kernelV_init, size_cons, ints_size, space, iz, imgL_len]; rfl
@@ -136,16 +136,16 @@ theorem shown_image {mm : Word → BitVec 8} {img : Nat → Nat} (hi : ∀ i, i 
       rwa [show a + 8 + 8 * (i - (s + 1)) = a + 8 * (i - s) by omega]
 theorem start_shown {S : Spots} {img : Nat → Nat} {b : Proc} (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (H : Start S img b) : Linked.Shown b.st.mem (kernelV img).gvar_init kvA := by
   refine ⟨fun j h => ?_, ?_⟩
-  · have h : j < 1051704 := h
+  · have h : j < 1051832 := h
     have z := H.zeros (j / 8) (by omega)
     have := rd_byte b.st.mem 8 (W (kvA + 8 * (j / 8))) (j % 8) (by omega)
     rw [show rdN b.st.mem 8 (W (kvA + 8 * (j / 8))) = 0 from z, W_add, show kvA + 8 * (j / 8) + j % 8 = kvA + j by omega, Nat.zero_div, Nat.zero_mod] at this
     exact BitVec.eq_of_toNat_eq this.symm
-  · show Linked.Shown b.st.mem ((List.range 8192).map _) (kvA + 1051704)
+  · show Linked.Shown b.st.mem ((List.range 8192).map _) (kvA + 1051832)
     rw [List.range_eq_range']
     exact shown_image hi 8192 0 _ (by decide) fun i _ h => by
       have := H.image i (by omega)
-      rwa [show kvA + 1051704 + 8 * (i - 0) = kvA + 8 * (131463 + i) by omega]
+      rwa [show kvA + 1051832 + 8 * (i - 0) = kvA + 8 * (131479 + i) by omega]
 section
 variable {cf : Config.CompilerConfig} {N : Nat} {img : Nat → Nat} {p : X86.Asm.program} {S : Spots} {b : Proc}
 /-- **The start-up code at the linker's addresses is where `KernelCalled.lean` begins**: from a state as `Start` says, with the code that `Spots.whole` lists, all hypotheses of `kernel_called` hold; and compiled code writes only to its stack and to the kernel's structure with the image -/
@@ -161,7 +161,7 @@ theorem linked_waits_at (ok : S.Fine N) (fa : @Fair S.stop p) (Ck : Checks cf N 
   have o1 := ok.own; have o2 := ok.all; have o3 := ok.int; have o4 := ok.ksp; have o5 := ok.sep; have o6 := ok.ss.at
   have stn : (End.stop).toNat = S.ss.at 2 := W_nat (by have := o6 2; omega)
   have ka : kvA = KV + 16777184 := rfl
-  have ks : kvS = 1117240 := rfl
+  have ks : kvS = 1117368 := rfl
   have fr : Linked.free S.T (End.stop).toNat = true := by
     have := ok.free
     unfold Linked.free at this ⊢

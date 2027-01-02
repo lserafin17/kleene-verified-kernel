@@ -135,7 +135,7 @@ theorem bytes_start {S : Spots} {N : Nat} {r : Nat × Nat} {l : List (Nat × Lis
   have wd : ∀ a, KV + 16760832 ≤ a → a + 8 < 2 ^ 64 → OneCpu.wd (withBytes (inOrder l) b.st.mem) a = OneCpu.wd b.st.mem a := fun a h h' => OneCpu.rdN_congr 8 a fun j lj => far _ (by rw [OneCpu.W_nat (by omega)]; omega)
   refine ⟨{ b with st := { b.st with mem := withBytes (inOrder l) b.st.mem } }, ⟨H.ip, H.prog, H.df, H.cr3, OneCpu.tab_keep H.tab fun x h _ => far x (by omega), fun c h => ?_, fun i h => ?_, H.idt⟩, fun x m => hold x (in_order m), pt⟩
   · exact (wd (kvA + 8 * c) (by omega) (by omega)).trans (H.zeros c h)
-  · exact (wd (kvA + 8 * (131463 + i)) (by omega) (by omega)).trans (H.image i h)
+  · exact (wd (kvA + 8 * (131479 + i)) (by omega) (by omega)).trans (H.image i h)
 theorem bytes_there {img : Nat → Nat} (hi : ∀ i, i < 8192 → img i < 2 ^ 64) : ∃ b, Start spots img b ∧ Holds text b.st.mem ∧ b.port = ⟨true, none, []⟩ := bytes_start spots_fine rom_low text_tidy hi
 theorem Opt.bytes_there {img : Nat → Nat} (hi : ∀ i, i < 8192 → img i < 2 ^ 64) : ∃ b, Start Opt.spots img b ∧ Holds Opt.text b.st.mem ∧ b.port = ⟨true, none, []⟩ := bytes_start Opt.spots_fine Opt.rom_low Opt.text_tidy hi
 end KernelRuns

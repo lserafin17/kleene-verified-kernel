@@ -33,8 +33,8 @@ abbrev AGe := X86.Asm.genv
 /-- **The assembly program is about to call `user`**, with a pointer to the 131,463 words `w` at `b`, `ofs` in the memory `m` and with `c`: whatever the world, its next step is this call, and then it goes on
     in state `k v m'`, where `v` is the answer and `m'` the memory with the new words. -/
 def AtUser (cfg : Config.CompilerConfig) (ge : AGe) (st : AState) (b : Values.block) (ofs : Integers.ptrofs) (c : Integers.int64) (m : mem) (w : Nat → Integers.int64) (k : Integers.int64 → mem → AState) : Prop :=
-  Words m b (Integers.Ptrofs.unsigned ofs) 131463 w ∧ ∀ (U : World) (r : Integers.int64) m', puts b (Integers.Ptrofs.unsigned ofs) (U (wordsOf 131463 w) c (.EVlong r)).1 131463 m = some m' →
-    X86.Asm.step cfg (outer U) ge st [handover userName 131463 w c (.EVlong r)] (k (U (wordsOf 131463 w) c (.EVlong r)).2 m')
+  Words m b (Integers.Ptrofs.unsigned ofs) 131479 w ∧ ∀ (U : World) (r : Integers.int64) m', puts b (Integers.Ptrofs.unsigned ofs) (U (wordsOf 131479 w) c (.EVlong r)).1 131479 m = some m' →
+    X86.Asm.step cfg (outer U) ge st [handover userName 131479 w c (.EVlong r)] (k (U (wordsOf 131479 w) c (.EVlong r)).2 m')
 /-- **A state of the machine.**  `kern X st`: the assembly program runs, in state `st`; `X` is the memory outside of the kernel's structure.  `call b ofs m k s0 s`: it has called `user`, when the processor was in
     state `s0`, and now the code of `user` or a program runs, in state `s`; the rest is as in `AtUser`. -/
 inductive WState
@@ -52,12 +52,12 @@ inductive WStep (cfg : Config.CompilerConfig) (ge : AGe) (u : ULay) (img : Nat �
   -- a step of the code of `user`, or of a program
   | code {b ofs m k s0 s s'} : CStep u 0 (.code s0 s) [] (some (.code s0 s')) → WStep cfg ge u img (.call b ofs m k s0 s) [] [] (some (.call b ofs m k s0 s'))
   -- the return: the assembly program goes on with the answer, and with the words that are in the processor's memory now
-  | ret {b ofs m k s0 s s' m'} : CStep u 0 (.code s0 s) [] (some (.back s0 s')) → Kept u 0 s0 s' → puts b (Integers.Ptrofs.unsigned ofs) (wd s'.h) 131463 m = some m' →
+  | ret {b ofs m k s0 s s' m'} : CStep u 0 (.code s0 s) [] (some (.back s0 s')) → Kept u 0 s0 s' → puts b (Integers.Ptrofs.unsigned ofs) (wd s'.h) 131479 m = some m' →
       WStep cfg ge u img (.call b ofs m k s0 s) [⟨s0.h, s0.g 4, s'.h, s'.g 0⟩] [] (some (.kern s'.X (k (L (s'.g 0)) m')))
   -- what must not happen: the code of `user` fails, or the caller doesn't find what it relies on, or the words can't be written,
   | fault {b ofs m k s0 s} : CStep u 0 (.code s0 s) [] none → WStep cfg ge u img (.call b ofs m k s0 s) [] [] none
   | broken {b ofs m k s0 s s'} : CStep u 0 (.code s0 s) [] (some (.back s0 s')) → ¬ Kept u 0 s0 s' → WStep cfg ge u img (.call b ofs m k s0 s) [] [] none
-  | closed {b ofs m k s0 s s'} : CStep u 0 (.code s0 s) [] (some (.back s0 s')) → puts b (Integers.Ptrofs.unsigned ofs) (wd s'.h) 131463 m = none → WStep cfg ge u img (.call b ofs m k s0 s) [] [] none
+  | closed {b ofs m k s0 s s'} : CStep u 0 (.code s0 s) [] (some (.back s0 s')) → puts b (Integers.Ptrofs.unsigned ofs) (wd s'.h) 131479 m = none → WStep cfg ge u img (.call b ofs m k s0 s) [] [] none
   -- or the assembly program can't go on, although it hasn't come to its end
   | stuck {X st} : (∀ t st', Quiet t → ¬ ∀ U, X86.Asm.step cfg (outer U) ge st t st') → (∀ b ofs c m w k, ¬ AtUser cfg ge st b ofs c m w k) → (∀ r, ¬ X86.Asm.final_state st r) → WStep cfg ge u img (.kern X st) [] [] none
 /-- **what the machine can reach**, with the calls of `user` that are over, and all that has been written and read, in one order.  At the start the assembly program is in its initial state, and the kernel's own page tables are in place -/
@@ -78,13 +78,13 @@ def Other : event → Prop | .Event_syscall nm _ _ => nm ≠ userName | _ => Tru
 /-- **What an external call can be**: something that has nothing to do with the world, and shows nothing or another event; or `user` -/
 theorem ext_split {U : World} {ef ge vs m t v m'} (h : external_call (outer U) ef ge vs m t v m') :
     ((∀ U', external_call (outer U') ef ge vs m t v m') ∧ (t = E0 ∨ ∃ e, t = [e] ∧ Other e)) ∨
-    ∃ b ofs c w r, eventval_type r = .Tlong ∧ t = [handover userName 131463 w c r] ∧ Words m b (Integers.Ptrofs.unsigned ofs) 131463 w ∧
-      ∀ (U' : World) (r' : Integers.int64) m'', puts b (Integers.Ptrofs.unsigned ofs) (U' (wordsOf 131463 w) c (.EVlong r')).1 131463 m = some m'' →
-        external_call (outer U') ef ge vs m [handover userName 131463 w c (.EVlong r')] (.Vlong (U' (wordsOf 131463 w) c (.EVlong r')).2) m'' := by
+    ∃ b ofs c w r, eventval_type r = .Tlong ∧ t = [handover userName 131479 w c r] ∧ Words m b (Integers.Ptrofs.unsigned ofs) 131479 w ∧
+      ∀ (U' : World) (r' : Integers.int64) m'', puts b (Integers.Ptrofs.unsigned ofs) (U' (wordsOf 131479 w) c (.EVlong r')).1 131479 m = some m'' →
+        external_call (outer U') ef ge vs m [handover userName 131479 w c (.EVlong r')] (.Vlong (U' (wordsOf 131479 w) c (.EVlong r')).2) m'' := by
   -- the function itself, by whatever name the program calls it
-  have key : ∀ {nm sg}, (outer U).external.sem nm sg ge vs m t v m' → ((∀ U', (outer U').external.sem nm sg ge vs m t v m') ∧ (t = E0 ∨ ∃ e, t = [e] ∧ Other e)) ∨ ∃ b ofs c w r, eventval_type r = .Tlong ∧ t = [handover userName 131463 w c r] ∧ Words m b (Integers.Ptrofs.unsigned ofs) 131463 w ∧
-      ∀ (U' : World) (r' : Integers.int64) m'', puts b (Integers.Ptrofs.unsigned ofs) (U' (wordsOf 131463 w) c (.EVlong r')).1 131463 m = some m'' →
-        (outer U').external.sem nm sg ge vs m [handover userName 131463 w c (.EVlong r')] (.Vlong (U' (wordsOf 131463 w) c (.EVlong r')).2) m'' := by
+  have key : ∀ {nm sg}, (outer U).external.sem nm sg ge vs m t v m' → ((∀ U', (outer U').external.sem nm sg ge vs m t v m') ∧ (t = E0 ∨ ∃ e, t = [e] ∧ Other e)) ∨ ∃ b ofs c w r, eventval_type r = .Tlong ∧ t = [handover userName 131479 w c r] ∧ Words m b (Integers.Ptrofs.unsigned ofs) 131479 w ∧
+      ∀ (U' : World) (r' : Integers.int64) m'', puts b (Integers.Ptrofs.unsigned ofs) (U' (wordsOf 131479 w) c (.EVlong r')).1 131479 m = some m'' →
+        (outer U').external.sem nm sg ge vs m [handover userName 131479 w c (.EVlong r')] (.Vlong (U' (wordsOf 131479 w) c (.EVlong r')).2) m'' := by
     rintro nm sg (⟨a, H⟩ | H)
     · cases H with
       | intro b ofs c _ w r _ long valid get put => exact .inr ⟨b, ofs, c, w, r, long, rfl, get, fun U' r' m'' p => .inl ⟨a, .intro b ofs c m w (.EVlong r') m'' rfl trivial get p⟩⟩
@@ -142,8 +142,8 @@ end
 section
 variable {X : X86.PMem} {img : Nat → Nat} {U : World} {s s' : Trap.Mach}
 /-- the last call in a history: what was before it, and what happens then -/
-theorem Story.last1 {t : List event} {e : event} {o} (S : Story X img U s (t ++ [e]) o s') : ∃ w c r as s1 oa o1 r1, e = handover userName 131463 w c r ∧ Story X img U s t oa (machOf X img w c) ∧ Trap.Life 0 (machOf X img w c) as s1 ∧ Leaves U w c r s1 ∧
-    Trap.Talks 0 s1.h (u64n (U (wordsOf 131463 w) c r).2) s1.r o1 r1 ∧ Trap.Step 0 { s1 with r := r1 } (.trap (u64n (U (wordsOf 131463 w) c r).2)) s' ∧ o = oa ++ o1 := by
+theorem Story.last1 {t : List event} {e : event} {o} (S : Story X img U s (t ++ [e]) o s') : ∃ w c r as s1 oa o1 r1, e = handover userName 131479 w c r ∧ Story X img U s t oa (machOf X img w c) ∧ Trap.Life 0 (machOf X img w c) as s1 ∧ Leaves U w c r s1 ∧
+    Trap.Talks 0 s1.h (u64n (U (wordsOf 131479 w) c r).2) s1.r o1 r1 ∧ Trap.Step 0 { s1 with r := r1 } (.trap (u64n (U (wordsOf 131479 w) c r).2)) s' ∧ o = oa ++ o1 := by
   induction t generalizing s o with
   | nil => cases S with | cons a l u le T st S => cases S; exact ⟨_, _, _, _, _, [], _, _, rfl, .nil _, l, le, T, st, List.append_nil _⟩
   | cons e t ih =>
@@ -192,16 +192,16 @@ theorem Quiet.calls {t} (q : Quiet t) : calls t = [] := by
 theorem SyncO.quiet {l o st t st'} (S : SyncO cfg tp st0 l o st) (q : Quiet t) (g : ∀ U, X86.Asm.step cfg (outer U) (Globalenvs.Genv.globalenv tp) st t st') : SyncO cfg tp st0 l (o ++ ios t) st' := by
   obtain ⟨t0, e, rfl, S⟩ := S
   exact ⟨t0 ++ t, by rw [calls_app, q.calls, List.append_nil]; exact e, ios_app _ _, fun U D => (S U D).snoc (g U)⟩
-theorem num_shown {w : Nat → Integers.int64} {i} (l : i < 131463) : num (shown img w) i = u64n (w i) := by
+theorem num_shown {w : Nat → Integers.int64} {i} (l : i < 131479) : num (shown img w) i = u64n (w i) := by
   unfold num shown arr; dsimp only; rw [if_pos (by omega)]; exact Int.toNat_natCast _
 /-- `user` returns -/
 theorem SyncO.round {l o st b ofs m w k} {s0 s' : Cpu} {m'} (S : SyncO cfg tp st0 l o st) (A : AtUser cfg (Globalenvs.Genv.globalenv tp) st b ofs (L (s0.g 4)) m w k) (eh : s0.h = shown img w)
-    (p : puts b (Integers.Ptrofs.unsigned ofs) (wd s'.h) 131463 m = some m') : SyncO cfg tp st0 (l ++ [⟨s0.h, s0.g 4, s'.h, s'.g 0⟩]) o (k (L (s'.g 0)) m') := by
+    (p : puts b (Integers.Ptrofs.unsigned ofs) (wd s'.h) 131479 m = some m') : SyncO cfg tp st0 (l ++ [⟨s0.h, s0.g 4, s'.h, s'.g 0⟩]) o (k (L (s'.g 0)) m') := by
   obtain ⟨t0, e, eo, S⟩ := S
-  have ew : wordsOf 131463 w = wordsOf 131463 (wd s0.h) := wordsOf_congr fun i li => by unfold wd; rw [eh, num_shown li, L_u64n]
-  refine ⟨t0 ++ [handover userName 131463 w (L (s0.g 4)) (.EVlong (L l.length))], ?_, by rw [ios_app, ios_cons, eo]; exact List.append_nil _, fun U D => ?_⟩
+  have ew : wordsOf 131479 w = wordsOf 131479 (wd s0.h) := wordsOf_congr fun i li => by unfold wd; rw [eh, num_shown li, L_u64n]
+  refine ⟨t0 ++ [handover userName 131479 w (L (s0.g 4)) (.EVlong (L l.length))], ?_, by rw [ios_app, ios_cons, eo]; exact List.append_nil _, fun U D => ?_⟩
   · rw [calls_app, calls_cons, e, events_snoc, Nat.zero_add]
-    have ee : handover userName 131463 w (L (s0.g 4)) (.EVlong (L l.length)) = callEvent l.length ⟨s0.h, s0.g 4, s'.h, s'.g 0⟩ := by unfold callEvent handover; rw [ew]
+    have ee : handover userName 131479 w (L (s0.g 4)) (.EVlong (L l.length)) = callEvent l.length ⟨s0.h, s0.g 4, s'.h, s'.g 0⟩ := by unfold callEvent handover; rw [ew]
     exact congrArg (fun q => events 0 l ++ [q]) ee
   · have d := D.last
     dsimp only at d
@@ -215,10 +215,10 @@ def WInv (cfg : Config.CompilerConfig) (tp : X86.Asm.program) (u : ULay) (img : 
       -- `oa` was written and read before the last call of `user`, and `ob` since then
       (l = [] ∨ ∃ m0 l' oa ob s0 s, l = l' ++ [⟨s0.h, s0.g 4, s.h, s.g 0⟩] ∧ o = oa ++ ob ∧ Hist u 0 X (Trap.image 0 img) pc m0 l' oa (.back s0 s))
   | .call b ofs m k s0 s => ∃ st w m0, SyncO cfg tp st0 l o st ∧ AtUser cfg (Globalenvs.Genv.globalenv tp) st b ofs (L (s0.g 4)) m w k ∧ s0.h = shown img w ∧ Hist u 0 X (Trap.image 0 img) pc m0 l o (.code s0 s)
-theorem whole_ext {h h' : Heap Val} (W : Whole img h) (W' : Whole img h') (e : ∀ i, i < 131463 → num h i = num h' i) : h = h' := by
+theorem whole_ext {h h' : Heap Val} (W : Whole img h) (W' : Whole img h') (e : ∀ i, i < 131479 → num h i = num h' i) : h = h' := by
   rw [W.shown, W'.shown]
   exact arr_congr fun i l => by unfold wd; rw [e i l]
-theorem mach_congr {w w' : Nat → Integers.int64} (c) (e : wordsOf 131463 w = wordsOf 131463 w') : shown img w = shown img w' ∧ machOf X img w c = machOf X img w' c := by
+theorem mach_congr {w w' : Nat → Integers.int64} (c) (e : wordsOf 131479 w = wordsOf 131479 w') : shown img w = shown img w' ∧ machOf X img w c = machOf X img w' c := by
   have : shown img w = shown img w' := arr_congr fun i l => by rw [wordsOf_inj e i l]
   exact ⟨this, by unfold machOf; rw [this]⟩
 theorem WInv.good {l o X' st} (I : WInv cfg tp u img pc X st0 l o (.kern X' st)) : ∀ R ∈ l, ∃ s1, Good X img R s1 := by
@@ -226,8 +226,8 @@ theorem WInv.good {l o X' st} (I : WInv cfg tp u img pc X st0 l o (.kern X' st))
   · exact fun _ h => by cases h
   · exact hist_good H
 /-- **The last round**: `user` has returned in state `s`, and in a world in which its calls do what they did, `o1` is written or read and `trap` leads to `s2`.  Then this is what the machine of `UserCode.lean` does -/
-theorem last_round {m0 l' oa s1 s} (D : Does U (l' ++ [⟨s1.h, s1.g 4, s.h, s.g 0⟩])) (H : Hist u 0 X (Trap.image 0 img) pc m0 l' oa (.back s1 s)) {w1 c1 q1 as t1 s2 o1 r1} (e1 : callEvent (0 + l'.length) ⟨s1.h, s1.g 4, s.h, s.g 0⟩ = handover userName 131463 w1 c1 q1)
-    (L1 : Trap.Life 0 (machOf X img w1 c1) as t1) (le : Leaves U w1 c1 q1 t1) (Tk : Trap.Talks 0 t1.h (u64n (U (wordsOf 131463 w1) c1 q1).2) t1.r o1 r1) (tr : Trap.Step 0 { t1 with r := r1 } (.trap (u64n (U (wordsOf 131463 w1) c1 q1).2)) s2) :
+theorem last_round {m0 l' oa s1 s} (D : Does U (l' ++ [⟨s1.h, s1.g 4, s.h, s.g 0⟩])) (H : Hist u 0 X (Trap.image 0 img) pc m0 l' oa (.back s1 s)) {w1 c1 q1 as t1 s2 o1 r1} (e1 : callEvent (0 + l'.length) ⟨s1.h, s1.g 4, s.h, s.g 0⟩ = handover userName 131479 w1 c1 q1)
+    (L1 : Trap.Life 0 (machOf X img w1 c1) as t1) (le : Leaves U w1 c1 q1 t1) (Tk : Trap.Talks 0 t1.h (u64n (U (wordsOf 131479 w1) c1 q1).2) t1.r o1 r1) (tr : Trap.Step 0 { t1 with r := r1 } (.trap (u64n (U (wordsOf 131479 w1) c1 q1).2)) s2) :
     Kept u 0 s1 s ∧ s.X = X ∧ ∃ r, Trap.Entry.UserCode.Hears 0 s o1 r ∧ ∃ w h' l, Calls.Runs Trap.prog (Trap.Entry.UserCode.again 0 s r) w (.done h' l) ∧ l 0 = .int s2.c ∧ s2.h = h' := by
   obtain ⟨a1, rfl, rfl⟩ := handover_inj e1
   obtain ⟨kept, eX', _, _, ok⟩ := Trap.Entry.UserCode.history_back H
@@ -253,14 +253,14 @@ theorem last_round {m0 l' oa s1 s} (D : Does U (l' ++ [⟨s1.h, s1.g 4, s.h, s.g
 /-- how much has been written and read is known from the rounds -/
 theorem same_split {l'} {oa ob oc od : List Trap.Io} (e : oa ++ ob = oc ++ od) (a : oa.length = talkIn l') (b : oc.length = talkIn l') : oa = oc ∧ ob = od := List.append_inj e (a.trans b.symm)
 theorem hist_len {m0 l oa ph} (H : Hist u 0 X (Trap.image 0 img) pc m0 l oa ph) : oa.length = talkIn l := let ⟨_, O⟩ := hist_rounds H; (rounds_said O).2
-theorem Does.said {U : World} {l : List Round} (D : Does U l) : ∀ i R, l[i]? = some R → U (wordsOf 131463 (wd R.h)) (L R.c) (.EVlong (L (0 + i : Nat))) = (wd R.h', L R.why) := fun i R q => by rw [Nat.zero_add]; exact D i R q
+theorem Does.said {U : World} {l : List Round} (D : Does U l) : ∀ i R, l[i]? = some R → U (wordsOf 131479 (wd R.h)) (L R.c) (.EVlong (L (0 + i : Nat))) = (wd R.h', L R.why) := fun i R q => by rw [Nat.zero_add]; exact D i R q
 /-- the assembly program is about to call `user`, in a world in which the calls so far do what the rounds `l` did: then all that the rounds ask for has been written and read, and the state is one of Trap.lean -/
 theorem call_story (C : CompiledKernel complete cfg sel inl ra en img pc tp) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (hp : pc + 65536 ≤ 2 ^ 47) (i0 : X86.Asm.initial_state tp st0) {l o st} (n : l.length ≤ 2 ^ 64) (g : ∀ R ∈ l, ∃ s1, Good X img R s1)
     (Sy : SyncO cfg tp st0 l o st) {b ofs c m w k} (A : AtUser cfg (Globalenvs.Genv.globalenv tp) st b ofs c m w k) :
-    ∃ m1 w', Trap.Boots 0 X (Trap.image 0 img) pc m1 ∧ Story X img (worldFrom X img l) m1 (events 0 l) o (machOf X img w' c) ∧ wordsOf 131463 w' = wordsOf 131463 w ∧ u64n c ≠ 0 := by
+    ∃ m1 w', Trap.Boots 0 X (Trap.image 0 img) pc m1 ∧ Story X img (worldFrom X img l) m1 (events 0 l) o (machOf X img w' c) ∧ wordsOf 131479 w' = wordsOf 131479 w ∧ u64n c ≠ 0 := by
   have law := worldFrom_lawful (X := X) hi g
   have D : Does (worldFrom X img l) l := fun i R e => worldFrom_does n e
-  obtain ⟨m', p⟩ := puts_some (w := (worldFrom X img l (wordsOf 131463 w) c (.EVlong (L 0))).1) fun i li => (A.1 i li).2
+  obtain ⟨m', p⟩ := puts_some (w := (worldFrom X img l (wordsOf 131479 w) c (.EVlong (L 0))).1) fun i li => (A.1 i li).2
   obtain ⟨t0, et, eo, Sy⟩ := Sy
   obtain ⟨m1, B, S⟩ := star_story C law hi hp i0 ((Sy _ D).snoc (A.2 _ _ m' p))
   obtain ⟨w', S, ew, nz⟩ := S.call

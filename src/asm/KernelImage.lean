@@ -23,12 +23,12 @@ namespace KernelRuns
 /-! ## The checks -/
 theorem spots_fine : spots.Fine 496 := by decide +kernel
 theorem Opt.spots_fine : Opt.spots.Fine 464 := by decide +kernel
-/-- the kernel's structure is number 69 of the program's names -/
-theorem heart_is : posToNat (kid (L0 ()) 1) = 69 := by decide +kernel
+/-- the kernel's structure is number 70 of the program's names -/
+theorem heart_is : posToNat (kid (L0 ()) 1) = 70 := by decide +kernel
 theorem fitsR (img : Nat → Nat) : okR (Linked.fits spots.T kvA (kvA + kvS)) (X86.Asmgen.transf_program (L9 img)) = true := by kernel_true
 theorem Opt.fitsR (img : Nat → Nat) : okR (Linked.fits Opt.spots.T kvA (kvA + kvS)) (X86.Asmgen.transf_program (L9 img)) = true := by kernel_true
-theorem gatesR (img : Nat → Nat) : okR (spots.gatesOK 69) (X86.Asmgen.transf_program (L9 img)) = true := by kernel_true
-theorem Opt.gatesR (img : Nat → Nat) : okR (Opt.spots.gatesOK 69) (X86.Asmgen.transf_program (L9 img)) = true := by kernel_true
+theorem gatesR (img : Nat → Nat) : okR (spots.gatesOK 70) (X86.Asmgen.transf_program (L9 img)) = true := by kernel_true
+theorem Opt.gatesR (img : Nat → Nat) : okR (Opt.spots.gatesOK 70) (X86.Asmgen.transf_program (L9 img)) = true := by kernel_true
 /-- only the program's variables -/
 def varsOf : Errors.res X86.Asm.program → Errors.res (RTL.program)
   | .OK p => .OK { prog_defs := p.prog_defs.filterMap fun d => match d.2 with | .Gvar v => some (d.1, .Gvar v) | _ => none, prog_public := [], prog_main := .xH }
@@ -64,7 +64,7 @@ end
 theorem start_there (S : Spots) {img : Nat → Nat} (hi : ∀ i, i < 8192 → img i < 2 ^ 64) : ∃ b, Start S img b ∧ b.port = ⟨true, none, []⟩ := by
   have kv := OneCpu.kv_num
   have ka : kvA = KV + 16777184 := rfl
-  obtain ⟨G, eG⟩ : ∃ G : Nat → Nat, ∀ j, G j = if KV / 8 + 2095104 ≤ j ∧ j < KV / 8 + 2096640 then X2 (j - KV / 8) else if kvA / 8 + 131463 ≤ j ∧ j < kvA / 8 + 139655 then img (j - (kvA / 8 + 131463)) else 0 := ⟨_, fun _ => rfl⟩
+  obtain ⟨G, eG⟩ : ∃ G : Nat → Nat, ∀ j, G j = if KV / 8 + 2095104 ≤ j ∧ j < KV / 8 + 2096640 then X2 (j - KV / 8) else if kvA / 8 + 131479 ≤ j ∧ j < kvA / 8 + 139671 then img (j - (kvA / 8 + 131479)) else 0 := ⟨_, fun _ => rfl⟩
   have lt : ∀ j, G j < 2 ^ 64 := fun j => by
     rw [eG]
     split
@@ -83,7 +83,7 @@ theorem start_there (S : Spots) {img : Nat → Nat} (hi : ∀ i, i < 8192 → im
     rw [show kvA + 8 * c = 8 * (kvA / 8 + c) by omega, at_ _ (by omega)]
     rw [eG, if_neg (by omega), if_neg (by omega)]
   · show OneCpu.wd (OneCpu.bytes G) _ = _
-    rw [show kvA + 8 * (131463 + i) = 8 * (kvA / 8 + 131463 + i) by omega, at_ _ (by omega)]
+    rw [show kvA + 8 * (131479 + i) = 8 * (kvA / 8 + 131479 + i) by omega, at_ _ (by omega)]
     rw [eG, if_neg (by omega), if_pos (by omega)]; exact congrArg img (by omega)
 end KernelRuns
 #print axioms KernelRuns.kernel_image

@@ -66,7 +66,7 @@ theorem along_bytes {u : ULay} {code : XCode} {I R Q : Proc → Prop} {b : Proc}
 /-- **Bytes that nobody writes**: not compiled code; and they aren't in the kernel's structure, not the 96 bytes for interrupts, not the word `ksp`, and not in the stack -/
 structure Rom (u : ULay) (wr : Word → Bool) (K : Word → Prop) : Prop where
   wr : ∀ x, K x → wr x = false
-  kv : ∀ x, K x → x.toNat < u.int.kv ∨ u.int.kv + 8 * 131463 ≤ x.toNat
+  kv : ∀ x, K x → x.toNat < u.int.kv ∨ u.int.kv + 8 * 131479 ≤ x.toNat
   int : ∀ x, K x → x.toNat < u.int.top - 96 ∨ u.int.top ≤ x.toNat
   ksp : ∀ x, K x → x.toNat < u.ksp ∨ u.ksp + 8 ≤ x.toNat
   own : ∀ x, K x → x.toNat < u.lo ∨ u.hi ≤ x.toNat

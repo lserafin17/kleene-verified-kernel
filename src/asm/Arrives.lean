@@ -36,7 +36,7 @@ def Up (u : ULay) (b : Proc) (q : Nat) : Prop := Trap.Fit (kword u b (131125 + q
 /-- `Shown`, and all words of the kernel's structure -/
 structure Seen (X : X86.PMem) (img : Nat → Nat) (u : ULay) (b : Proc) (m : Trap.Mach) : Prop where
   shown : Shown u b m
-  words : ∀ i, i < 131463 → kword u b i = num m.h (0 + i)
+  words : ∀ i, i < 131479 → kword u b i = num m.h (0 + i)
   reached : Trap.Reached 0 X (Trap.image 0 img) m
   runs : m.c ≠ 0
 /-- **For every process**: it stays, awake if it was, with its memory, its window, who may use it, its count and what pages cost it.  (Not: with its registers) -/

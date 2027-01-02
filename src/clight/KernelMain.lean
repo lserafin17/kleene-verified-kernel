@@ -97,8 +97,8 @@ def startK (fs : List function) (pc : Nat) : function :=
     fn_body := .Ssequence (callS tc (fid 40) (kAddr fs) (.Econst_long (L pc) usT)) (.Ssequence (loopS fs) endS) }
 /-- the kernel's structure: zeros, and the image `img` at its end -/
 def kernelV (img : Nat → Nat) : AST.globvar type :=
-  { gvar_info := .Tarray usT (zOfInt 139655) noattr,
-    gvar_init := .Init_space (zOfInt 1051704) :: (List.range 8192).map fun i => .Init_int64 (L (img i)),
+  { gvar_info := .Tarray usT (zOfInt 139671) noattr,
+    gvar_init := .Init_space (zOfInt 1051832) :: (List.range 8192).map fun i => .Init_int64 (L (img i)),
     gvar_readonly := false, gvar_volatile := false }
 /-- **the whole program** -/
 def progK (fs : List function) (img : Nat → Nat) (pc : Nat) : Clight.program :=
@@ -122,7 +122,7 @@ theorem L_u64n (x : Integers.int64) : L (u64n x) = x := by
   have := word_lt x
   rw [h]; unfold u64n; omega
 /-- the kernel's memory in Core MIR, when it contains the words `w` and the image -/
-def shown (img : Nat → Nat) (w : Nat → Integers.int64) : Heap Val := arr 0 131463 (fun i => u64n (w i)) (Trap.image 0 img)
+def shown (img : Nat → Nat) (w : Nat → Integers.int64) : Heap Val := arr 0 131479 (fun i => u64n (w i)) (Trap.image 0 img)
 /-- **the state of the machine that an event shows**: the kernel's words `w`, the registers among them, and `c` in CR3.  `X` is the memory outside of the kernel's frames -/
 def machOf (X : X86.PMem) (img : Nat → Nat) (w : Nat → Integers.int64) (c : Integers.int64) : Trap.Mach :=
   ⟨X, shown img w, Trap.loadRegs 0 (shown img w), u64n c⟩
@@ -132,11 +132,11 @@ def ByUser (as : List Trap.Act) : Prop := ∀ a ∈ as, ∀ why, a ≠ .trap why
     the registers are stored in the kernel's structure, as the machine code in `Entry.lean` does it. -/
 def Lawful (X : X86.PMem) (img : Nat → Nat) (U : World) : Prop := ∀ w c r, u64n c ≠ 0 →
   ∃ as s1, Trap.Life 0 (machOf X img w c) as s1 ∧ ByUser as ∧
-    ∀ i, i < 131463 → u64n ((U (wordsOf 131463 w) c r).1 i) = num (Trap.storeRegs 0 s1.r s1.h) i
+    ∀ i, i < 131479 → u64n ((U (wordsOf 131479 w) c r).1 i) = num (Trap.storeRegs 0 s1.r s1.h) i
 /-- **the external functions**: `user`; `putc`, a call of which shows the character and changes nothing; `getc`, a call of which shows the answer, which may be anything; and `rest`, a call of which shows only that it was made -/
 def outer (U : World) : ExternalCalls.ExternalCalls where
   external := {
-    sem := fun nm sg ge vs m t v m' => (nm = userName ∧ sg = userSg) ∧ UserSem userName 131463 U ge vs m t v m' ∨ (nm = putName ∧ sg = putSg) ∧ IOSem putName putSg ge vs m t v m' ∨ (nm = getName ∧ sg = getSg) ∧ IOSem getName getSg ge vs m t v m' ∨
+    sem := fun nm sg ge vs m t v m' => (nm = userName ∧ sg = userSg) ∧ UserSem userName 131479 U ge vs m t v m' ∨ (nm = putName ∧ sg = putSg) ∧ IOSem putName putSg ge vs m t v m' ∨ (nm = getName ∧ sg = getSg) ∧ IOSem getName getSg ge vs m t v m' ∨
       (nm = restName ∧ sg = restSg) ∧ IOSem restName restSg ge vs m t v m'
     properties := fun nm sg => by
       have no : ∀ {P : Prop}, ¬ P → ∀ q : Prop, (P ∧ q) = False := fun h q => eq_false fun x => h x.1
@@ -146,7 +146,7 @@ def outer (U : World) : ExternalCalls.ExternalCalls where
         have n2 : ¬ (nm = getName ∧ sg = getSg) := fun g => absurd (congrArg AST.signature.sig_args (h.2.symm.trans g.2)) (by decide)
         have n3 : ¬ (nm = restName ∧ sg = restSg) := fun g => absurd (congrArg AST.signature.sig_args (h.2.symm.trans g.2)) (by decide)
         simp only [yes h, no n, no n2, no n3, or_false]
-        exact user_ok userName 131463 U sg (by rw [h.2]; rfl)
+        exact user_ok userName 131479 U sg (by rw [h.2]; rfl)
       · by_cases g : nm = putName ∧ sg = putSg
         · have n2 : ¬ (nm = getName ∧ sg = getSg) := fun k => absurd (congrArg AST.signature.sig_res (g.2.symm.trans k.2)) (by decide)
           have n3 : ¬ (nm = restName ∧ sg = restSg) := fun k => absurd (congrArg AST.signature.sig_args (g.2.symm.trans k.2)) (by decide)
@@ -163,13 +163,13 @@ def outer (U : World) : ExternalCalls.ExternalCalls where
     properties := fun _ _ => by constructor <;> intros <;> exact False.elim ‹_› }
 /-- `s1` is a state in which the program is interrupted, and the registers are stored: then the words are those that the world `U` leaves when it is called with `w`, `c` and `r` -/
 def Leaves (U : World) (w : Nat → Integers.int64) (c : Integers.int64) (r : eventval) (s1 : Trap.Mach) : Prop :=
-  ∀ i, i < 131463 → u64n ((U (wordsOf 131463 w) c r).1 i) = num (Trap.storeRegs 0 s1.r s1.h) i
+  ∀ i, i < 131479 → u64n ((U (wordsOf 131479 w) c r).1 i) = num (Trap.storeRegs 0 s1.r s1.h) i
 /-- **a history of the running system**, as the calls of `user` show it (for all events see `Told` below), and what is written and read in it: in each round the kernel hands over (`handover`), the programs do something, which is what the world `U` says,
     the kernel writes or reads a character, if the running program asks for that, or rests, if it asks to sleep and all others do (`Talks`), and then `trap` runs, with the reason that `U` gives -/
 inductive Story (X : X86.PMem) (img : Nat → Nat) (U : World) : Trap.Mach → List event → List Trap.Io → Trap.Mach → Prop
   | nil (s) : Story X img U s [] [] s
-  | cons {w c r as s1 o1 r1 s2 t o s'} : u64n c ≠ 0 → Trap.Life 0 (machOf X img w c) as s1 → ByUser as → Leaves U w c r s1 → Trap.Talks 0 s1.h (u64n (U (wordsOf 131463 w) c r).2) s1.r o1 r1 →
-      Trap.Step 0 { s1 with r := r1 } (.trap (u64n (U (wordsOf 131463 w) c r).2)) s2 → Story X img U s2 t o s' → Story X img U (machOf X img w c) (handover userName 131463 w c r :: t) (o1 ++ o) s'
+  | cons {w c r as s1 o1 r1 s2 t o s'} : u64n c ≠ 0 → Trap.Life 0 (machOf X img w c) as s1 → ByUser as → Leaves U w c r s1 → Trap.Talks 0 s1.h (u64n (U (wordsOf 131479 w) c r).2) s1.r o1 r1 →
+      Trap.Step 0 { s1 with r := r1 } (.trap (u64n (U (wordsOf 131479 w) c r).2)) s2 → Story X img U s2 t o s' → Story X img U (machOf X img w c) (handover userName 131479 w c r :: t) (o1 ++ o) s'
 /-- the event of a character that is written; `r` is what CompCert has for the answer of a function that returns nothing -/
 def putE (c : Nat) (r : eventval) : event := .Event_syscall putName [.EVlong (L c)] r
 /-- the event of a call of `getc`; `r` is its answer -/
@@ -187,13 +187,13 @@ inductive Shown : List Trap.Io → List event → Prop
 /-- **a history with all events**: in each round the kernel hands over, the programs do something, the kernel writes the character that the running program asks for, or gives it the answer of `getc`, if it asks for one of these, or calls `rest`, if all sleep, and then `trap` runs -/
 inductive Told (X : X86.PMem) (img : Nat → Nat) (U : World) : Trap.Mach → List event → Trap.Mach → Prop
   | nil (s) : Told X img U s [] s
-  | cons {w c r as s1 o1 r1 s2 ps t s'} : u64n c ≠ 0 → Trap.Life 0 (machOf X img w c) as s1 → ByUser as → Leaves U w c r s1 → Trap.Talks 0 s1.h (u64n (U (wordsOf 131463 w) c r).2) s1.r o1 r1 →
-      Trap.Step 0 { s1 with r := r1 } (.trap (u64n (U (wordsOf 131463 w) c r).2)) s2 → Shown o1 ps → Told X img U s2 t s' → Told X img U (machOf X img w c) (handover userName 131463 w c r :: (ps ++ t)) s'
+  | cons {w c r as s1 o1 r1 s2 ps t s'} : u64n c ≠ 0 → Trap.Life 0 (machOf X img w c) as s1 → ByUser as → Leaves U w c r s1 → Trap.Talks 0 s1.h (u64n (U (wordsOf 131479 w) c r).2) s1.r o1 r1 →
+      Trap.Step 0 { s1 with r := r1 } (.trap (u64n (U (wordsOf 131479 w) c r).2)) s2 → Shown o1 ps → Told X img U s2 t s' → Told X img U (machOf X img w c) (handover userName 131479 w c r :: (ps ++ t)) s'
 /-- **what can be seen at some moment**: such a history, or one after which programs have run and one of them has asked for something, the character `e` to be written or an answer, such as `e`, that is still due -/
 inductive Sofar (X : X86.PMem) (img : Nat → Nat) (U : World) (s0 : Trap.Mach) : List event → Prop
   | told {t s} : Told X img U s0 t s → Sofar X img U s0 t
-  | due {t w c r as s1 e r1 s2} : Told X img U s0 t (machOf X img w c) → u64n c ≠ 0 → Trap.Life 0 (machOf X img w c) as s1 → ByUser as → Leaves U w c r s1 → Trap.Talks 0 s1.h (u64n (U (wordsOf 131463 w) c r).2) s1.r [e] r1 →
-      Trap.Step 0 { s1 with r := r1 } (.trap (u64n (U (wordsOf 131463 w) c r).2)) s2 → Sofar X img U s0 (t ++ [handover userName 131463 w c r])
+  | due {t w c r as s1 e r1 s2} : Told X img U s0 t (machOf X img w c) → u64n c ≠ 0 → Trap.Life 0 (machOf X img w c) as s1 → ByUser as → Leaves U w c r s1 → Trap.Talks 0 s1.h (u64n (U (wordsOf 131479 w) c r).2) s1.r [e] r1 →
+      Trap.Step 0 { s1 with r := r1 } (.trap (u64n (U (wordsOf 131479 w) c r).2)) s2 → Sofar X img U s0 (t ++ [handover userName 131479 w c r])
 /-- the calls of `user` among some events -/
 def isCall : event → Bool | .Event_syscall nm _ _ => decide (nm = userName) | _ => false
 def calls (t : List event) : List event := t.filter isCall
@@ -277,16 +277,16 @@ end
 /-! ## The memory -/
 abbrev o0 : Z := Integers.Ptrofs.unsigned Integers.Ptrofs.zero
 theorem o0_val : intOfZ o0 = 0 := by decide
-theorem place {a : Nat} (h : a < 139655) : Integers.Ptrofs.unsigned (eofs .bool Integers.Ptrofs.zero (8 * a)) = at8 o0 a := by
+theorem place {a : Nat} (h : a < 139671) : Integers.Ptrofs.unsigned (eofs .bool Integers.Ptrofs.zero (8 * a)) = at8 o0 a := by
   refine intOfZ_injective ?_
-  have := lo_eofs (T := .bool) (n := 1117240) (i := 8 * a) (by decide) (by omega)
+  have := lo_eofs (T := .bool) (n := 1117368) (i := 8 * a) (by decide) (by omega)
   unfold lo at this; rw [this, at8_val, o0_val]
   show ((1 : Nat) : Int) * ((8 * a : Nat) : Int) = _; omega
 section
 variable {b : block} {h : Heap Val} {m : mem}
 /-- all words can be written -/
-def Free (m : mem) (b : block) : Prop := ∀ a, a < 139655 → Mem.valid_access m .Mint64 b (at8 o0 a) Writable
-theorem MR_of (V : Free m b) (W : ∀ a v, h (.ptr a) = some v → a < 139655 ∧ ∃ w, v = .int (u64n w) ∧ Mem.load .Mint64 m b (at8 o0 a) = some (.Vlong w)) :
+def Free (m : mem) (b : block) : Prop := ∀ a, a < 139671 → Mem.valid_access m .Mint64 b (at8 o0 a) Writable
+theorem MR_of (V : Free m b) (W : ∀ a v, h (.ptr a) = some v → a < 139671 ∧ ∃ w, v = .int (u64n w) ∧ Mem.load .Mint64 m b (at8 o0 a) = some (.Vlong w)) :
     MR (sMap b Kernel.ty) h m := fun a v e => by
   obtain ⟨l, w, rfl, L⟩ := W a v e
   refine ⟨b, _, _, kmap_get l, rfl, by rw [place l]; exact V a l, fun _ => ⟨.Vlong w, ?_, (in_u64 _).2 ?_, ?_⟩⟩
@@ -294,7 +294,7 @@ theorem MR_of (V : Free m b) (W : ∀ a v, h (.ptr a) = some v → a < 139655 �
   · have := u64n_lt w; omega
   · show _ = val.Vlong (Cl.L (u64n w)); rw [L_u64n]
 theorem MR_to (M : MR (sMap b Kernel.ty) h m) {a : Nat} {n : Nat} (e : h (.ptr a) = some (.int n)) :
-    a < 139655 ∧ Mem.valid_access m .Mint64 b (at8 o0 a) Writable ∧ n < 2 ^ 64 ∧ Mem.load .Mint64 m b (at8 o0 a) = some (.Vlong (L n)) := by
+    a < 139671 ∧ Mem.valid_access m .Mint64 b (at8 o0 a) Writable ∧ n < 2 ^ 64 ∧ Mem.load .Mint64 m b (at8 o0 a) = some (.Vlong (L n)) := by
   obtain ⟨b', o, T, k, _, va, V⟩ := M a _ e
   have l := kmap_some k
   rw [kmap_get l] at k; cases k
@@ -339,23 +339,23 @@ theorem ints_aligned : ∀ (l : List Integers.int64) (p : Z), 8 ∣ intOfZ p →
 def imgL (img : Nat → Nat) : List Integers.int64 := (List.range 8192).map fun i => L (img i)
 theorem imgL_len (img) : (imgL img).length = 8192 := by unfold imgL; rw [List.length_map, List.length_range]
 theorem imgL_get (img) {i : Nat} (h : i < 8192) : (imgL img)[i]? = some (L (img i)) := by unfold imgL; rw [List.getElem?_map, List.getElem?_range h]; rfl
-theorem kernelV_init (img) : (kernelV img).gvar_init = .Init_space (zOfInt 1051704) :: (imgL img).map .Init_int64 := by
+theorem kernelV_init (img) : (kernelV img).gvar_init = .Init_space (zOfInt 1051832) :: (imgL img).map .Init_int64 := by
   unfold imgL kernelV; rw [List.map_map]; rfl
 theorem zeros_ints {F V : Type} {ge : Globalenvs.Genv.t F V} {p n : Z} {l : List Integers.int64} (h : Globalenvs.Genv.load_store_init_data ge m b p (.Init_space n :: l.map .Init_int64)) :
     Globalenvs.Genv.read_as_zero m b p n ∧ ∀ i v, l[i]? = some v → Mem.load .Mint64 m b (at8 (CompCert4Lean.Foundation.Numbers.Rocq.Coq.ZArith.BinInt.Z.add p (CompCert4Lean.Foundation.Numbers.Rocq.Coq.ZArith.BinInt.Z.max n (zOfInt 0))) i) = some (.Vlong v) := by
   obtain ⟨h1, h2⟩ := h
   exact ⟨h1, fun i v e => ints_load l _ h2 i v e⟩
 theorem size_cons (x : AST.init_data) (l) : intOfZ (AST.init_data_list_size (x :: l)) = intOfZ (AST.init_data_size x) + intOfZ (AST.init_data_list_size l) := zadd _ _
-theorem space : AST.init_data_size (.Init_space (zOfInt 1051704)) = zOfInt 1051704 := by decide
-theorem kernel_aligned (l : List Integers.int64) : Globalenvs.Genv.init_data_list_aligned (zOfInt 0) (.Init_space (zOfInt 1051704) :: l.map .Init_int64) := by
+theorem space : AST.init_data_size (.Init_space (zOfInt 1051832)) = zOfInt 1051832 := by decide
+theorem kernel_aligned (l : List Integers.int64) : Globalenvs.Genv.init_data_list_aligned (zOfInt 0) (.Init_space (zOfInt 1051832) :: l.map .Init_int64) := by
   refine ⟨⟨zOfInt 0, by decide⟩, ints_aligned l _ ?_⟩
   rw [space]; decide
 /-- the memory before `boot`, in Core MIR -/
-def start0 (img : Nat → Nat) : Heap Val := arr 0 131463 (fun _ => 0) (Trap.image 0 img)
+def start0 (img : Nat → Nat) : Heap Val := arr 0 131479 (fun _ => 0) (Trap.image 0 img)
 theorem start0_join (img) : FailKAT.Join (Trap.zeros 0) (Trap.image 0 img) (start0 img) := fun x => by
   cases x with
   | ptr a =>
-    by_cases c : a < 131463
+    by_cases c : a < 131479
     · refine Or.inr ⟨Trap.image_ne (by omega), ?_⟩
       unfold start0 Trap.zeros arr; simp only [Nat.zero_le, Nat.zero_add, c, true_and, if_true]
     · exact .inl ⟨arr_ne (by omega), arr_ne (by omega)⟩
@@ -370,7 +370,7 @@ theorem start0_MR (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (hm : Globalenvs.Gen
   have C3 : Globalenvs.Genv.load_store_init_data _ m0 b (zOfInt 0) (kernelV img).gvar_init := C3
   rw [kernelV_init] at C3
   obtain ⟨Z0, IM⟩ := zeros_ints C3
-  have sz : intOfZ (AST.init_data_list_size (kernelV img).gvar_init) = 1117240 := by
+  have sz : intOfZ (AST.init_data_list_size (kernelV img).gvar_init) = 1117368 := by
     rw [kernelV_init]
     rw [size_cons, ints_size, space, iz, imgL_len]; omega
   have al : ∀ a : Nat, CompCert4Lean.Foundation.Numbers.Rocq.Coq.ZArith.BinInt.Z.divide (Memdata.align_chunk .Mint64) (at8 o0 a) := fun a =>
@@ -380,25 +380,25 @@ theorem start0_MR (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (hm : Globalenvs.Gen
     rw [at8_val, o0_val] at h1; show (0 : Int) ≤ intOfZ i; omega
   · have h2 : intOfZ i < intOfZ (CompCert4Lean.Foundation.Numbers.Rocq.Coq.ZArith.BinInt.Z.add (at8 o0 a) (zOfInt 8)) := hi.2
     rw [zadd, at8_val, o0_val, iz] at h2; show intOfZ i < intOfZ (AST.init_data_list_size (kernelV img).gvar_init); rw [sz]; omega
-  · by_cases c : a < 131463
+  · by_cases c : a < 131479
     · have e : some (Val.int 0) = some v := by rw [← e]; unfold start0 arr; simp only [Nat.zero_le, Nat.zero_add, c, true_and, if_true]
       cases e
       refine ⟨by omega, L 0, rfl, ?_⟩
       refine (Z0 .Mint64 (at8 o0 a) ?_ ?_ (al a)).trans rfl
       · show (0 : Int) ≤ intOfZ _; rw [at8_val, o0_val]; omega
-      · show intOfZ (CompCert4Lean.Foundation.Numbers.Rocq.Coq.ZArith.BinInt.Z.add (at8 o0 a) (zOfInt 8)) ≤ intOfZ (CompCert4Lean.Foundation.Numbers.Rocq.Coq.ZArith.BinInt.Z.add (zOfInt 0) (zOfInt 1051704))
+      · show intOfZ (CompCert4Lean.Foundation.Numbers.Rocq.Coq.ZArith.BinInt.Z.add (at8 o0 a) (zOfInt 8)) ≤ intOfZ (CompCert4Lean.Foundation.Numbers.Rocq.Coq.ZArith.BinInt.Z.add (zOfInt 0) (zOfInt 1051832))
         rw [zadd, zadd, at8_val, o0_val, iz, iz, iz]; omega
     · have e : Trap.image 0 img (.ptr a) = some v := by rw [← e]; exact (arr_ne (by omega)).symm
-      by_cases d : a < 139655
-      · have e2 := arr_get (a := 0 + 131463) (n := 8192) (k := a - 131463) (f := fun i => (img i : Int)) (h := hempty) (by omega)
-        rw [show 0 + 131463 + (a - 131463) = a by omega] at e2
+      by_cases d : a < 139671
+      · have e2 := arr_get (a := 0 + 131479) (n := 8192) (k := a - 131479) (f := fun i => (img i : Int)) (h := hempty) (by omega)
+        rw [show 0 + 131479 + (a - 131479) = a by omega] at e2
         cases e2.symm.trans e
-        have lt := hi (a - 131463) (by omega)
-        refine ⟨d, L (img (a - 131463)), by rw [u64n_L lt], ?_⟩
-        have := IM (a - 131463) (L (img (a - 131463))) (imgL_get img (by omega))
-        rwa [show at8 _ (a - 131463) = at8 o0 a from intOfZ_injective (by
+        have lt := hi (a - 131479) (by omega)
+        refine ⟨d, L (img (a - 131479)), by rw [u64n_L lt], ?_⟩
+        have := IM (a - 131479) (L (img (a - 131479))) (imgL_get img (by omega))
+        rwa [show at8 _ (a - 131479) = at8 o0 a from intOfZ_injective (by
           rw [at8_val, at8_val, o0_val]
-          refine (congrArg (· + 8 * ((a - 131463 : Nat) : Int)) (show intOfZ _ = 1051704 from ?_)).trans (by omega)
+          refine (congrArg (· + 8 * ((a - 131479 : Nat) : Int)) (show intOfZ _ = 1051832 from ?_)).trans (by omega)
           decide)] at this
       · rw [show Trap.image 0 img (.ptr a) = none from arr_ne (by omega)] at e; cases e
 
@@ -409,15 +409,15 @@ theorem arr_int {a n : Nat} {f : Nat → Nat} {h : Heap Val} {i : Nat} (l : a �
   by_cases c : i < a + n
   · exact ⟨f (i - a), if_pos ⟨l, c⟩⟩
   · rw [arr_ne (by omega)]; exact r (by omega)
-theorem kernel_cell (b : Nat → Nat) (S : St) (K : Trap.Kt) {i : Nat} (l : i < 131463) : ∃ n : Nat, Trap.kcells 0 b S K (.ptr i) = some (.int n) := by
+theorem kernel_cell (b : Nat → Nat) (S : St) (K : Trap.Kt) {i : Nat} (l : i < 131479) : ∃ n : Nat, Trap.kcells 0 b S K (.ptr i) = some (.int n) := by
   rw [Trap.kcells_eq]; unfold Trap.ext
   refine arr_int (by omega) fun h => arr_int (by omega) fun h => arr_int (by omega) fun h => arr_int (by omega) fun h => arr_int (by omega) fun h => ?_
   by_cases c : i = 0 + 131124
   · subst c; exact ⟨K.cur, pt_same _ _ _⟩
   · rw [pt_ne _ _ c]
-    exact arr_int (by omega) fun h => arr_int (by omega) fun h => arr_int (by omega) fun h => arr_int (by omega) fun h => by omega
-theorem reached_cells (R : Trap.Reached 0 X (Trap.image 0 img) s) : s.X = X ∧ (∀ i, i < 131463 → ∃ n : Nat, s.h (.ptr i) = some (.int n)) ∧
-    ∀ x, (∀ i, i < 131463 → x ≠ .ptr i) → s.h x = Trap.image 0 img x := by
+    exact arr_int (by omega) fun h => arr_int (by omega) fun h => arr_int (by omega) fun h => arr_int (by omega) fun h => arr_int (by omega) fun h => by omega
+theorem reached_cells (R : Trap.Reached 0 X (Trap.image 0 img) s) : s.X = X ∧ (∀ i, i < 131479 → ∃ n : Nat, s.h (.ptr i) = some (.int n)) ∧
+    ∀ x, (∀ i, i < 131479 → x ≠ .ptr i) → s.h x = Trap.image 0 img x := by
   obtain ⟨S, K, I, e⟩ := R.inv
   obtain ⟨h1, ⟨_, ⟨_, b, rfl, _⟩, rfl⟩, j⟩ := (Trap.sys_iff I.clear).1 I.sys
   have j : FailKAT.Join (Trap.kcells 0 b S K) (Trap.image 0 img) s.h := j
@@ -431,20 +431,20 @@ theorem reached_cells (R : Trap.Reached 0 X (Trap.image 0 img) s) : s.X = X ∧ 
     · rw [j, h]
       cases x with
       | ptr a =>
-        have : ¬ a < 131463 := fun l => n a l rfl
+        have : ¬ a < 131479 := fun l => n a l rfl
         rw [Trap.kcells_eq, arr_ne (by omega), arr_ne (by omega), arr_ne (by omega), arr_ne (by omega), arr_ne (by omega), Trap.ext_ne (.inr (by omega))]; rfl
       | _ => rfl
 /-- a state of the running system that is in the memory is one that an event can show -/
 theorem reached_shown (R : Trap.Reached 0 X (Trap.image 0 img) s) (hc : s.c < 2 ^ 64) (hr : s.r = Trap.loadRegs 0 s.h) (M : MR (sMap b Kernel.ty) s.h m) :
-    ∃ w, s = machOf X img w (L s.c) ∧ Words m b o0 131463 w := by
+    ∃ w, s = machOf X img w (L s.c) ∧ Words m b o0 131479 w := by
   obtain ⟨eX, c1, c2⟩ := reached_cells R
-  have c1' : ∀ i, i < 131463 → s.h (.ptr i) = some (.int (num s.h i : Nat)) := fun i l => by
+  have c1' : ∀ i, i < 131479 → s.h (.ptr i) = some (.int (num s.h i : Nat)) := fun i l => by
     obtain ⟨n, e⟩ := c1 i l; unfold num; rw [e]; rfl
   refine ⟨fun i => L (num s.h i), ?_, fun i l => ?_⟩
   · have eh : s.h = shown img fun i => L (num s.h i) := funext fun x => by
       cases x with
       | ptr a =>
-        by_cases l : a < 131463
+        by_cases l : a < 131479
         · rw [c1' a l]
           have lt := (MR_to M (c1' a l)).2.2.1
           unfold shown arr; dsimp only
@@ -479,13 +479,13 @@ section
 variable {X : X86.PMem} {img : Nat → Nat} {U : World} {b : block} {m : mem} {w : Nat → Integers.int64} {c : Integers.int64}
 /-- **What `user` does to the memory** is what programs can do -/
 theorem user_round (law : Lawful X img U) (nz : u64n c ≠ 0) (R : Trap.Reached 0 X (Trap.image 0 img) (machOf X img w c)) (M : MR (sMap b Kernel.ty) (shown img w) m)
-    (W : Words m b o0 131463 w) (r : eventval) : ∃ m' as s1, puts b o0 (U (wordsOf 131463 w) c r).1 131463 m = some m' ∧ Trap.Life 0 (machOf X img w c) as s1 ∧ ByUser as ∧
+    (W : Words m b o0 131479 w) (r : eventval) : ∃ m' as s1, puts b o0 (U (wordsOf 131479 w) c r).1 131479 m = some m' ∧ Trap.Life 0 (machOf X img w c) as s1 ∧ ByUser as ∧
       Leaves U w c r s1 ∧ MR (sMap b Kernel.ty) (Trap.storeRegs 0 s1.r s1.h) m' := by
   obtain ⟨as, s1, l, u, e⟩ := law w c r nz
-  obtain ⟨m', p⟩ := puts_some (w := (U (wordsOf 131463 w) c r).1) fun i l => (W i l).2
+  obtain ⟨m', p⟩ := puts_some (w := (U (wordsOf 131479 w) c r).1) fun i l => (W i l).2
   obtain ⟨_, c1, c2⟩ := reached_cells (reached_life R l)
   refine ⟨m', as, s1, p, l, u, e, fun a v h => ?_⟩
-  by_cases la : a < 131463
+  by_cases la : a < 131479
   · -- a word that programs may have changed
     have : ∃ n : Nat, v = .int n := by
       unfold Trap.storeRegs arr at h; dsimp only at h
@@ -495,10 +495,10 @@ theorem user_round (law : Lawful X img U) (nz : u64n c ≠ 0) (R : Trap.Reached 
     obtain ⟨n, rfl⟩ := this
     have en := e a la
     unfold num at en; rw [h] at en
-    have en : u64n ((U (wordsOf 131463 w) c r).1 a) = n := en
-    refine ⟨b, _, _, kmap_get (by omega), rfl, by rw [place (by omega)]; exact puts_access p (W a la).2, fun _ => ⟨.Vlong ((U (wordsOf 131463 w) c r).1 a), ?_, (in_u64 _).2 ?_, ?_⟩⟩
+    have en : u64n ((U (wordsOf 131479 w) c r).1 a) = n := en
+    refine ⟨b, _, _, kmap_get (by omega), rfl, by rw [place (by omega)]; exact puts_access p (W a la).2, fun _ => ⟨.Vlong ((U (wordsOf 131479 w) c r).1 a), ?_, (in_u64 _).2 ?_, ?_⟩⟩
     · show Mem.load _ m' b (Integers.Ptrofs.unsigned _) = _; rw [place (by omega)]; exact puts_get p a la
-    · have := u64n_lt ((U (wordsOf 131463 w) c r).1 a); omega
+    · have := u64n_lt ((U (wordsOf 131479 w) c r).1 a); omega
     · show _ = val.Vlong (Cl.L n); rw [← en, L_u64n]
   · -- the image, or nothing
     have h : Trap.image 0 img (.ptr a) = some v := by
@@ -587,8 +587,8 @@ def After (fs : List function) (img : Nat → Nat) (pc : Nat) (X : X86.PMem) (U 
 /-- the kernel hands over in `S`: `s` is what the event shows; and whatever `user` returns, the program gets what it asks for, and the next round leads back to the head of the loop -/
 def Hands (fs : List function) (img : Nat → Nat) (pc : Nat) (X : X86.PMem) (U : World) (b : block) (s : Trap.Mach) (S : state) : Prop :=
   u64n (L s.c) ≠ 0 ∧ ∃ w, s = machOf X img w (L s.c) ∧ ∀ r, eventval_type r = .Tlong → eventval_valid (Globalenvs.Genv.to_senv (globalenv (progK fs img pc)).genv_genv) r →
-    ∃ S', step2 (outer U) (globalenv (progK fs img pc)) S [handover userName 131463 w (L s.c) r] S' ∧
-      ∃ as s1, Trap.Life 0 s as s1 ∧ ByUser as ∧ Leaves U w (L s.c) r s1 ∧ After fs img pc X U b (u64n (U (wordsOf 131463 w) (L s.c) r).2) s1 S'
+    ∃ S', step2 (outer U) (globalenv (progK fs img pc)) S [handover userName 131479 w (L s.c) r] S' ∧
+      ∃ as s1, Trap.Life 0 s as s1 ∧ ByUser as ∧ Leaves U w (L s.c) r s1 ∧ After fs img pc X U b (u64n (U (wordsOf 131479 w) (L s.c) r).2) s1 S'
 /-- **The end of a round**: `trap`, and back to the head of the loop -/
 theorem round_ends (comp : compile halt progT = some fs) (hb : Globalenvs.Genv.find_symbol (globalenv (progK fs img pc)).genv_genv (kid fs 1) = some b)
     {s1 : Trap.Mach} (R1 : Trap.Reached 0 X (Trap.image 0 img) s1) (nz : s1.c ≠ 0) {why : Nat} (hw : why < 2 ^ 64) {le : temp_env} {m : mem} (gw : PTree.get tw le = some (.Vlong (L why)))
@@ -627,9 +627,9 @@ theorem head_hands (comp : compile halt progT = some fs) (law : Lawful X img U)
   obtain ⟨m1, as, s1, p, l, u, lv, M1⟩ := user_round law (by rw [uc]; exact nz) R' M' W r
   have R1 := reached_life R' l
   have c1 : s1.c = s.c := (user_cr3 l u).trans uc
-  obtain ⟨why, ew⟩ : ∃ why, u64n (U (wordsOf 131463 w) (L s.c) r).2 = why := ⟨_, rfl⟩
+  obtain ⟨why, ew⟩ : ∃ why, u64n (U (wordsOf 131479 w) (L s.c) r).2 = why := ⟨_, rfl⟩
   have hw : why < 2 ^ 64 := by rw [← ew]; exact u64n_lt _
-  have eL : (U (wordsOf 131463 w) (L s.c) r).2 = L why := by rw [← ew, L_u64n]
+  have eL : (U (wordsOf 131479 w) (L s.c) r).2 = L why := by rw [← ew, L_u64n]
   refine ⟨_, .step_external_function _ _ _ _ _ _ _ _ _ _ (.inl ⟨⟨rfl, rfl⟩, .intro b _ _ m w r m1 long valid W p⟩), ?_⟩
   rw [eL]
   -- back from `user`; then `console`
@@ -774,7 +774,7 @@ theorem round_life {as s1 s2} {why : Nat} {o1 r1} (R : Trap.Reached 0 X (Trap.im
   exact ⟨_, life_app l (.cons (T.step ((user_cr3 l u).symm ▸ nz) R1.regs) (.cons d .nil))⟩
 /-- a history is a life of the machine of `Trap.lean`, and each event shows a state of it -/
 theorem Story.shows (h : Story X img U s t o s') (R : Trap.Reached 0 X (Trap.image 0 img) s) : (∃ as, Trap.Life 0 s as s') ∧
-    ∀ e ∈ t, ∃ w c r as, e = handover userName 131463 w c r ∧ u64n c ≠ 0 ∧ Trap.Life 0 s as (machOf X img w c) := by
+    ∀ e ∈ t, ∃ w c r as, e = handover userName 131479 w c r ∧ u64n c ≠ 0 ∧ Trap.Life 0 s as (machOf X img w c) := by
   induction h with
   | nil => exact ⟨⟨[], .nil⟩, fun _ h => by cases h⟩
   | @cons w c r as s1 o1 r1 s2 t o s' a b u _ k d _ ih =>
@@ -796,11 +796,11 @@ theorem names_io : putName ≠ getName := by decide +kernel
 theorem names_rest : userName ≠ restName := by decide +kernel
 theorem names_put_rest : putName ≠ restName := by decide +kernel
 theorem names_get_rest : getName ≠ restName := by decide +kernel
-theorem isCall_handover {w c r} : isCall (handover userName 131463 w c r) = true := decide_eq_true rfl
+theorem isCall_handover {w c r} : isCall (handover userName 131479 w c r) = true := decide_eq_true rfl
 theorem isCall_putE {k r} : isCall (putE k r) = false := decide_eq_false names.symm
 theorem isCall_getE {r} : isCall (getE r) = false := decide_eq_false names_get.symm
 theorem isCall_restE {r} : isCall (restE r) = false := decide_eq_false names_rest.symm
-theorem ioOf_handover {w c r} : ioOf (handover userName 131463 w c r) = none := by
+theorem ioOf_handover {w c r} : ioOf (handover userName 131479 w c r) = none := by
   unfold handover ioOf; generalize wordsOf _ _ = l
   cases l with
   | nil => exact if_neg names
@@ -831,15 +831,15 @@ theorem calls_app (t t' : List event) : calls (t ++ t') = calls t ++ calls t' :=
 theorem ios_app (t t' : List event) : ios (t ++ t') = ios t ++ ios t' := List.filterMap_append
 theorem outs_app (l l' : List Trap.Io) : Trap.outs (l ++ l') = Trap.outs l ++ Trap.outs l' := List.filterMap_append
 theorem chars_app (t t' : List event) : chars (t ++ t') = chars t ++ chars t' := by unfold chars; rw [ios_app, outs_app]
-theorem calls_cons {w c r} {t : List event} : calls (handover userName 131463 w c r :: t) = handover userName 131463 w c r :: calls t := List.filter_cons_of_pos isCall_handover
-theorem ios_cons {w c r} {t : List event} : ios (handover userName 131463 w c r :: t) = ios t := List.filterMap_cons_none ioOf_handover
+theorem calls_cons {w c r} {t : List event} : calls (handover userName 131479 w c r :: t) = handover userName 131479 w c r :: calls t := List.filter_cons_of_pos isCall_handover
+theorem ios_cons {w c r} {t : List event} : ios (handover userName 131479 w c r :: t) = ios t := List.filterMap_cons_none ioOf_handover
 /-- **the calls of `user` in it are a history in the sense of `Story`** -/
 theorem Told.story (h : Told X img U s t s') : Story X img U s (calls t) (ios t) s' := by
   induction h with
   | nil => exact .nil _
   | cons a b c e k d p _ ih => rw [calls_cons, calls_app, p.calls, ios_cons, ios_app, p.ios]; exact .cons a b c e k d ih
 /-- every event is a call of `user`, or writes a character, or reads one, or the kernel rests -/
-def Kind (e : event) : Prop := (∃ w c r, e = handover userName 131463 w c r) ∨ (∃ k r, e = putE k r ∧ k < 256) ∨ (∃ r, e = getE r) ∨ ∃ r, e = restE r
+def Kind (e : event) : Prop := (∃ w c r, e = handover userName 131479 w c r) ∨ (∃ k r, e = putE k r ∧ k < 256) ∨ (∃ r, e = getE r) ∨ ∃ r, e = restE r
 theorem Told.kinds (h : Told X img U s t s') : ∀ e ∈ t, Kind e := by
   induction h with
   | nil => intro e h; cases h
@@ -873,7 +873,7 @@ theorem Told.talk (h : Told X img U s t s') : ∃ l, Trap.Talk 0 s s' l ∧ l.ma
     exact ⟨_, (round_talk l u k d).app h, by rw [ios_cons, ios_app, p.ios, List.map_append, map_snd, e]⟩
 /-- **At any moment** what has been written and read so far is what programs have asked for, in the same order; or all but the last, which is written or read next: the last event was a call of `user` -/
 theorem Sofar.talk (h : Sofar X img U s t) : ∃ s' l, Trap.Talk 0 s s' l ∧
-    (l.map Prod.snd = ios t ∨ ∃ t' w c r e, t = t' ++ [handover userName 131463 w c r] ∧ l.map Prod.snd = ios t ++ [e]) := by
+    (l.map Prod.snd = ios t ∨ ∃ t' w c r e, t = t' ++ [handover userName 131479 w c r] ∧ l.map Prod.snd = ios t ++ [e]) := by
   cases h with
   | told h => obtain ⟨l, h, e⟩ := h.talk; exact ⟨_, l, h, .inl e⟩
   | @due _ _ _ _ _ _ e _ _ h _ l u _ k d =>
@@ -882,7 +882,7 @@ theorem Sofar.talk (h : Sofar X img U s t) : ∃ s' l, Trap.Talk 0 s s' l ∧
     rw [List.map_append, map_snd, ios_app, ← e', ios_cons]; exact congrArg (· ++ _) (List.append_nil _).symm
 /-- the same for the characters that are written -/
 theorem Sofar.prints (h : Sofar X img U s t) (R : Trap.Reached 0 X (Trap.image 0 img) s) : ∃ s' as o, Trap.Prints 0 s as s' o ∧
-    (o.map Prod.snd = chars t ∨ ∃ t' w c r k, t = t' ++ [handover userName 131463 w c r] ∧ o.map Prod.snd = chars t ++ [k]) := by
+    (o.map Prod.snd = chars t ∨ ∃ t' w c r k, t = t' ++ [handover userName 131479 w c r] ∧ o.map Prod.snd = chars t ++ [k]) := by
   obtain ⟨s', l, T, h⟩ := h.talk
   obtain ⟨as, P⟩ := T.prints R
   refine ⟨s', as, _, P, ?_⟩
@@ -906,9 +906,9 @@ theorem Sofar.kinds (h : Sofar X img U s t) : ∀ e ∈ t, Kind e := by
     · exact h.kinds e m
     · cases List.mem_singleton.1 m; exact .inl ⟨_, _, _, rfl⟩
 /-- a round in front -/
-theorem Sofar.cons {w c r as s1 o1 r1 s2 ps} (a : u64n c ≠ 0) (l : Trap.Life 0 (machOf X img w c) as s1) (u : ByUser as) (e : Leaves U w c r s1) (k : Trap.Talks 0 s1.h (u64n (U (wordsOf 131463 w) c r).2) s1.r o1 r1)
-    (d : Trap.Step 0 { s1 with r := r1 } (.trap (u64n (U (wordsOf 131463 w) c r).2)) s2) (p : Shown o1 ps) (h : Sofar X img U s2 t) :
-    Sofar X img U (machOf X img w c) (handover userName 131463 w c r :: (ps ++ t)) := by
+theorem Sofar.cons {w c r as s1 o1 r1 s2 ps} (a : u64n c ≠ 0) (l : Trap.Life 0 (machOf X img w c) as s1) (u : ByUser as) (e : Leaves U w c r s1) (k : Trap.Talks 0 s1.h (u64n (U (wordsOf 131479 w) c r).2) s1.r o1 r1)
+    (d : Trap.Step 0 { s1 with r := r1 } (.trap (u64n (U (wordsOf 131479 w) c r).2)) s2) (p : Shown o1 ps) (h : Sofar X img U s2 t) :
+    Sofar X img U (machOf X img w c) (handover userName 131479 w c r :: (ps ++ t)) := by
   cases h with
   | told h => exact .told (.cons a l u e k d p h)
   | due h a' l' u' e' k' d' => rw [← List.append_assoc, ← List.cons_append]; exact .due (.cons a l u e k d p h) a' l' u' e' k' d'
@@ -959,7 +959,7 @@ theorem Sofar.done (h : Sofar X img U s t) : ∃ t2 s', Told X img U s (t ++ t2)
     have g := h.app (Told.cons a l u lv k d p (.nil _))
     exact ⟨ps, _, by rw [List.append_nil] at g; rw [List.append_assoc]; exact g, p.calls, by rw [p.ios]; exact Nat.le_refl _⟩
 /-- when `user` is called, everything has been written and read -/
-theorem Told.call {w c r} {t' : List event} (h : Told X img U s t s') : ∀ {t1}, t = t1 ++ handover userName 131463 w c r :: t' → ∃ w', Told X img U s t1 (machOf X img w' c) ∧ wordsOf 131463 w' = wordsOf 131463 w ∧ u64n c ≠ 0 := by
+theorem Told.call {w c r} {t' : List event} (h : Told X img U s t s') : ∀ {t1}, t = t1 ++ handover userName 131479 w c r :: t' → ∃ w', Told X img U s t1 (machOf X img w' c) ∧ wordsOf 131479 w' = wordsOf 131479 w ∧ u64n c ≠ 0 := by
   induction h with
   | nil => intro t1 e; cases t1 <;> cases e
   | @cons w1 c1 r1 as s1 o1 q1 s2 ps t s' a l u lv k d p h ih =>
@@ -987,14 +987,14 @@ theorem Told.call {w c r} {t' : List event} (h : Told X img U s t s') : ∀ {t1}
         | cons e3 t2 =>
           injection e2 with e2 _
           subst e2
-          have : handover userName 131463 w c r ∈ ps := by rw [e1]; exact List.mem_append.2 (.inr (.head _))
+          have : handover userName 131479 w c r ∈ ps := by rw [e1]; exact List.mem_append.2 (.inr (.head _))
           cases p with
           | none => cases this
           | out => exact absurd (congrArg isCall (List.mem_singleton.1 this)) (by rw [isCall_handover, isCall_putE]; nofun)
           | inp => exact absurd (congrArg isCall (List.mem_singleton.1 this)) (by rw [isCall_handover, isCall_getE]; nofun)
           | rest => exact absurd (congrArg isCall (List.mem_singleton.1 this)) (by rw [isCall_handover, isCall_restE]; nofun)
-theorem Sofar.call {w c r} (h : Sofar X img U s (t ++ [handover userName 131463 w c r])) : ∃ w', Told X img U s t (machOf X img w' c) ∧ wordsOf 131463 w' = wordsOf 131463 w ∧ u64n c ≠ 0 := by
-  generalize e : t ++ [handover userName 131463 w c r] = t1 at h
+theorem Sofar.call {w c r} (h : Sofar X img U s (t ++ [handover userName 131479 w c r])) : ∃ w', Told X img U s t (machOf X img w' c) ∧ wordsOf 131479 w' = wordsOf 131479 w ∧ u64n c ≠ 0 := by
+  generalize e : t ++ [handover userName 131479 w c r] = t1 at h
   cases h with
   | told h => exact h.call e.symm
   | @due _ w1 _ _ _ _ _ _ _ h a =>
@@ -1007,7 +1007,7 @@ theorem Sofar.call {w c r} (h : Sofar X img U s (t ++ [handover userName 131463 
     subst hc
     exact ⟨w1, h, ((List.map_inj_right fun _ _ e => by injection e).1 h').symm, a⟩
 /-- two calls that look the same: the same words, the same `c`, the same answer of the world -/
-theorem handover_inj {w w' c c' r r'} (h : handover userName 131463 w c r = handover userName 131463 w' c' r') : wordsOf 131463 w = wordsOf 131463 w' ∧ c = c' ∧ r = r' := by
+theorem handover_inj {w w' c c' r r'} (h : handover userName 131479 w c r = handover userName 131479 w' c' r') : wordsOf 131479 w = wordsOf 131479 w' ∧ c = c' ∧ r = r' := by
   unfold handover at h
   injection h with _ h hr
   injection h with hc h
@@ -1023,8 +1023,8 @@ abbrev kge (fs : List function) (img : Nat → Nat) (pc : Nat) : genv := globale
 def On (fs : List function) (img : Nat → Nat) (pc : Nat) (X : X86.PMem) (U : World) (b : block) (s0 : Trap.Mach) (S : state) (t : List event) : Prop :=
   (∃ s, Told X img U s0 t s ∧ ((s.c = 0 ∧ ∃ k m, Steps (outer U) (kge fs img pc) k S (.Returnstate (.Vint (I 0)) .Kstop m)) ∨
     ∃ k E, Steps (outer U) (kge fs img pc) k S E ∧ Hands fs img pc X U b s E)) ∨
-  ∃ t1 w c r as s1 k E, t = t1 ++ [handover userName 131463 w c r] ∧ Told X img U s0 t1 (machOf X img w c) ∧ u64n c ≠ 0 ∧ Trap.Life 0 (machOf X img w c) as s1 ∧ ByUser as ∧ Leaves U w c r s1 ∧
-    Steps (outer U) (kge fs img pc) k S E ∧ Puts fs img pc X U b (u64n (U (wordsOf 131463 w) c r).2) s1 E
+  ∃ t1 w c r as s1 k E, t = t1 ++ [handover userName 131479 w c r] ∧ Told X img U s0 t1 (machOf X img w c) ∧ u64n c ≠ 0 ∧ Trap.Life 0 (machOf X img w c) as s1 ∧ ByUser as ∧ Leaves U w c r s1 ∧
+    Steps (outer U) (kge fs img pc) k S E ∧ Puts fs img pc X U b (u64n (U (wordsOf 131479 w) c r).2) s1 E
 theorem On.sofar (o : On fs img pc X U b s0 S t) : Sofar X img U s0 t := by
   rcases o with ⟨s, h, _⟩ | ⟨t1, w, c, r, as, s1, k, E, rfl, h, a, l, u, lv, _, _, _, r0, v0, H⟩
   · exact .told h
@@ -1058,7 +1058,7 @@ theorem On.step (comp : compile halt progT = some fs) (law : Lawful X img U) (hb
         obtain ⟨S2, q2, as, s1, l, u, le, Af⟩ := H r ty.symm v2
         obtain rfl := (step2_determ (outer U) _ q2 st).2 rfl
         rcases Af with ⟨s2, T, tr, k, S3, p, H⟩ | ⟨k, E, p, H⟩
-        · have g : Told X img U s [handover userName 131463 w (L s.c) r] s2 := by
+        · have g : Told X img U s [handover userName 131479 w (L s.c) r] s2 := by
             have := Told.cons (X := X) (img := img) (U := U) (w := w) (c := L s.c) (r := r) nz (es ▸ l) u le T tr .none (.nil _)
             rwa [← es] at this
           exact head_on comp law hb (h.app g) p H
@@ -1074,7 +1074,7 @@ theorem On.step (comp : compile halt progT = some fs) (law : Lawful X img U) (hb
         obtain ⟨S2, q2, e, r1, s2, Sh, T, d, k, S3, p, H⟩ := H r2 ty.symm v2
         obtain rfl := (step2_determ (outer U) _ q2 st).2 rfl
         have g := h.app (Told.cons a l u lv T d Sh (.nil _))
-        have e : t0 ++ handover userName 131463 w c r :: ([event.Event_syscall nm args r2] ++ []) = t0 ++ [handover userName 131463 w c r] ++ [event.Event_syscall nm args r2] := by rw [List.append_assoc]; rfl
+        have e : t0 ++ handover userName 131479 w c r :: ([event.Event_syscall nm args r2] ++ []) = t0 ++ [handover userName 131479 w c r] ++ [event.Event_syscall nm args r2] := by rw [List.append_assoc]; rfl
         exact head_on comp law hb (e ▸ g) p H
 theorem On.star (comp : compile halt progT = some fs) (law : Lawful X img U) (hb : Globalenvs.Genv.find_symbol (kge fs img pc).genv_genv (kid fs 1) = some b)
     {t1 : List event} {S'} (st : Smallstep.star (step2 (outer U)) (kge fs img pc) S t1 S') : ∀ {t}, On fs img pc X U b s0 S t → On fs img pc X U b s0 S' (t ++ t1) := by
@@ -1179,7 +1179,7 @@ def Shows : program_behavior → event → Prop
     theorems there apply to it.  For example: as long as the first process `q` hasn't ended (`Stays`), it still finds the image where it was put, and can execute it. -/
 theorem kernel_always (comp : compile halt progT = some fs) (law : Lawful X img U) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (hp : pc + 65536 ≤ 2 ^ 47)
     {beh} (h : program_behaves (semantics2 (outer U) (progK fs img pc)) beh) : ∃ s0 q, Trap.Boots 0 X (Trap.image 0 img) pc s0 ∧ Trap.Running 0 s0 q ∧
-      ∀ e, Shows beh e → (∃ k r, e = putE k r ∧ k < 256) ∨ (∃ r, e = getE r) ∨ (∃ r, e = restE r) ∨ ∃ w c r as, e = handover userName 131463 w c r ∧ u64n c ≠ 0 ∧
+      ∀ e, Shows beh e → (∃ k r, e = putE k r ∧ k < 256) ∨ (∃ r, e = getE r) ∨ (∃ r, e = restE r) ∨ ∃ w c r as, e = handover userName 131479 w c r ∧ u64n c ≠ 0 ∧
       Trap.Life 0 s0 as (machOf X img w c) ∧ Trap.Reached 0 X (Trap.image 0 img) (machOf X img w c) ∧
       (Trap.Stays 0 q s0 (machOf X img w c) → ∀ va, pc / 4096 ≤ va / 4096 → va / 4096 < pc / 4096 + 16 → Trap.sees 0 (machOf X img w c) q va .exec = some (img ((va / 4096 - pc / 4096) * 512 + va % 4096 / 8))) := by
   obtain ⟨s0, B, K⟩ := kernel_behaves comp law hi hp h
@@ -1201,7 +1201,7 @@ theorem kernel_always (comp : compile halt progT = some fs) (law : Lawful X img 
   · exact .inr (.inr (.inl k))
 /-- **There is always room for everybody**, whenever programs run: what each process, present or future, lacks to 12 frames is free, all of it at once.  (`Trap.never_starved` says what that means for a program.) -/
 theorem kernel_room (comp : compile halt progT = some fs) (law : Lawful X img U) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (hp : pc + 65536 ≤ 2 ^ 47)
-    {beh} (h : program_behaves (semantics2 (outer U) (progK fs img pc)) beh) {e} (he : Shows beh e) : (∃ k r, e = putE k r ∧ k < 256) ∨ (∃ r, e = getE r) ∨ (∃ r, e = restE r) ∨ ∃ w c r, e = handover userName 131463 w c r ∧
+    {beh} (h : program_behaves (semantics2 (outer U) (progK fs img pc)) beh) {e} (he : Shows beh e) : (∃ k r, e = putE k r ∧ k < 256) ∨ (∃ r, e = getE r) ∨ (∃ r, e = restE r) ∨ ∃ w c r, e = handover userName 131479 w c r ∧
       sums (fun q => 12 - Trap.frames 0 (machOf X img w c).h q) 16 ≤ nfree 0 (machOf X img w c).h := by
   obtain ⟨_, _, _, _, K⟩ := kernel_always comp law hi hp h
   exact (K e he).imp id (Or.imp id (Or.imp id fun ⟨w, c, r, _, q, _, _, R, _⟩ => ⟨w, c, r, q, Trap.room R⟩))
@@ -1213,7 +1213,7 @@ def Seen : program_behavior → List event → Prop
     event was a call of `user`.  In `o` each character has the number of the process that asked for it: `Trap.prints_asked` says what that means. -/
 theorem kernel_prints (comp : compile halt progT = some fs) (law : Lawful X img U) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (hp : pc + 65536 ≤ 2 ^ 47)
     {beh} (h : program_behaves (semantics2 (outer U) (progK fs img pc)) beh) : ∃ s0, Trap.Boots 0 X (Trap.image 0 img) pc s0 ∧ ∀ t, Seen beh t → ∃ s as o, Trap.Prints 0 s0 as s o ∧
-      (o.map Prod.snd = chars t ∨ ∃ t' w c r k, t = t' ++ [handover userName 131463 w c r] ∧ o.map Prod.snd = chars t ++ [k]) := by
+      (o.map Prod.snd = chars t ∨ ∃ t' w c r k, t = t' ++ [handover userName 131479 w c r] ∧ o.map Prod.snd = chars t ++ [k]) := by
   obtain ⟨s0, B, K⟩ := kernel_behaves comp law hi hp h
   refine ⟨s0, B, fun t m => ?_⟩
   rcases K with ⟨t1, s, rfl, g, _⟩ | ⟨T, rfl, g⟩
@@ -1223,7 +1223,7 @@ theorem kernel_prints (comp : compile halt progT = some fs) (law : Lawful X img 
     and each answer has gone to the program that asked for it with system call 8, which finds it in rdi (`Trap.talk_asked`, `Trap.call_reads`).  Only the last one may still be due, if the last event was a call of `user`. -/
 theorem kernel_talks (comp : compile halt progT = some fs) (law : Lawful X img U) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (hp : pc + 65536 ≤ 2 ^ 47)
     {beh} (h : program_behaves (semantics2 (outer U) (progK fs img pc)) beh) : ∃ s0, Trap.Boots 0 X (Trap.image 0 img) pc s0 ∧ ∀ t, Seen beh t → ∃ s l, Trap.Talk 0 s0 s l ∧
-      (l.map Prod.snd = ios t ∨ ∃ t' w c r e, t = t' ++ [handover userName 131463 w c r] ∧ l.map Prod.snd = ios t ++ [e]) := by
+      (l.map Prod.snd = ios t ∨ ∃ t' w c r e, t = t' ++ [handover userName 131479 w c r] ∧ l.map Prod.snd = ios t ++ [e]) := by
   obtain ⟨s0, B, K⟩ := kernel_behaves comp law hi hp h
   refine ⟨s0, B, fun t m => ?_⟩
   rcases K with ⟨t1, s, rfl, g, _⟩ | ⟨T, rfl, g⟩
@@ -1294,11 +1294,11 @@ theorem run_all : ∀ (as : List UAct) {s : Trap.Mach}, s.c ≠ 0 → Fits s →
 /-- every plan makes a lawful world, so `kernel_behaves` speaks about every way in which programs can react to what they find -/
 theorem worldOf_lawful (X : X86.PMem) (img : Nat → Nat) (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (plan) : Lawful X img (worldOf X img plan) := by
   intro w c r nz
-  have e : shown img (fun i => (wordsOf 131463 w).getD i (L 0)) = shown img w := by
+  have e : shown img (fun i => (wordsOf 131479 w).getD i (L 0)) = shown img w := by
     refine arr_congr fun i l => ?_
     unfold wordsOf; dsimp only
     rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range l]; rfl
-  have em : machOf X img (fun i => (wordsOf 131463 w).getD i (L 0)) c = machOf X img w c := by unfold machOf; rw [e]
+  have em : machOf X img (fun i => (wordsOf 131479 w).getD i (L 0)) c = machOf X img w c := by unfold machOf; rw [e]
   have F0 : ∀ a, num (shown img w) a < 2 ^ 64 := fun a => num_arr (fun i _ => u64n_lt _) (num_arr hi (show 0 < 2 ^ 64 by decide))
   obtain ⟨F, l⟩ := run_all (plan (machOf X img w c) r).1 (s := machOf X img w c) nz ⟨fun i => F0 _, F0⟩
   refine ⟨_, _, l, fun a h why => ?_, fun i _ => ?_⟩
@@ -1307,7 +1307,7 @@ theorem worldOf_lawful (X : X86.PMem) (img : Nat → Nat) (hi : ∀ i, i < 8192 
     rw [em]; exact u64n_L (num_arr (fun i _ => F.1 i) (F.2 i))
 /-! ## What a lawful world can't do -/
 /-- a word of the kernel's structure that is neither in a frame nor one of the 18 registers stored in `frame` -/
-def Own (i : Nat) : Prop := i < 4 ∨ 131076 ≤ i ∧ i < 131141 ∨ 131159 ≤ i ∧ i < 131463
+def Own (i : Nat) : Prop := i < 4 ∨ 131076 ≤ i ∧ i < 131141 ∨ 131159 ≤ i ∧ i < 131479
 theorem user_keeps {s as s1} (l : Trap.Life 0 s as s1) (u : ByUser as) {i : Nat} (h : Own i) : num s1.h i = num s.h i := by
   induction l with
   | nil => rfl
@@ -1325,9 +1325,9 @@ theorem user_keeps {s as s1} (l : Trap.Life 0 s as s1) (u : ByUser as) {i : Nat}
     | trap => exact absurd rfl (u _ (.head _) _)
 /-- **Programs don't get at the kernel's own data**: the bitmap of frames, the table of processes, who is running, who can run, and the registers of the others -/
 theorem lawful_keeps {X : X86.PMem} {img : Nat → Nat} {U : World} (law : Lawful X img U) (w c r) (nz : u64n c ≠ 0) {i : Nat} (h : Own i) :
-    (U (wordsOf 131463 w) c r).1 i = w i := by
+    (U (wordsOf 131479 w) c r).1 i = w i := by
   obtain ⟨as, s1, l, u, e⟩ := law w c r nz
-  have hi : i < 131463 := by unfold Own at h; omega
+  have hi : i < 131479 := by unfold Own at h; omega
   have e := e i hi
   have k := user_keeps l u h
   have a : num (Trap.storeRegs 0 s1.r s1.h) i = num s1.h i := by

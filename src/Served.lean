@@ -361,6 +361,12 @@ theorem away_keeper (R : Reached p X H0 s) {q : Nat} (l : live p s.h q) (A : Awa
 theorem born_all (R : Reached p X H0 s) {q a} (n : ¬ live p s.h q) (H : Step p s a s') (l : live p s'.h q) : keeper p s'.h q = 16 := by
   obtain ⟨S, K, I, _⟩ := R.inv
   unfold keeper; rw [show num s'.h (p + 131125 + q) = 1 from mark_born I n H l]; rfl
+/-- **Its name, and who has hailed it, nobody else changes** but by ending or by hailing it: as long as the process doesn't run, its name is as it was -/
+theorem away_name (R : Reached p X H0 s) {q : Nat} (l : live p s.h q) (A : Away p q s s') : nameAt p s'.h q = nameAt p s.h q := by
+  refine (name_stays R (?_ : Stays p q s s') l).2
+  induction A with
+  | nil => exact .nil
+  | cons m n _ ih => exact .cons m (idle_calls n).1 (ih (R.next m) (ends_itself R l m (idle_calls n).1).1)
 /-- a closed window excludes no address -/
 theorem outside_closed (b va : Nat) : Outside b 0 va := by unfold Outside; omega
 /-- **A process whose window is closed finds everything as it was**, however long the others run -/
@@ -397,6 +403,11 @@ theorem user_waits {s0 s m o' s0' s' q c} (H : Hist u p X H0 pc m0 l o (.code s0
     have nq : ¬ Running p m2 q := fun r => n q (.inl rfl) (F2.whose us.isUser r)
     have nc : ¬ Running p m2 c := fun r => n c (.inr rfl) (F2.whose us.isUser r)
     exact ⟨fun _ _ st _ => waits_snoc A st nq nc, fun _ _ _ _ _ T st => waits_snoc (waits_snoc A (T.step (F2.user.1 us.isUser) F2.reached.regs) nq nc) st nq nc⟩) u'
+/-- **Whatever happens** between two moments at which a program runs, is a part of a history of Trap.lean -/
+theorem user_goes {s0 s m o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (F : Fine p X H0 s m) (md : s.mode = .user) (P : Along u p (Idles p fun _ => False) (.code s0 s) o' (.code s0' s')) (u' : s'.mode = .user) :
+    ∃ m', Fine p X H0 s' m' ∧ ∃ as, Life p m as m' :=
+  P.arrives (T := fun _ m' => ∃ as, Life p m as m') H (.here ⟨md, m, F, _, .nil⟩) (fun s2 m2 d s3 w F2 us n ⟨as, L⟩ =>
+    ⟨fun _ _ st _ => ⟨_, L.snoc st⟩, fun _ _ _ _ _ T st => ⟨_, (L.snoc (T.step (F2.user.1 us.isUser) F2.reached.regs)).snoc st⟩⟩) u'
 /-- **From a call of the kernel on**: a program executes `int 128`, but not to read a character, and later some program runs.  Then `trap` has run once for the call, and since then every process that hasn't run has done nothing. -/
 theorem user_called {s0 s s1 m o' s0' s'} (H : Hist u p X H0 pc m0 l o (.code s0 s)) (F : Fine p X H0 s m) (i : UStep u.int p s (.event (.int 128)) s1) (n8 : s.g 0 ≠ 8) (P : Along u p (Idles p Q) (.code s0 s1) o' (.code s0' s'))
     (u' : s'.mode = .user) : ∃ m1 m', Trap.Step p m (.trap 0) m1 ∧ Fine p X H0 s' m' ∧ ∀ q, Q q → Away p q m1 m' := by
@@ -466,7 +477,7 @@ theorem frozen_timer (R : Reached p X H0 s) (low : s.r 16 < 2 ^ 47) (H : Step p 
   obtain ⟨S', K1, n, I', eX, _, D, _, _⟩ := I.trap H
   have lS := I.live.1 l
   obtain rfl : S' = S := by
-    rcases D with ⟨h, _⟩ | ⟨_, _, rfl, _⟩ | ⟨E, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
+    rcases D with ⟨h, _⟩ | ⟨_, _, rfl, _⟩ | ⟨E, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
     · cases h.1
     · rfl
     · exact absurd E (tick ⟨.inl rfl, low⟩)
@@ -742,9 +753,49 @@ theorem knocker_there (p : Nat) (X : PMem) (img : Nat → Nat) (h : ∀ i, i < 8
   have U := U.step m (fun ⟨_, _, e, _⟩ => nomatch e) fun h => nomatch h.1
   obtain ⟨_, s4, H4⟩ := trap_ends R3 z (why := 0) (by decide)
   exact ⟨s0, s1, _, s4, q, c, R, nc, l0, n0, H, M, ((call_knocks R r low H (.inl (by rw [e]; rfl))).1 (by rw [e]; rfl)).1 (by rw [e]; exact l0), w, U, R3, r2, rfl, H4, hears_knock R H M U r2 (show 0 < 2 ^ 47 by decide) H4 rfl⟩
+/-- **Names work in the running system**: there are states with all the hypotheses of `hears_hail`.  The first program `q` starts another one and sleeps, the other one, `c`, hails it by its name, which wakes it; it gets its turn, asks with service 15 who `c` is, and finds its name, and that it has been hailed by it -/
+theorem hailer_there (p : Nat) (X : PMem) (img : Nat → Nat) (h : ∀ i, i < 8192 → img i < 2 ^ 64) : ∃ s0 s1 s s' q c, Reached p X (image p img) s0 ∧ c ≠ q ∧ live p s0.h q ∧ ¬ awake p s0 q ∧ Step p s0 (.trap 0) s1 ∧ Hails p c q s0 (.trap 0) s1 ∧ awake p s1 q ∧
+    Unasked p q c s1 s ∧ Reached p X (image p img) s ∧ Asks_ p q c s (.trap 0) ∧ Step p s (.trap 0) s' ∧ reg p s' q 0 = nameAt p s.h c * 2 + 1 := by
+  obtain ⟨sa, sb, q, Rb, Hb, N, a0, lb, nb⟩ := sleeper_there p X img h
+  have Rc := Rb.next Hb
+  obtain ⟨c, nc, rc⟩ := watched Rc lb nb
+  have lq : q < 16 := lb.1
+  have sm : nameAt p sb.h q < 2 ^ 64 := by
+    obtain ⟨S, K, I, _⟩ := Rc.inv
+    have := (I.ok.tag q lq).1
+    unfold nameAt; rw [I.badge lq]; omega
+  obtain ⟨s0, s1, R, r, e, hh, _, H, _⟩ := calls_with Rc rc 16 (nameAt p sb.h q) 0 0 ⟨by decide, sm, by decide, by decide⟩ (by decide) (by decide)
+  have l0 : live p s0.h q := by rw [hh]; exact lb
+  have low : s0.r 16 < 2 ^ 47 := by rw [e]; show 0 < 2 ^ 47; decide
+  have n0 : ¬ awake p s0 q := by unfold awake; rw [hh]; exact nb
+  have r5 : s0.r 5 = nameAt p s0.h q := by rw [e, hh]; rfl
+  have m5 : s0.r 5 % 16 = q := by rw [r5]; exact name_mod lq
+  have M : Hails p c q s0 (.trap 0) s1 := ⟨rfl, r, by rw [e]; rfl, m5, low, (call_hails R r low H (by rw [e]; rfl)).1 (by rw [m5]; exact ⟨l0, r5.symm⟩)⟩
+  have l1 := (ends_itself R l0 H M.stays).1
+  have lc := (ends_itself R r.1 H M.stays).1
+  have w := hail_wakes R H M
+  have R1 := R.next H
+  obtain ⟨_, L⟩ := beats_live 15 R1 l1
+  obtain ⟨bs, cs, s2, hb, L, r2⟩ := turn R1 l1 w L (Nat.le_of_eq (beats_traps 15).symm)
+  have U := beats_quiet (P := Unasked p q c) (fun _ => .nil) (fun U m n0 nq => U.step m (nq q) (nq c) fun h => n0 h.1) 15 hb .nil L
+  have V := beats_quiet (P := Stays p c) (fun _ => .nil) (fun U m _ nq => U.snoc m (nq c)) 15 hb .nil L
+  have R2 := R1.lives L
+  have z : s2.c ≠ 0 := fun z => halts_idle R2 z r2.1 (live_able R2 r2.1)
+  have c64 : c < 2 ^ 64 := Nat.lt_trans r.1.1 (by decide)
+  have m : Step p s2 (.comp (regs4 15 c 0 0)) { s2 with r := regs4 15 c 0 0 } := .comp z fun i _ => by
+    unfold regs4
+    repeat' split
+    all_goals omega
+  have R3 := R2.next m
+  have U := U.step m (fun ⟨_, _, e, _⟩ => nomatch e) (fun ⟨_, _, e, _⟩ => nomatch e) fun h => nomatch h.1
+  obtain ⟨_, s4, H4⟩ := trap_ends R3 z (why := 0) (by decide)
+  have A : Asks_ p q c { s2 with r := regs4 15 c 0 0 } (.trap 0) := ⟨rfl, r2, rfl, rfl, show 0 < 2 ^ 47 by decide, (stays_live R1 V lc).1⟩
+  exact ⟨s0, s1, _, s4, q, c, R, nc, l0, n0, H, M, w, U, R3, A, H4, hears_hail R H M U (show 0 < 2 ^ 47 by decide) H4 A⟩
 end
 end MIR.Calls.Paging.Process.Trap
 #print axioms MIR.Calls.Paging.Process.Trap.knocker_there
+#print axioms MIR.Calls.Paging.Process.Trap.hailer_there
+#print axioms MIR.Calls.Paging.Process.Trap.Entry.UserCode.user_goes
 #print axioms MIR.Calls.Paging.Process.Trap.maps_all
 #print axioms MIR.Calls.Paging.Process.Trap.publishes_all
 #print axioms MIR.Calls.Paging.Process.Trap.opens_all

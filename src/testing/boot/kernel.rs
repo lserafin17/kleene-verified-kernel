@@ -12,7 +12,7 @@ global_asm!(include_str!("stub.s"), options(att_syntax));
 const fn image() -> [u64; 8192] { unsafe { core::mem::transmute(*include_bytes!("image.bin")) } }
 #[no_mangle]
 #[link_section = ".kernel"]
-static mut KERNEL: Kernel = Kernel { sys: Sys { phys: Phys { map: [0; 4], mem: [0; 131072] }, root: [0; 16], buf: [0; 16], len: [0; 16] }, cur: 0, ready: [0; 16], frame: [0; 18], regs: [0; 288], held: [0; 16], image: image() };
+static mut KERNEL: Kernel = Kernel { sys: Sys { phys: Phys { map: [0; 4], mem: [0; 131072] }, root: [0; 16], buf: [0; 16], len: [0; 16] }, cur: 0, ready: [0; 16], frame: [0; 18], regs: [0; 288], held: [0; 16], name: [0; 16], image: image() };
 /// how often `trap` was called, by reason
 #[no_mangle]
 static mut COUNT: [u64; 4] = [0; 4];
