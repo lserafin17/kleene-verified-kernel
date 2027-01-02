@@ -91,7 +91,7 @@ theorem bystander_low (R : Reached p X H0 s) {why x} (H : Step p s (.trap why) s
   have ne : K.cur ≠ x := fun e => n (I.running_iff.2 ⟨lS, e⟩)
   have l' := D.live lS (.inl ne)
   have k : (∀ va, Kept S S' x va) ∧ S'.len x = S.len x := by
-    rcases D with ⟨h0, lo, a, _, A, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, Q, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
+    rcases D with ⟨h0, lo, a, _, A, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, Q, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
     · have m3 : s.r 0 = 3 → s.r 5 ≠ x := fun h => m3 h0.1 h lo
       refine ⟨fun va => ?_, ?_⟩
       · by_cases c : s.r 0 = 3
@@ -126,6 +126,7 @@ theorem bystander_low (R : Reached p X H0 s) {why x} (H : Step p s (.trap why) s
     · exact ⟨fun _ => .refl _ _ _, rfl⟩
     · exact ⟨fun _ => .refl _ _ _, rfl⟩
     · exact ⟨fun _ => .refl _ _ _, rfl⟩
+    · exact ⟨fun _ => .refl _ _ _, rfl⟩
   refine ⟨I'.live.2 l', fun i hi => ?_, fun va a => ?_, ?_, ?_, ?_, (keeper_step R l H fun h => n h.1).2 fun _ h => n h.2.1⟩
   · rw [G x l' i hi, I.regq lS hi]
     exact D.regs lS hi (.inl ne)
@@ -145,7 +146,7 @@ theorem device_twin (R : Reached p X H0 s) {why x} (H : Step p s (.trap why) s')
   have lS := I.live.1 l
   have nE : ¬ Ended why s.r := tick ⟨d, low⟩
   obtain rfl : S' = S := by
-    rcases D with ⟨h, _⟩ | ⟨_, _, h, _⟩ | ⟨h, _⟩ | ⟨_, _, h, _⟩ | ⟨_, _, h, _⟩ | ⟨_, _, h, _⟩ | ⟨_, _, h, _⟩ | ⟨_, _, h, _⟩
+    rcases D with ⟨h, _⟩ | ⟨_, _, h, _⟩ | ⟨h, _⟩ | ⟨_, _, h, _⟩ | ⟨_, _, h, _⟩ | ⟨_, _, h, _⟩ | ⟨_, _, h, _⟩ | ⟨_, _, h, _⟩ | ⟨_, _, h, _⟩
     · have := h.1; omega
     · exact h
     · exact absurd h nE
@@ -347,8 +348,11 @@ inductive More (s : View) : View → Prop
   /-- 12: it knocks at the process with the number in rdi; 4: nobody is there.  13: who has knocked at it since it asked the last time, one bit for each process.  (Who that is, and that a knock wakes, isn't said here; see `hears_knock`, `knock_true` and `knock_wakes` in Trap.lean) -/
   | knock {a : Word} : s.calls → s.st.g 0 = 12 → a = 0 ∨ a = 4 → More s (s.back a)
   | knocks {a : Word} : s.calls → s.st.g 0 = 13 → a.toNat < 2 ^ 16 → More s (s.back a)
+  /-- 15: who the process with the number in rdi is; 16: it hails the process with the name in rdi; 4: nobody has this name.  (Who that is, and what that does, isn't said here; see `call_who`, `same_name`, `hears_hail` and `hail_true` in Trap.lean) -/
+  | who {a : Word} : s.calls → s.st.g 0 = 15 → a.toNat < 2 ^ 54 → More s (s.back a)
+  | hail {a : Word} : s.calls → s.st.g 0 = 16 → a = 0 ∨ a = 4 → More s (s.back a)
   /-- there is no such service -/
-  | unknown : s.calls → 14 < arg s 0 → More s (s.back 99)
+  | unknown : s.calls → 16 < arg s 0 → More s (s.back 99)
 /-- **One step of all processes together**: the process `q` does something, and it is said what is written and read in it.  Nothing is said about whose turn it is -/
 inductive Step (N : Net) (q : Nat) : List Io → Net → Prop
   /-- the process `q` executes an instruction, or calls the kernel for itself -/
@@ -522,8 +526,8 @@ theorem release_where (R : Reached 0 X H0 m) (r : Running 0 m q) (low : m.r 16 <
       · exact h
     · unfold mem; rw [I.sees l]; unfold St.view uread
       exact fun h => nn m.X (Option.map_eq_none_iff.1 h)
-/-- there are fourteen services; any other number gets the answer 99 -/
-theorem unknown_service (R : Reached 0 X H0 m) (r : Running 0 m q) (low : m.r 16 < 2 ^ 47) (H : Trap.Step 0 m (.trap 0) m1) (nr : 14 < m.r 0) :
+/-- there are sixteen services; any other number gets the answer 99 -/
+theorem unknown_service (R : Reached 0 X H0 m) (r : Running 0 m q) (low : m.r 16 < 2 ^ 47) (H : Trap.Step 0 m (.trap 0) m1) (nr : 16 < m.r 0) :
     reg 0 m1 q 0 = 99 ∧ (∀ va a, mem m1 q va a = mem m q va a) ∧ buf 0 m1.h q = buf 0 m.h q ∧ len 0 m1.h q = len 0 m.h q := by
   obtain ⟨S, K, I, _⟩ := R.inv
   obtain ⟨S', K1, n, I', eX, l, _, A, _⟩ := I.served r low (by omega) H
@@ -693,7 +697,26 @@ theorem call_net (R : Reached 0 X H0 m) (r : Running 0 m q) (low : m.r 16 < 2 ^ 
     have l16 : reg 0 m1 q 0 < 2 ^ 16 := by omega
     rw [plain (by omega) (by omega) (by omega) (by omega) v b n]
     exact .more put_same (.knocks cs (g0 n13) (by rw [OneCpu.W_nat (by omega)]; exact l16))
-  have lt : reg 0 m1 q 0 < 100 := lt0.resolve_right fun h => n13 h.1
+  by_cases n15 : m.r 0 = 15
+  · -- 15, who somebody is
+    refine ⟨[], ?_, quiet T (by omega)⟩
+    obtain ⟨_, _, k⟩ := call_naming R r low st (.inl n15)
+    obtain ⟨_, b, n, v⟩ := (k q).2 r.1
+    have l16 : reg 0 m1 q 0 < 2 ^ 54 := by omega
+    rw [plain (by omega) (by omega) (by omega) (by omega) v b n]
+    exact .more put_same (.who cs (g0 n15) (by rw [OneCpu.W_nat (by omega)]; exact l16))
+  have lt : reg 0 m1 q 0 < 100 := by omega
+  by_cases n16 : m.r 0 = 16
+  · -- 16, it hails somebody
+    refine ⟨[], ?_, quiet T (by omega)⟩
+    obtain ⟨_, _, k⟩ := call_naming R r low st (.inr n16)
+    obtain ⟨_, b, n, v⟩ := (k q).2 r.1
+    have a := call_hails R r low st n16
+    rw [plain (by omega) (by omega) (by omega) (by omega) v b n]
+    refine .more put_same (.hail cs (g0 n16) ?_)
+    by_cases l : live 0 m.h (m.r 5 % 16) ∧ nameAt 0 m.h (m.r 5 % 16) = m.r 5
+    · exact .inl (by rw [a.1 l]; rfl)
+    · exact .inr (by rw [a.2 l]; rfl)
   by_cases n12 : m.r 0 = 12
   · -- 12, a knock
     refine ⟨[], ?_, quiet T (by omega)⟩
@@ -723,7 +746,7 @@ theorem call_net (R : Reached 0 X H0 m) (r : Running 0 m q) (low : m.r 16 < 2 ^ 
       rw [no, ← show s.back 4 = _ from start 4] at M
       rw [all (fun x ne => ot x ne (by omega) (by omega)) M]
       exact .admits_not put_same cs (g0 n14) (by rw [a5]; omega)
-  rcases (by omega : m.r 0 = 0 ∨ m.r 0 = 1 ∨ m.r 0 = 2 ∨ m.r 0 = 3 ∨ m.r 0 = 4 ∨ m.r 0 = 5 ∨ m.r 0 = 7 ∨ m.r 0 = 9 ∨ m.r 0 = 10 ∨ m.r 0 = 11 ∨ 14 < m.r 0) with nr | nr | nr | nr | nr | nr | nr | nr | nr | nr | nr
+  rcases (by omega : m.r 0 = 0 ∨ m.r 0 = 1 ∨ m.r 0 = 2 ∨ m.r 0 = 3 ∨ m.r 0 = 4 ∨ m.r 0 = 5 ∨ m.r 0 = 7 ∨ m.r 0 = 9 ∨ m.r 0 = 10 ∨ m.r 0 = 11 ∨ 16 < m.r 0) with nr | nr | nr | nr | nr | nr | nr | nr | nr | nr | nr
   · -- 0, a new process
     refine ⟨[], ?_, quiet T (by omega)⟩
     obtain ⟨v, w, z⟩ := launches_all R r low st nr
@@ -1082,7 +1105,7 @@ theorem Step.op (g : Step N q e N') (t : N q = some T) {o : Machine.Op} {n : Wor
 local macro "other_ " t:ident c:ident r:ident : tactic => `(tactic| (first
   | (cases Option.some.inj ($t |>.symm.trans ‹N q = some _›); first
       | exact absurd (($r).symm.trans ‹_›) (by decide)
-      | (exfalso; have h := ‹14 < arg _ 0›; unfold arg at h; rw [$r:ident] at h; revert h; decide)
+      | (exfalso; have h := ‹16 < arg _ 0›; unfold arg at h; rw [$r:ident] at h; revert h; decide)
       | (rename_i h _; exact absurd (View.calls_next $c) (by rw [h]; nofun))
       | (rename_i h; exact absurd (View.calls_next $c) (by rw [h]; nofun)))))
 /-- 0, a new process -/

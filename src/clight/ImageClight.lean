@@ -31,7 +31,7 @@ set_option linter.deprecated false
 
 /-! ## A `user` that needs the image -/
 /-- the image `img` is where it belongs in the block `b`: behind the 131,463 words that change -/
-def Has (img : Nat → Nat) (m : mem) (b : block) : Prop := ∀ i, i < 8192 → Mem.load .Mint64 m b (at8 o0 (131463 + i)) = some (.Vlong (L (img i)))
+def Has (img : Nat → Nat) (m : mem) (b : block) : Prop := ∀ i, i < 8192 → Mem.load .Mint64 m b (at8 o0 (131479 + i)) = some (.Vlong (L (img i)))
 /-- **What this `user` asks for**: the first argument points to the beginning of the global variable `id`, and the image is in it -/
 def KeepsK (img : Nat → Nat) (id : ident) (ge : Senv.t) (m : mem) (vs : List val) : Prop := ∃ b rest, vs = .Vptr b Integers.Ptrofs.zero :: rest ∧ ge.find_symbol id = some b ∧ Has img m b
 section
@@ -56,7 +56,7 @@ theorem KeepsK.inject {f : meminj} (si : symbols_inject f ge ge') (K : KeepsK im
       refine ⟨b', _, congrArg (fun o => val.Vptr b' o :: _) (by decide), s', fun i li => ?_⟩
       obtain ⟨v, a, d⟩ := Mem.load_inject _ _ _ _ _ _ _ _ _ x (h i li) hf
       cases d
-      rw [show at8 o0 (131463 + i) = CompCert4Lean.Foundation.Numbers.Rocq.Coq.ZArith.BinInt.Z.add (at8 o0 (131463 + i)) .Z0 from intOfZ_injective (by rw [zadd]; exact (Int.add_zero _).symm)]
+      rw [show at8 o0 (131479 + i) = CompCert4Lean.Foundation.Numbers.Rocq.Coq.ZArith.BinInt.Z.add (at8 o0 (131479 + i)) .Z0 from intOfZ_injective (by rw [zadd]; exact (Int.add_zero _).symm)]
       exact a
 end
 /-- a condition on what the memory contains can be added to an external function -/
@@ -96,7 +96,7 @@ theorem outerI_ext {ef ge vs m t v m'} (h : external_call (outerI img id U) ef g
     cases e : Builtins.lookup_builtin_function nm sg <;> simp only [e] at h ⊢ <;> first | exact h.1 | exact h
   | _ => exact h
 /-- ... and the other way round, if it isn't a call of `user` -/
-theorem ext_outerI {ef ge vs m t v m'} (h : external_call (outer U) ef ge vs m t v m') (n : ∀ w c r, t ≠ [handover userName 131463 w c r]) : external_call (outerI img id U) ef ge vs m t v m' := by
+theorem ext_outerI {ef ge vs m t v m'} (h : external_call (outer U) ef ge vs m t v m') (n : ∀ w c r, t ≠ [handover userName 131479 w c r]) : external_call (outerI img id U) ef ge vs m t v m' := by
   have key : ∀ {nm sg}, (outer U).external.sem nm sg ge vs m t v m' → (outerI img id U).external.sem nm sg ge vs m t v m' := fun {nm sg} h => ⟨h, fun e => by
     rcases h with ⟨_, H⟩ | ⟨⟨a, _⟩, _⟩ | ⟨⟨a, _⟩, _⟩ | ⟨⟨a, _⟩, _⟩
     · cases H; exact absurd rfl (n _ _ _)
@@ -118,7 +118,7 @@ theorem outerI_step {ge S t S'} (h : step2 (outerI img id U) ge S t S') : step2 
   | step_builtin => exact .step_builtin _ _ _ _ _ _ _ _ _ _ _ _ _ ‹_› (outerI_ext ‹_›)
   | step_external_function => exact .step_external_function _ _ _ _ _ _ _ _ _ _ (outerI_ext ‹_›)
   | _ => constructor <;> assumption
-theorem step_outerI {ge S t S'} (h : step2 (outer U) ge S t S') (n : ∀ w c r, t ≠ [handover userName 131463 w c r]) : step2 (outerI img id U) ge S t S' := by
+theorem step_outerI {ge S t S'} (h : step2 (outer U) ge S t S') (n : ∀ w c r, t ≠ [handover userName 131479 w c r]) : step2 (outerI img id U) ge S t S' := by
   cases h with
   | step_builtin => exact .step_builtin _ _ _ _ _ _ _ _ _ _ _ _ _ ‹_› (ext_outerI ‹_› n)
   | step_external_function => exact .step_external_function _ _ _ _ _ _ _ _ _ _ (ext_outerI ‹_› n)
@@ -139,9 +139,9 @@ theorem head_image {xi : ExternalCalls.ExternalCalls} (hb : Genv.find_symbol (kg
   refine ⟨_, _, .step (.step_loop _ _ _ _ _ _ _) (.step (.step_ifthenelse _ _ _ _ _ _ _ _ _ true (.eval_Etempvar _ _ _ gc) ?_) (.step (.step_seq _ _ _ _ _ _ _)
     (.one (call_step hb u1 u2 rfl lc (.eval_Etempvar _ _ _ gc) rfl)))), _, _, m, rfl, fun i li => ?_⟩
   · exact (test_c lc m).trans (by rw [decide_eq_true nz])
-  · have e : s.h (.ptr (131463 + i)) = some (.int (img i : Nat)) := by
+  · have e : s.h (.ptr (131479 + i)) = some (.int (img i : Nat)) := by
       rw [(reached_cells R).2.2 _ fun j lj e => by injection e with e; omega]
-      have := arr_get (a := 0 + 131463) (n := 8192) (k := i) (f := fun i => (img i : Int)) (h := hempty) li
+      have := arr_get (a := 0 + 131479) (n := 8192) (k := i) (f := fun i => (img i : Int)) (h := hempty) li
       rw [Nat.zero_add] at this; exact this
     exact (MR_to M e).2.2.2
 /-- two ways to a state that shows something next are the same -/

@@ -123,6 +123,8 @@ theorem _root_.Many.Step.refused {N N' : Net} {e : List Io} {R : Task} {r : Word
     | news _ h => exact (no h (by decide)).elim
     | knock _ h => exact (no h (by decide)).elim
     | knocks _ h => exact (no h (by decide)).elim
+    | who _ h => exact (no h (by decide)).elim
+    | hail _ h => exact (no h (by decide)).elim
   | opens t' _ h => cases t.symm.trans t'; exact (no h (by decide)).elim
   | opens_not t' _ h => cases t.symm.trans t'; exact (no h (by decide)).elim
   | starts t' _ h => cases t.symm.trans t'; exact (no h (by decide)).elim

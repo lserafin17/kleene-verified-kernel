@@ -150,7 +150,7 @@ def writer(rng, i, n):
     """writes `n` random characters whose upper two bits are `i`, one by one, with system call 7, and garbage in the rest of rdi; every register but rax must be kept"""
     text = bytes(i << 6 | rng.getrandbits(6) for _ in range(n))
     s = f"movq $text, %rbx; movl ${n}, %r12d\n1: movabs ${rng.getrandbits(56) << 8}, %rdi; movb (%rbx), %dil; movq %rdi, %r13; movq $7, %rax; int $0x80\n" + check(0)
-    s += f"cmpq %rdi, %r13; jne 9f; incq %rbx; decl %r12d; jnz 1b\n" + sysc(9) + check(16) + sysc(15) + check(99) + done("0x600d") + "9:\n" + done("0xbad")
+    s += f"cmpq %rdi, %r13; jne 9f; incq %rbx; decl %r12d; jnz 1b\n" + sysc(9) + check(16) + sysc(17) + check(99) + done("0x600d") + "9:\n" + done("0xbad")
     return s + "text: .byte " + ",".join(map(str, text)) + "\n", text
 def parent(rng, n):
     """starts `n` processes from its own page, several at a time, which end in different ways, some after a while, and one kind starts another process before; asks again and again which are over, and must be told about each of its own once, and about no
@@ -287,6 +287,36 @@ def pushy(rng, me):
     """sends messages to the process 1 as fast as it can, until one arrives; before, each must be refused with 5"""
     s = f"movq ${me}, ({D+0x400}); movq ${rng.getrandbits(31) | 1}, ({D+0x408})\n"
     return s + f"1:\n" + sysc(3, 1, D + 0x400, rng.choice([1, 2])) + "cmpq $5, %rax; je 1b\n" + check(0) + done("0x600d") + "9:\n" + done("0xbad")
+def lender(rng, n):
+    """starts 2n processes from its own page, one after the other.  Asks the kernel for the name of each: it must end in the number, and be higher than that of the last one that had this number, whose name nobody has any more.
+    Sleeps until that process has hailed it, which it must be told once; hails it, which ends then; and from then on nobody has that name.  `child2` hails it once more before it ends, and nobody else may be taken for it"""
+    who, hail = "movq $15, %rax; movq %r12, %rdi; int $0x80\n", "movq $16, %rax; movq %rbx, %rdi; int $0x80\n"
+    s = f"movl ${n}, %r13d\n1:\n"
+    for c in ("child", "child2"):
+        off = rng.randrange(0x100000, 0x7ffffff) << 12
+        s += f"5: movq $0, %rax; movabs ${off}, %rdi; addq ${c}, %rdi; subq $0x400000, %rdi; movabs $0x400123, %rsi; int $0x80; cmpq $16, %rax; je 5b; ja 9f; movq %rax, %r12\n"
+        s += who + "movq %rax, %r15; movq %rax, %rbx; shrq $1, %rbx; movq %rbx, %rcx; andq $15, %rcx; cmpq %rcx, %r12; jne 9f\n"
+        s += f"movq {D+0x100}(,%r12,8), %rdi; cmpq %rdi, %rbx; jbe 9f; movq %rbx, {D+0x100}(,%r12,8)\ncmpq $0, %rdi; je 2f; movq $16, %rax; int $0x80\n" + check(4)
+        s += "2: testq $1, %r15; jne 3f; movq $10, %rax; int $0x80; cmpq $1, %rax; ja 9f\n" + who + "movq %rax, %r15; shrq $1, %rax; cmpq %rax, %rbx; jne 9f; jmp 2b\n3:\n"
+        s += who + "leaq (%rbx,%rbx), %rcx; cmpq %rcx, %rax; jne 9f\n" + hail + check(0) + "6:\n" + hail + "cmpq $4, %rax; je 7f; cmpq $0, %rax; jne 9f; jmp 6b\n7:\n" + who + "shrq $1, %rax; cmpq %rax, %rbx; je 9f\n"
+    s += "decl %r13d; jnz 1b\n" + done("0x600d") + "9:\n" + done("0xbad")
+    # a new process: nobody has hailed it, whoever had its number before.  If something is wrong, it never ends
+    who = "movq $15, %rax; movq $MYSELF, %rdi; int $0x80\n"
+    for c in ("child", "child2"):
+        s += c + ": " + who + "testq $1, %rax; jne 9f; movq %rax, %rbx; shrq $1, %rbx; movq %rbx, %rcx; andq $15, %rcx; cmpq $MYSELF, %rcx; jne 9f\n" + hail + check(0)
+        s += "1:\n" + who + "testq $1, %rax; jne 2f; movq $10, %rax; int $0x80; cmpq $1, %rax; ja 9f; jmp 1b\n2: shrq $1, %rax; cmpq %rax, %rbx; jne 9f\n"
+        s += f"movl ${rng.randrange(1, 3000)}, %ecx; 1: decl %ecx; jnz 1b\nmovq $6, %rax; int $0x80\n" if c == "child" else hail + check(0) + "ud2\n"
+        s += "9: jmp 9b\n"
+    return s
+def hasty(rng, me, n):
+    """hails n names, of processes that are there, or were, or will be, or never; and now and then itself, which it is told once"""
+    s = ""
+    for x in (16, 17, 2**47, 2**64 - 1): s += sysc(15, x) + check(0)
+    for _ in range(n):
+        x = rng.choice([0, 15, 2**52 + me, 2**64 - 16 + me] + [None] * 4 + [rng.randrange(1, 40) * 16 + rng.randrange(16) for _ in range(12)])
+        if x is None: s += sysc(15, me) + "testq $1, %rax; jne 9f; movq %rax, %rbx; shrq $1, %rax; movq %rax, %rdi; movq $16, %rax; int $0x80\n" + check(0) + sysc(15, me) + "incq %rbx; cmpq %rax, %rbx; jne 9f\n" + sysc(15, me) + "decq %rbx; cmpq %rax, %rbx; jne 9f\n"
+        else: s += sysc(16, x) + (check(4) if x < 16 or x >= 2**52 else f"testq $~4, %rax; jne 9f\n" + (sysc(15, me) + f"testq $1, %rax; jne 9f\n" if x % 16 != me else sysc(15, me)))
+    return s + done("0x600d") + "9:\n" + done("0xbad")
 def evil(code): return "movq $0x800000, %rsp\n" + code + "\n" + done("0xbad")
 def privileged(rng):
     """flags that a program can't change stay as they are, also through the kernel"""
@@ -328,6 +358,9 @@ def scenario(name, seed):
     if name == "only":         # a server whose window only one client at a time may use, up to five clients that knock and then send once, and up to three programs that send all the time
         n = rng.randrange(1, 6); k = [rng.choice([1, 5, 30]) for _ in range(n)]; g = rng.randrange(1, 4)
         return [(host(range(2, n + 2), g, sum(k)), 0x600d, None)] + [(guest(rng, i + 2, x), 0x600d, None) for i, x in enumerate(k)] + [(pushy(rng, n + 2 + i), 0x600d, None) for i in range(g)]
+    if name == "names":        # up to three programs that start processes, whose numbers come again and again, and talk to each by its name; and one that hails names at random
+        k = rng.randrange(1, 4)
+        return [(lender(rng, rng.choice([1, 10, 25])), 0x600d, None) for _ in range(k)] + [(hasty(rng, k + 1, 30), 0x600d, None)] + [(spin(rng, 200), 0x600d, None)] * rng.randrange(2)
     if name == "stop": return [(evil(rng.choice(list(EVIL.values()))), 0, None) for _ in range(2)]     # everything is over soon
     if name.startswith("evil"):
         ks = list(EVIL)[int(name[4:]) * 6:][:6]

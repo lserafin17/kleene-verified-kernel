@@ -26,11 +26,11 @@ set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 set_option linter.deprecated false
 namespace KernelRuns
-/-- the program is small: fewer than 2^7 definitions, functions of fewer than 2^11 instructions, and variables of at most 1117240 bytes, the size of the kernel's structure with the image -/
+/-- the program is small: fewer than 2^7 definitions, functions of fewer than 2^11 instructions, and variables of at most 1117368 bytes, the size of the kernel's structure with the image -/
 def small (p : X86.Asm.program) : Bool := decide (p.prog_defs.length < 2 ^ 7) && p.prog_defs.all fun d => match d.2 with
   | .Gfun (.Internal f) => decide ((show List instruction from f.fn_code).length < 2 ^ 11)
   | .Gfun (.External _) => true
-  | .Gvar v => decide (intOfZ (AST.init_data_list_size v.gvar_init) ≤ 1117240)
+  | .Gvar v => decide (intOfZ (AST.init_data_list_size v.gvar_init) ≤ 1117368)
 section
 variable (p : X86.Asm.program)
 /-- where functions begin -/
@@ -41,7 +41,7 @@ open Classical in
 /-- where data are: the kernel's structure at its place, everything else behind the code -/
 noncomputable def adrK (b : Values.block) : Word := if Genv.find_symbol (Ge p) heart = some b then W ulay0.int.kv else W (KV + 2 ^ 29 + 2 ^ 21 * posToNat b)
 /-- what the processor may read and write for compiled code: its stack, the kernel's structure with the image, and the part for everything else -/
-def okK (N : Nat) (a : Word) : Bool := decide (ulay0.hi ≤ a.toNat + N + 16 ∧ a.toNat < ulay0.hi ∨ ulay0.int.kv ≤ a.toNat ∧ a.toNat < ulay0.int.kv + 1117240 ∨ KV + 2 ^ 29 ≤ a.toNat ∧ a.toNat < KV + 2 ^ 30)
+def okK (N : Nat) (a : Word) : Bool := decide (ulay0.hi ≤ a.toNat + N + 16 ∧ a.toNat < ulay0.hi ∨ ulay0.int.kv ≤ a.toNat ∧ a.toNat < ulay0.int.kv + 1117368 ∨ KV + 2 ^ 29 ≤ a.toNat ∧ a.toNat < KV + 2 ^ 30)
 /-- the rest of the memory: the address where the kernel ends, in the uppermost word of its stack; the kernel's own page tables; and zeros -/
 def restK [End] : Word → BitVec 8 := OneCpu.bytes fun j => if j = (ulay0.hi - 8) / 8 then stop.toNat else if KV / 8 + 2095104 ≤ j ∧ j < KV / 8 + 2096640 then X2 (j - KV / 8) else 0
 end
@@ -115,7 +115,7 @@ theorem can_boot [End] {ex : XCode} (fex : ∀ a, ex a ≠ none → OneCpu.code0
     rcases eb hf with ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> rw [e]
     all_goals decide
   -- data
-  have pm : ∀ {b} {o : _root_.Int} {q z}, Mem.perm m0 b (zOfInt o) q z → 0 ≤ o ∧ o < 1117240 ∧ posToNat b ≤ 2 ^ 7 ∧ (Genv.find_symbol (Ge p) heart = some b ∧ (adrK p b).toNat = KV + 16777184 ∨ Genv.find_symbol (Ge p) heart ≠ some b ∧ (adrK p b).toNat = KV + 2 ^ 29 + 2 ^ 21 * posToNat b) := fun {b o q z} h => by
+  have pm : ∀ {b} {o : _root_.Int} {q z}, Mem.perm m0 b (zOfInt o) q z → 0 ≤ o ∧ o < 1117368 ∧ posToNat b ≤ 2 ^ 7 ∧ (Genv.find_symbol (Ge p) heart = some b ∧ (adrK p b).toNat = KV + 16777184 ∨ Genv.find_symbol (Ge p) heart ≠ some b ∧ (adrK p b).toNat = KV + 2 ^ 29 + 2 ^ 21 * posToNat b) := fun {b o q z} h => by
     obtain ⟨_, _, a3, _⟩ := Loads.perms ld hm h
     have v : Mem.valid_block m0 b := Mem.perm_valid_block _ _ _ _ _ h
     have fw := few v
@@ -132,7 +132,7 @@ theorem can_boot [End] {ex : XCode} (fex : ∀ a, ex a ≠ none → OneCpu.code0
       | Gvar w =>
         have c : intOfZ (zOfInt o) < intOfZ (AST.init_data_list_size w.gvar_init) := (G.2.1 _ _ _ h).1.2
         rw [intOfZ_zOfInt] at c
-        have : intOfZ (AST.init_data_list_size w.gvar_init) ≤ 1117240 := of_decide_eq_true (List.all_eq_true.1 s2 _ i)
+        have : intOfZ (AST.init_data_list_size w.gvar_init) ≤ 1117368 := of_decide_eq_true (List.all_eq_true.1 s2 _ i)
         omega
     · unfold adrK
       by_cases e : Genv.find_symbol (Ge p) heart = some b

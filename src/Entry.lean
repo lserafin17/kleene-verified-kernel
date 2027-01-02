@@ -540,7 +540,7 @@ theorem Handled.flags (H : Handled S K why S' K1) (O : KOk S K) (hc : K.cur < 16
     by_cases e : K.cur = q
     · subst e; exact (congrArg legal (put_get (by decide))).trans f
     · exact (congrArg legal (put_other e (Nat.le_refl _) (by decide))).trans (F q l z)
-  rcases H with ⟨h0, _, a, ha, A, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl, a, _, rfl⟩ | ⟨_, _, rfl, a, _, N, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl, a, _, N, rfl⟩
+  rcases H with ⟨h0, _, a, ha, A, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl, a, _, rfl⟩ | ⟨_, _, rfl, a, _, N, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl, a, _, N, rfl⟩ | ⟨_, _, rfl, a, _, _, N, rfl⟩
   · have an : K.ready q ≠ 0 → legal ((K.answered a).regs (q * 18 + 17)) = true := fun z => (congrArg legal (upd_ne _ _ (by omega))).trans (sv z)
     split at z <;> rename_i c
     · rw [if_pos c]
@@ -558,6 +558,7 @@ theorem Handled.flags (H : Handled S K why S' K1) (O : KOk S K) (hc : K.cur < 16
   · exact sv ((roused_ne (K := K.saved K.cur) (O.word q l).2).1 z)
   · exact (congrArg legal (upd_ne _ _ (by omega))).trans (sv z)
   · exact (congrArg legal (upd_ne _ _ (by omega))).trans (sv ((knocked_ne N (O.word q l).2 ((O.word _ hc).2 (O.run hc))).1 z))
+  · exact (congrArg legal (upd_ne _ _ (by omega))).trans (sv ((naming_ne N (O.word q l).2).1 z))
 theorem _root_.MIR.Calls.Paging.Process.Sys.word {e h : Heap Val} (I : Sys p e h S) {c n : Nat} (x : e (.ptr (p + c)) = some (.int n)) : word p h c = some n := by
   obtain ⟨_, _, j⟩ := I
   unfold Entry.word
@@ -698,7 +699,7 @@ theorem Fine.trap {s m e cs ss err} (F : Fine p X H0 s m) (u : s.mode = .user) (
   · rw [ec]; intro w h' l a g' stk' df zf R e g0 g7'
     have st : Trap.Step p m (.trap _) ⟨m.X, h', loadRegs p h', a⟩ := .trap nz hw R e
     obtain ⟨S', K1, q, I', _, hc, D, P, G⟩ := I.trap st
-    have O : KOk S { K with frame := m.r } := ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.regs, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word, I.ok.up⟩
+    have O : KOk S { K with frame := m.r } := ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.regs, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word, I.ok.up, I.ok.tag⟩
     have f17 : legal (m.r 17) = true := by rw [F.shows.r u 17 (by decide)]; exact F.leg u
     have Fl1 := Handled.flags D O hc f17 Fl
     refine after F.tab I' (fun q' l z => by rw [resumed_regs]; rw [resumed_ready] at z; exact Fl1 q' l z) (Reached.snoc F.reached st) F.shows.X rfl rfl (fun z => ?_) (fun z => returns_low F.reached st z)

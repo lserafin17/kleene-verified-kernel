@@ -22,7 +22,9 @@
   wakes, typed_wakes, no_lost_wakeup, sleeps_itself, watched, asleep_since, nap_true, wait_true, window_rings and call_naps (a program that asks with system call 10 sleeps until a message has used its window, or a process is over, or something is typed; no wake-up is lost, nobody sleeps without a reason, and never all at once),
   call_tells, tells_sender, tells_nobody, sender_true and mails_shuts (a program that asks with system call 11 learns who has sent the message in its window, whatever is in the message; or that nobody has sent one),
   call_knocks, hears_knock, knock_true and knock_wakes (a program knocks at another one with system call 12, which is never refused, and learns with system call 13 who has knocked: exactly those who have, whatever the others do; a knock wakes),
-  call_admits, admitted_only, refuses_others, call_refused and stays_open (a program says with system call 14 that only one process may use its window: nobody else gets in, and the window stays open for that one whatever all others do).  They speak about executions of the Core
+  call_admits, admitted_only, refuses_others, call_refused and stays_open (a program says with system call 14 that only one process may use its window: nobody else gets in, and the window stays open for that one whatever all others do),
+  call_who, call_hails, call_naming, name_stays, same_name, asks_twice, hails_same, hears_hail, hail_true and hail_wakes (numbers of processes are used again, names aren't: a program learns the name of a process with system call 15, and hails one by its name with system
+  call 16; only the one that is meant wakes, and a program that is told that it has been hailed knows by whom).  They speak about executions of the Core
   MIR code and about the processor; the kernel's invariant occurs in none of them.
   Assumed here: the machine code that stores the registers and calls `trap`, and that loads them afterwards
   (`Step.trap`); Entry.lean has that code and proves the rule (`Entry.trip`).  Not covered: floating-point registers, interrupts inside the kernel, more than one processor.
@@ -90,7 +92,7 @@ def start : Prog := [
     .assert (.fld 11 true) false 4),
   ([.set 7 (.use (.fld 11 false)), .set 12 (.bin .lt usize (.copy 7) (.const (.int (288))))],
     .assert (.copy 12) true 5),
-  ([.set 29 (.field 1 131159), .set 30 (.elem 29 (.copy 7) 288), .store 30 (.const (.int (0))), .set 13 (.ovf .add usize (.copy 4) (.const (.int (1))))],
+  ([.set 40 (.field 1 131159), .set 41 (.elem 40 (.copy 7) 288), .store 41 (.const (.int (0))), .set 13 (.ovf .add usize (.copy 4) (.const (.int (1))))],
     .assert (.fld 13 true) false 6),
   ([.set 4 (.use (.fld 13 false))],
     .goto 1),
@@ -100,20 +102,38 @@ def start : Prog := [
     .assert (.fld 17 true) false 9),
   ([.set 14 (.use (.fld 17 false)), .set 18 (.bin .lt usize (.copy 14) (.const (.int (288))))],
     .assert (.copy 18) true 10),
-  ([.set 31 (.field 1 131159), .set 32 (.elem 31 (.copy 14) 288), .store 32 (.copy 3), .set 21 (.ovf .mul usize (.copy 2) (.const (.int (18))))],
+  ([.set 42 (.field 1 131159), .set 43 (.elem 42 (.copy 14) 288), .store 43 (.copy 3), .set 21 (.ovf .mul usize (.copy 2) (.const (.int (18))))],
     .assert (.fld 21 true) false 11),
   ([.set 20 (.use (.fld 21 false)), .set 22 (.ovf .add usize (.copy 20) (.const (.int (17))))],
     .assert (.fld 22 true) false 12),
   ([.set 19 (.use (.fld 22 false)), .set 23 (.bin .lt usize (.copy 19) (.const (.int (288))))],
     .assert (.copy 23) true 13),
-  ([.set 33 (.field 1 131159), .set 34 (.elem 33 (.copy 19) 288), .store 34 (.const (.int (514))), .set 26 (.cast u32 (.const (.int (47)))), .set 27 (.bin .lt u32 (.copy 26) (.const (.int (64))))],
+  ([.set 44 (.field 1 131159), .set 45 (.elem 44 (.copy 19) 288), .store 45 (.const (.int (514))), .set 26 (.cast u32 (.const (.int (47)))), .set 27 (.bin .lt u32 (.copy 26) (.const (.int (64))))],
     .assert (.copy 27) true 14),
   ([.set 25 (.bin .shl usize (.const (.int (1))) (.const (.int (47)))), .set 24 (.bin .lt usize (.copy 3) (.copy 25))],
-    .switch (.copy 24) [(0, 17)] (some 15)),
+    .switch (.copy 24) [(0, 26)] (some 15)),
   ([.set 28 (.bin .lt usize (.copy 2) (.const (.int (16))))],
     .assert (.copy 28) true 16),
-  ([.set 35 (.field 1 131125), .set 36 (.elem 35 (.copy 2) 16), .store 36 (.const (.int (1)))],
-    .goto 17),
+  ([.set 46 (.field 1 131125), .set 47 (.elem 46 (.copy 2) 16), .store 47 (.const (.int (1))), .set 31 (.bin .lt usize (.copy 2) (.const (.int (16))))],
+    .assert (.copy 31) true 17),
+  ([.set 48 (.field 1 131463), .set 49 (.elem 48 (.copy 2) 16), .set 30 (.load 49), .set 32 (.bin .eq usize (.const (.int (65536))) (.const (.int (0))))],
+    .assert (.copy 32) false 18),
+  ([.set 29 (.bin .div usize (.copy 30) (.const (.int (65536)))), .set 34 (.bin .lt usize (.copy 29) (.const (.int (281474976710655))))],
+    .switch (.copy 34) [(0, 22)] (some 19)),
+  ([.set 36 (.ovf .mul usize (.copy 29) (.const (.int (65536))))],
+    .assert (.fld 36 true) false 20),
+  ([.set 35 (.use (.fld 36 false)), .set 37 (.ovf .add usize (.copy 35) (.const (.int (65536))))],
+    .assert (.fld 37 true) false 21),
+  ([.set 33 (.use (.fld 37 false))],
+    .goto 24),
+  ([.set 38 (.ovf .mul usize (.copy 29) (.const (.int (65536))))],
+    .assert (.fld 38 true) false 23),
+  ([.set 33 (.use (.fld 38 false))],
+    .goto 24),
+  ([.set 39 (.bin .lt usize (.copy 2) (.const (.int (16))))],
+    .assert (.copy 39) true 25),
+  ([.set 50 (.field 1 131463), .set 51 (.elem 50 (.copy 2) 16), .store 51 (.copy 33)],
+    .goto 26),
   ([],
     .ret)]
 
@@ -519,7 +539,7 @@ def unpack : Prog := [
     .call "find" [.copy 9, .copy 10, .copy 3, .const (.bool false)] 8 (some usize) 6),
   ([.set 25 (.field 1 0), .set 26 (.field 25 0), .set 15 (.use (.copy 26)), .set 17 (.bin .eq usize (.const (.int (512))) (.const (.int (0))))],
     .assert (.copy 17) false 7),
-  ([.set 16 (.bin .div usize (.copy 8) (.const (.int (512)))), .set 27 (.field 1 131463), .set 18 (.use (.copy 27))],
+  ([.set 16 (.bin .div usize (.copy 8) (.const (.int (512)))), .set 27 (.field 1 131479), .set 18 (.use (.copy 27))],
     .call "fill" [.copy 15, .copy 16, .copy 18, .copy 4] 14 none 8),
   ([.set 0 (.use (.const (.int (0))))],
     .goto 9),
@@ -628,10 +648,10 @@ def leave : Prog := [
   ([.set 3 (.use (.const (.int (0))))],
     .goto 1),
   ([.set 5 (.use (.copy 3)), .set 4 (.bin .lt usize (.copy 5) (.const (.int (16))))],
-    .switch (.copy 4) [(0, 14)] (some 2)),
+    .switch (.copy 4) [(0, 16)] (some 2)),
   ([.set 7 (.use (.copy 3)), .set 8 (.bin .lt usize (.copy 7) (.const (.int (16))))],
     .assert (.copy 8) true 3),
-  ([.set 28 (.field 1 131125), .set 29 (.elem 28 (.copy 7) 16), .set 6 (.load 29), .set 13 (.ovf .add usize (.copy 2) (.const (.int (1))))],
+  ([.set 33 (.field 1 131125), .set 34 (.elem 33 (.copy 7) 16), .set 6 (.load 34), .set 13 (.ovf .add usize (.copy 2) (.const (.int (1))))],
     .assert (.fld 13 true) false 4),
   ([.set 12 (.use (.fld 13 false)), .set 14 (.bin .lt usize (.copy 12) (.const (.int (64))))],
     .assert (.copy 14) true 5),
@@ -647,11 +667,15 @@ def leave : Prog := [
     .assert (.copy 24) true 10),
   ([.set 21 (.bin .shl usize (.const (.int (1))) (.copy 22)), .set 25 (.use (.copy 3)), .set 26 (.bin .lt usize (.copy 25) (.const (.int (16))))],
     .assert (.copy 26) true 11),
-  ([.set 30 (.bin .or usize (.copy 15) (.copy 21)), .set 31 (.field 1 131125), .set 32 (.elem 31 (.copy 25) 16), .store 32 (.copy 30)],
+  ([.set 35 (.bin .or usize (.copy 15) (.copy 21)), .set 36 (.field 1 131125), .set 37 (.elem 36 (.copy 25) 16), .store 37 (.copy 35)],
     .goto 12),
-  ([.set 27 (.ovf .add usize (.copy 3) (.const (.int (1))))],
-    .assert (.fld 27 true) false 13),
-  ([.set 3 (.use (.fld 27 false))],
+  ([.set 29 (.bin .lt usize (.copy 2) (.const (.int (64))))],
+    .assert (.copy 29) true 13),
+  ([.set 28 (.bin .shl usize (.const (.int (1))) (.copy 2)), .set 27 (.bin .xor usize (.copy 28) (.const (.int (18446744073709551615)))), .set 30 (.use (.copy 3)), .set 31 (.bin .lt usize (.copy 30) (.const (.int (16))))],
+    .assert (.copy 31) true 14),
+  ([.set 38 (.field 1 131463), .set 39 (.elem 38 (.copy 30) 16), .set 40 (.load 39), .set 41 (.bin .and usize (.copy 40) (.copy 27)), .set 42 (.field 1 131463), .set 43 (.elem 42 (.copy 30) 16), .store 43 (.copy 41), .set 32 (.ovf .add usize (.copy 3) (.const (.int (1))))],
+    .assert (.fld 32 true) false 15),
+  ([.set 3 (.use (.fld 32 false))],
     .goto 1),
   ([],
     .ret)]
@@ -779,92 +803,161 @@ def knock : Prog := [
   ([.set 5 (.bin .eq usize (.copy 3) (.const (.int (3))))],
     .switch (.copy 5) [(0, 2)] (some 1)),
   ([.set 0 (.use (.const (.int (5))))],
-    .goto 28),
-  ([.set 6 (.bin .eq usize (.copy 3) (.const (.int (13))))],
+    .goto 30),
+  ([.set 6 (.bin .gt usize (.copy 3) (.const (.int (14))))],
     .switch (.copy 6) [(0, 4)] (some 3)),
-  ([.set 8 (.bin .lt usize (.copy 2) (.const (.int (16))))],
-    .assert (.copy 8) true 5),
-  ([.set 13 (.bin .eq usize (.copy 3) (.const (.int (14))))],
-    .switch (.copy 13) [(0, 9)] (some 8)),
-  ([.set 40 (.field 1 131125), .set 41 (.elem 40 (.copy 2) 16), .set 7 (.load 41), .set 9 (.bin .lt usize (.copy 2) (.const (.int (16))))],
-    .assert (.copy 9) true 6),
-  ([.set 42 (.bin .and usize (.copy 7) (.const (.int (18374687579183251455)))), .set 43 (.field 1 131125), .set 44 (.elem 43 (.copy 2) 16), .store 44 (.copy 42), .set 11 (.cast u32 (.const (.int (40)))), .set 12 (.bin .lt u32 (.copy 11) (.const (.int (64))))],
-    .assert (.copy 12) true 7),
-  ([.set 10 (.bin .shr usize (.copy 7) (.const (.int (40)))), .set 0 (.bin .and usize (.copy 10) (.const (.int (65535))))],
-    .goto 28),
-  ([.set 14 (.use (.const (.int (16)))), .set 15 (.bin .lt usize (.copy 4) (.const (.int (16))))],
-    .switch (.copy 15) [(0, 14)] (some 10)),
-  ([.set 28 (.bin .ge usize (.copy 4) (.const (.int (16))))],
-    .switch (.copy 28) [(0, 19)] (some 18)),
-  ([.set 18 (.bin .lt usize (.copy 4) (.const (.int (16))))],
-    .assert (.copy 18) true 11),
-  ([.set 45 (.field 1 131125), .set 46 (.elem 45 (.copy 4) 16), .set 17 (.load 46), .set 16 (.bin .eq usize (.copy 17) (.const (.int (0))))],
-    .switch (.copy 16) [(0, 13)] (some 12)),
+  ([],
+    .call "hail" [.copy 1, .copy 2, .copy 3, .copy 4] 0 (some usize) 30),
+  ([.set 7 (.bin .eq usize (.copy 3) (.const (.int (13))))],
+    .switch (.copy 7) [(0, 6)] (some 5)),
+  ([.set 9 (.bin .lt usize (.copy 2) (.const (.int (16))))],
+    .assert (.copy 9) true 7),
+  ([.set 14 (.bin .eq usize (.copy 3) (.const (.int (14))))],
+    .switch (.copy 14) [(0, 11)] (some 10)),
+  ([.set 41 (.field 1 131125), .set 42 (.elem 41 (.copy 2) 16), .set 8 (.load 42), .set 10 (.bin .lt usize (.copy 2) (.const (.int (16))))],
+    .assert (.copy 10) true 8),
+  ([.set 43 (.bin .and usize (.copy 8) (.const (.int (18374687579183251455)))), .set 44 (.field 1 131125), .set 45 (.elem 44 (.copy 2) 16), .store 45 (.copy 43), .set 12 (.cast u32 (.const (.int (40)))), .set 13 (.bin .lt u32 (.copy 12) (.const (.int (64))))],
+    .assert (.copy 13) true 9),
+  ([.set 11 (.bin .shr usize (.copy 8) (.const (.int (40)))), .set 0 (.bin .and usize (.copy 11) (.const (.int (65535))))],
+    .goto 30),
+  ([.set 15 (.use (.const (.int (16)))), .set 16 (.bin .lt usize (.copy 4) (.const (.int (16))))],
+    .switch (.copy 16) [(0, 16)] (some 12)),
+  ([.set 29 (.bin .ge usize (.copy 4) (.const (.int (16))))],
+    .switch (.copy 29) [(0, 21)] (some 20)),
+  ([.set 19 (.bin .lt usize (.copy 4) (.const (.int (16))))],
+    .assert (.copy 19) true 13),
+  ([.set 46 (.field 1 131125), .set 47 (.elem 46 (.copy 4) 16), .set 18 (.load 47), .set 17 (.bin .eq usize (.copy 18) (.const (.int (0))))],
+    .switch (.copy 17) [(0, 15)] (some 14)),
   ([.set 0 (.use (.const (.int (4))))],
-    .goto 28),
-  ([.set 14 (.use (.copy 4))],
-    .goto 14),
-  ([.set 21 (.bin .lt usize (.copy 2) (.const (.int (16))))],
-    .assert (.copy 21) true 15),
-  ([.set 47 (.field 1 131125), .set 48 (.elem 47 (.copy 2) 16), .set 20 (.load 48), .set 19 (.bin .and usize (.copy 20) (.const (.int (72057594037927935)))), .set 24 (.use (.copy 14)), .set 23 (.bin .xor usize (.copy 24) (.const (.int (16)))), .set 25 (.cast u32 (.const (.int (56)))), .set 26 (.bin .lt u32 (.copy 25) (.const (.int (64))))],
-    .assert (.copy 26) true 16),
-  ([.set 22 (.bin .shl usize (.copy 23) (.const (.int (56)))), .set 27 (.bin .lt usize (.copy 2) (.const (.int (16))))],
-    .assert (.copy 27) true 17),
-  ([.set 49 (.bin .or usize (.copy 19) (.copy 22)), .set 50 (.field 1 131125), .set 51 (.elem 50 (.copy 2) 16), .store 51 (.copy 49), .set 0 (.use (.const (.int (0))))],
-    .goto 28),
+    .goto 30),
+  ([.set 15 (.use (.copy 4))],
+    .goto 16),
+  ([.set 22 (.bin .lt usize (.copy 2) (.const (.int (16))))],
+    .assert (.copy 22) true 17),
+  ([.set 48 (.field 1 131125), .set 49 (.elem 48 (.copy 2) 16), .set 21 (.load 49), .set 20 (.bin .and usize (.copy 21) (.const (.int (72057594037927935)))), .set 25 (.use (.copy 15)), .set 24 (.bin .xor usize (.copy 25) (.const (.int (16)))), .set 26 (.cast u32 (.const (.int (56)))), .set 27 (.bin .lt u32 (.copy 26) (.const (.int (64))))],
+    .assert (.copy 27) true 18),
+  ([.set 23 (.bin .shl usize (.copy 24) (.const (.int (56)))), .set 28 (.bin .lt usize (.copy 2) (.const (.int (16))))],
+    .assert (.copy 28) true 19),
+  ([.set 50 (.bin .or usize (.copy 20) (.copy 23)), .set 51 (.field 1 131125), .set 52 (.elem 51 (.copy 2) 16), .store 52 (.copy 50), .set 0 (.use (.const (.int (0))))],
+    .goto 30),
   ([.set 0 (.use (.const (.int (4))))],
-    .goto 28),
-  ([.set 30 (.bin .lt usize (.copy 4) (.const (.int (16))))],
-    .assert (.copy 30) true 20),
-  ([.set 52 (.field 1 131125), .set 53 (.elem 52 (.copy 4) 16), .set 29 (.load 53), .set 31 (.bin .eq usize (.copy 29) (.const (.int (0))))],
-    .switch (.copy 31) [(0, 22)] (some 21)),
+    .goto 30),
+  ([.set 31 (.bin .lt usize (.copy 4) (.const (.int (16))))],
+    .assert (.copy 31) true 22),
+  ([.set 53 (.field 1 131125), .set 54 (.elem 53 (.copy 4) 16), .set 30 (.load 54), .set 32 (.bin .eq usize (.copy 30) (.const (.int (0))))],
+    .switch (.copy 32) [(0, 24)] (some 23)),
   ([.set 0 (.use (.const (.int (4))))],
-    .goto 28),
-  ([.set 34 (.ovf .add usize (.copy 2) (.const (.int (40))))],
-    .assert (.fld 34 true) false 23),
-  ([.set 33 (.use (.fld 34 false)), .set 35 (.bin .lt usize (.copy 33) (.const (.int (64))))],
-    .assert (.copy 35) true 24),
-  ([.set 32 (.bin .shl usize (.const (.int (1))) (.copy 33)), .set 36 (.bin .lt usize (.copy 4) (.const (.int (16))))],
-    .assert (.copy 36) true 25),
-  ([.set 54 (.bin .or usize (.copy 29) (.copy 32)), .set 55 (.field 1 131125), .set 56 (.elem 55 (.copy 4) 16), .store 56 (.copy 54), .set 39 (.ovf .add usize (.copy 4) (.const (.int (1))))],
-    .assert (.fld 39 true) false 26),
-  ([.set 38 (.use (.fld 39 false))],
-    .call "wake" [.copy 1, .copy 4, .copy 38] 37 none 27),
+    .goto 30),
+  ([.set 35 (.ovf .add usize (.copy 2) (.const (.int (40))))],
+    .assert (.fld 35 true) false 25),
+  ([.set 34 (.use (.fld 35 false)), .set 36 (.bin .lt usize (.copy 34) (.const (.int (64))))],
+    .assert (.copy 36) true 26),
+  ([.set 33 (.bin .shl usize (.const (.int (1))) (.copy 34)), .set 37 (.bin .lt usize (.copy 4) (.const (.int (16))))],
+    .assert (.copy 37) true 27),
+  ([.set 55 (.bin .or usize (.copy 30) (.copy 33)), .set 56 (.field 1 131125), .set 57 (.elem 56 (.copy 4) 16), .store 57 (.copy 55), .set 40 (.ovf .add usize (.copy 4) (.const (.int (1))))],
+    .assert (.fld 40 true) false 28),
+  ([.set 39 (.use (.fld 40 false))],
+    .call "wake" [.copy 1, .copy 4, .copy 39] 38 none 29),
   ([.set 0 (.use (.const (.int (0))))],
-    .goto 28),
+    .goto 30),
   ([],
     .ret)]
 
 /-- generated by mir2lean from `aside` -/
 def aside : Prog := [
-  ([.set 4 (.bin .eq usize (.copy 3) (.const (.int (12))))],
-    .switch (.copy 4) [(0, 1)] (some 3)),
-  ([.set 5 (.bin .eq usize (.copy 3) (.const (.int (13))))],
-    .switch (.copy 5) [(0, 2)] (some 3)),
-  ([.set 6 (.bin .eq usize (.copy 3) (.const (.int (14))))],
-    .switch (.copy 6) [(0, 4)] (some 3)),
+  ([.set 4 (.bin .ge usize (.copy 3) (.const (.int (12))))],
+    .switch (.copy 4) [(0, 3)] (some 1)),
+  ([.set 5 (.bin .le usize (.copy 3) (.const (.int (16))))],
+    .switch (.copy 5) [(0, 3)] (some 2)),
   ([.set 0 (.use (.const (.bool true)))],
-    .goto 14),
-  ([.set 7 (.bin .ne usize (.copy 3) (.const (.int (3))))],
+    .goto 13),
+  ([.set 6 (.bin .ne usize (.copy 3) (.const (.int (3))))],
+    .switch (.copy 6) [(0, 5)] (some 4)),
+  ([.set 0 (.use (.const (.bool false)))],
+    .goto 13),
+  ([.set 8 (.use (.const (.int (5)))), .set 9 (.bin .lt usize (.copy 8) (.const (.int (18))))],
+    .assert (.copy 9) true 6),
+  ([.set 18 (.field 1 131141), .set 19 (.elem 18 (.copy 8) 18), .set 7 (.load 19), .set 10 (.bin .ge usize (.copy 7) (.const (.int (16))))],
+    .switch (.copy 10) [(0, 8)] (some 7)),
+  ([.set 0 (.use (.const (.bool false)))],
+    .goto 13),
+  ([.set 14 (.bin .lt usize (.copy 7) (.const (.int (16))))],
+    .assert (.copy 14) true 9),
+  ([.set 20 (.field 1 131125), .set 21 (.elem 20 (.copy 7) 16), .set 13 (.load 21), .set 15 (.cast u32 (.const (.int (56)))), .set 16 (.bin .lt u32 (.copy 15) (.const (.int (64))))],
+    .assert (.copy 16) true 10),
+  ([.set 12 (.bin .shr usize (.copy 13) (.const (.int (56)))), .set 11 (.bin .xor usize (.copy 12) (.const (.int (16)))), .set 17 (.bin .ne usize (.copy 11) (.const (.int (16))))],
+    .switch (.copy 17) [(0, 12)] (some 11)),
+  ([.set 0 (.bin .ne usize (.copy 11) (.copy 2))],
+    .goto 13),
+  ([.set 0 (.use (.const (.bool false)))],
+    .goto 13),
+  ([],
+    .ret)]
+
+/-- generated by mir2lean from `hail` -/
+def hail : Prog := [
+  ([.set 5 (.bin .eq usize (.copy 3) (.const (.int (15))))],
+    .switch (.copy 5) [(0, 17)] (some 1)),
+  ([.set 6 (.bin .ge usize (.copy 4) (.const (.int (16))))],
+    .switch (.copy 6) [(0, 3)] (some 2)),
+  ([.set 0 (.use (.const (.int (0))))],
+    .goto 31),
+  ([.set 9 (.bin .lt usize (.copy 4) (.const (.int (16))))],
+    .assert (.copy 9) true 4),
+  ([.set 48 (.field 1 131125), .set 49 (.elem 48 (.copy 4) 16), .set 8 (.load 49), .set 7 (.bin .eq usize (.copy 8) (.const (.int (0))))],
     .switch (.copy 7) [(0, 6)] (some 5)),
-  ([.set 0 (.use (.const (.bool false)))],
-    .goto 14),
-  ([.set 9 (.use (.const (.int (5)))), .set 10 (.bin .lt usize (.copy 9) (.const (.int (18))))],
-    .assert (.copy 10) true 7),
-  ([.set 19 (.field 1 131141), .set 20 (.elem 19 (.copy 9) 18), .set 8 (.load 20), .set 11 (.bin .ge usize (.copy 8) (.const (.int (16))))],
-    .switch (.copy 11) [(0, 9)] (some 8)),
-  ([.set 0 (.use (.const (.bool false)))],
-    .goto 14),
-  ([.set 15 (.bin .lt usize (.copy 8) (.const (.int (16))))],
-    .assert (.copy 15) true 10),
-  ([.set 21 (.field 1 131125), .set 22 (.elem 21 (.copy 8) 16), .set 14 (.load 22), .set 16 (.cast u32 (.const (.int (56)))), .set 17 (.bin .lt u32 (.copy 16) (.const (.int (64))))],
-    .assert (.copy 17) true 11),
-  ([.set 13 (.bin .shr usize (.copy 14) (.const (.int (56)))), .set 12 (.bin .xor usize (.copy 13) (.const (.int (16)))), .set 18 (.bin .ne usize (.copy 12) (.const (.int (16))))],
-    .switch (.copy 18) [(0, 13)] (some 12)),
-  ([.set 0 (.bin .ne usize (.copy 12) (.copy 2))],
-    .goto 14),
-  ([.set 0 (.use (.const (.bool false)))],
-    .goto 14),
+  ([.set 0 (.use (.const (.int (0))))],
+    .goto 31),
+  ([.set 12 (.bin .lt usize (.copy 4) (.const (.int (16))))],
+    .assert (.copy 12) true 7),
+  ([.set 50 (.field 1 131463), .set 51 (.elem 50 (.copy 4) 16), .set 11 (.load 51), .set 13 (.bin .eq usize (.const (.int (65536))) (.const (.int (0))))],
+    .assert (.copy 13) false 8),
+  ([.set 10 (.bin .div usize (.copy 11) (.const (.int (65536)))), .set 15 (.bin .lt usize (.copy 2) (.const (.int (16))))],
+    .assert (.copy 15) true 9),
+  ([.set 52 (.field 1 131463), .set 53 (.elem 52 (.copy 2) 16), .set 14 (.load 53), .set 18 (.bin .lt usize (.copy 4) (.const (.int (64))))],
+    .assert (.copy 18) true 10),
+  ([.set 17 (.bin .shl usize (.const (.int (1))) (.copy 4)), .set 16 (.bin .xor usize (.copy 17) (.const (.int (18446744073709551615)))), .set 19 (.bin .lt usize (.copy 2) (.const (.int (16))))],
+    .assert (.copy 19) true 11),
+  ([.set 54 (.bin .and usize (.copy 14) (.copy 16)), .set 55 (.field 1 131463), .set 56 (.elem 55 (.copy 2) 16), .store 56 (.copy 54), .set 22 (.ovf .mul usize (.copy 10) (.const (.int (32))))],
+    .assert (.fld 22 true) false 12),
+  ([.set 21 (.use (.fld 22 false)), .set 24 (.ovf .mul usize (.copy 4) (.const (.int (2))))],
+    .assert (.fld 24 true) false 13),
+  ([.set 23 (.use (.fld 24 false)), .set 25 (.ovf .add usize (.copy 21) (.copy 23))],
+    .assert (.fld 25 true) false 14),
+  ([.set 20 (.use (.fld 25 false)), .set 28 (.bin .lt usize (.copy 4) (.const (.int (64))))],
+    .assert (.copy 28) true 15),
+  ([.set 27 (.bin .shr usize (.copy 14) (.copy 4)), .set 26 (.bin .and usize (.copy 27) (.const (.int (1)))), .set 29 (.ovf .add usize (.copy 20) (.copy 26))],
+    .assert (.fld 29 true) false 16),
+  ([.set 0 (.use (.fld 29 false))],
+    .goto 31),
+  ([.set 31 (.bin .eq usize (.const (.int (16))) (.const (.int (0))))],
+    .assert (.copy 31) false 18),
+  ([.set 30 (.bin .rem usize (.copy 4) (.const (.int (16)))), .set 34 (.bin .lt usize (.copy 30) (.const (.int (16))))],
+    .assert (.copy 34) true 19),
+  ([.set 57 (.field 1 131125), .set 58 (.elem 57 (.copy 30) 16), .set 33 (.load 58), .set 32 (.bin .eq usize (.copy 33) (.const (.int (0))))],
+    .switch (.copy 32) [(0, 21)] (some 20)),
+  ([.set 0 (.use (.const (.int (4))))],
+    .goto 31),
+  ([.set 36 (.bin .lt usize (.copy 30) (.const (.int (16))))],
+    .assert (.copy 36) true 22),
+  ([.set 59 (.field 1 131463), .set 60 (.elem 59 (.copy 30) 16), .set 35 (.load 60), .set 39 (.bin .eq usize (.const (.int (65536))) (.const (.int (0))))],
+    .assert (.copy 39) false 23),
+  ([.set 38 (.bin .div usize (.copy 35) (.const (.int (65536)))), .set 41 (.bin .eq usize (.const (.int (16))) (.const (.int (0))))],
+    .assert (.copy 41) false 24),
+  ([.set 40 (.bin .div usize (.copy 4) (.const (.int (16)))), .set 37 (.bin .ne usize (.copy 38) (.copy 40))],
+    .switch (.copy 37) [(0, 26)] (some 25)),
+  ([.set 0 (.use (.const (.int (4))))],
+    .goto 31),
+  ([.set 43 (.bin .lt usize (.copy 2) (.const (.int (64))))],
+    .assert (.copy 43) true 27),
+  ([.set 42 (.bin .shl usize (.const (.int (1))) (.copy 2)), .set 44 (.bin .lt usize (.copy 30) (.const (.int (16))))],
+    .assert (.copy 44) true 28),
+  ([.set 61 (.bin .or usize (.copy 35) (.copy 42)), .set 62 (.field 1 131463), .set 63 (.elem 62 (.copy 30) 16), .store 63 (.copy 61), .set 47 (.ovf .add usize (.copy 30) (.const (.int (1))))],
+    .assert (.fld 47 true) false 29),
+  ([.set 46 (.use (.fld 47 false))],
+    .call "wake" [.copy 1, .copy 30, .copy 46] 45 none 30),
+  ([.set 0 (.use (.const (.int (0))))],
+    .goto 31),
   ([],
     .ret)]
 
@@ -893,21 +986,23 @@ def prog : MIR.Calls.Module := Process.prog ++ [
   ("sign", ⟨3, sign⟩),
   ("sender", ⟨2, sender⟩),
   ("knock", ⟨4, knock⟩),
-  ("aside", ⟨3, aside⟩)]
+  ("aside", ⟨3, aside⟩),
+  ("hail", ⟨4, hail⟩)]
 
 /-! ## Part 2. The kernel's state, and what each function should do -/
 /-- What the kernel has in addition to `St`: the process that is running (16 if none is), a word about each process (0 if there is none; whether it can run: `Fit`), the
     registers stored by the code that enters the kernel, the registers of the processes that are not running, 18 for
-    each, and how many frames each process has. -/
+    each, how many frames each process has, and a word for each number of a process, which stays when the process is over (`reborn`). -/
 structure Kt where
   cur : Nat
   ready : Nat → Nat
   frame : Nat → Nat
   regs : Nat → Nat
   held : Nat → Nat
+  name : Nat → Nat
 /-- its cells, in front of the memory `h` -/
 def ext (p : Nat) (K : Kt) (h : Heap Val) : Heap Val :=
-  pt (p + 131124) (.int K.cur) (arr (p + 131125) 16 (fun i => K.ready i) (arr (p + 131141) 18 (fun i => K.frame i) (arr (p + 131159) 288 (fun i => K.regs i) (arr (p + 131447) 16 (fun i => K.held i) h))))
+  pt (p + 131124) (.int K.cur) (arr (p + 131125) 16 (fun i => K.ready i) (arr (p + 131141) 18 (fun i => K.frame i) (arr (p + 131159) 288 (fun i => K.regs i) (arr (p + 131447) 16 (fun i => K.held i) (arr (p + 131463) 16 (fun i => K.name i) h)))))
 /-- all cells of a `Kernel` at address `p` -/
 def kcells (p : Nat) (b : Nat → Nat) (S : St) (K : Kt) : Heap Val := hu (cells p b S) (ext p K hempty)
 theorem kcells_eq (p b S K) : kcells p b S K = arr p 4 (fun i => b i) (arr (p + 4) 131072 (fun k => S.m k)
@@ -938,6 +1033,8 @@ structure KOk (S : St) (K : Kt) : Prop where
   word : ∀ q, q < 16 → K.ready q < 2 ^ 61 ∧ (K.ready q ≠ 0 → (K.ready q).testBit 0 = true)
   /-- the one that runs doesn't sleep -/
   up : K.cur < 16 → Fit (K.ready K.cur)
+  /-- whoever is there has a name -/
+  tag : ∀ q, q < 16 → K.name q < 2 ^ 64 ∧ (K.ready q ≠ 0 → 2 ^ 16 ≤ K.name q)
 def KI (p : Nat) (S : St) (K : Kt) (h : Heap Val) : Prop := ∃ h1, SI p S h1 ∧ h = hu h1 (ext p K hempty)
 
 /-- **Whose turn it is** after `me`: the next one that can run, in the order me + 1, ..., 15, 0, ..., me; 16 if there is none -/
@@ -948,8 +1045,35 @@ def Picked (ready : Nat → Nat) (me q : Nat) : Prop :=
 def Kt.resumed (K : Kt) (q : Nat) : Kt := if q = 16 then { K with cur := 16 } else { K with cur := q, frame := fun j => K.regs (q * 18 + j) }
 /-- what belongs in CR3 while `q` runs; 0 if the processor should halt -/
 def _root_.MIR.Calls.Paging.Process.St.cr3 (S : St) (q : Nat) : Nat := if q = 16 then 0 else S.root q + 4095
+/-! Bits 16 to 63 of the word in `name` say how many processes with this number there have been; that and the number are the **name** of the process that is there now, and no process has had it before.
+    Only the last name, with 2^48 - 1, is given again and again. Bit c, below 16, is set if process `c` has hailed this one, which is to call it by its name, since this one has asked who `c` is. -/
+/-- there is a new process with this number, and nobody has hailed it -/
+def reborn (w : Nat) : Nat := if w / 65536 < 281474976710655 then w / 65536 * 65536 + 65536 else w / 65536 * 65536
+/-- process `c` is over, or has been asked about: that it has hailed is forgotten -/
+def hushed (w c : Nat) : Nat := w &&& (2 ^ c ^^^ 18446744073709551615)
+/-- process `c` has hailed this one -/
+def hailed (w c : Nat) : Nat := w ||| 2 ^ c
+theorem hushed_lt {w c N : Nat} (h : w < N) : hushed w c < N := Nat.lt_of_le_of_lt Nat.and_le_left h
+theorem hailed_lt {w c : Nat} (h : w < 2 ^ 64) (l : c < 64) : hailed w c < 2 ^ 64 := Nat.or_lt_two_pow h (Nat.pow_lt_pow_right (by decide) l)
+theorem reborn_lt {w : Nat} (h : w < 2 ^ 64) : reborn w < 2 ^ 64 := by unfold reborn; split <;> omega
+theorem reborn_ge {w : Nat} : 2 ^ 16 ≤ reborn w := by unfold reborn; split <;> omega
+theorem age_bit {w w' : Nat} (h : ∀ j, 16 ≤ j → w.testBit j = w'.testBit j) : w / 65536 = w' / 65536 := by
+  rw [show w / 65536 = w >>> 16 from (Nat.shiftRight_eq_div_pow w 16).symm, show w' / 65536 = w' >>> 16 from (Nat.shiftRight_eq_div_pow w' 16).symm]
+  exact Nat.eq_of_testBit_eq fun j => by rw [Nat.testBit_shiftRight, Nat.testBit_shiftRight]; exact h _ (by omega)
+theorem mask16_bit {c j : Nat} (h : j < 64) : (2 ^ c ^^^ 18446744073709551615).testBit j = !decide (c = j) := by
+  rw [Nat.testBit_xor, Nat.testBit_two_pow, show 18446744073709551615 = 2 ^ 64 - 1 from rfl, Nat.testBit_two_pow_sub_one, decide_eq_true h, Bool.xor_true]
+/-- nobody's name changes when a call is noted or forgotten -/
+theorem hailed_age {w c : Nat} (l : c < 16) : hailed w c / 65536 = w / 65536 := age_bit fun j h => by
+  unfold hailed; rw [Nat.testBit_or, Nat.testBit_two_pow, decide_eq_false (by omega), Bool.or_false]
+theorem hushed_age {w c : Nat} (l : c < 16) (h : w < 2 ^ 64) : hushed w c / 65536 = w / 65536 := age_bit fun j g => by
+  unfold hushed; rw [Nat.testBit_and]
+  by_cases k : j < 64
+  · rw [mask16_bit k, decide_eq_false (by omega)]; simp
+  · rw [Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le h (Nat.pow_le_pow_right (by decide) (by omega)))]; rfl
+/-- **the name of process `q`**, if `g` are these words -/
+def nameOf (g : Nat → Nat) (q : Nat) : Nat := g q / 65536 * 16 + q
 /-- process `q` is started at `pc`; it can't run if `pc` is in the upper half of the addresses -/
-def Kt.started (K : Kt) (q pc : Nat) : Kt := { K with regs := put K.regs q 18 (fresh pc), ready := if pc < 2 ^ 47 then upd K.ready q 1 else K.ready }
+def Kt.started (K : Kt) (q pc : Nat) : Kt := { K with regs := put K.regs q 18 (fresh pc), ready := if pc < 2 ^ 47 then upd K.ready q 1 else K.ready, name := if pc < 2 ^ 47 then upd K.name q (reborn (K.name q)) else K.name }
 /-- the registers in `frame` become those of process `q` -/
 def Kt.saved (K : Kt) (q : Nat) : Kt := { K with regs := put K.regs q 18 K.frame }
 /-- ... with the answer `a` of a system call in the place of rax -/
@@ -1301,8 +1425,68 @@ theorem knocked_aside (N : Knocked f me nr x a f') : Aside f me nr x := by
   · exact .inr (.inr (.inl e))
   · exact .inr (.inr (.inr ⟨e, b⟩))
 end
+/-- **What the services 15 and 16 do** for process `me`, with `x` in rdi, the words `f` in `ready` and `g` in `name`: the answer `a`, and the words afterwards.
+    15: who is process `x`: 0 if nobody is there; else twice its name, and 1 more if it has hailed `me` since `me` has asked this; that is forgotten then.
+    16: `me` hails the process with the name `x`, and wakes it, or leaves it a note: 0; 4 if nobody has this name -/
+def Naming (f g : Nat → Nat) (me nr x a : Nat) (f' g' : Nat → Nat) : Prop :=
+  nr = 15 ∧ ¬ (x < 16 ∧ f x ≠ 0) ∧ a = 0 ∧ f' = f ∧ g' = g ∨
+  nr = 15 ∧ (x < 16 ∧ f x ≠ 0) ∧ a = nameOf g x * 2 + (if (g me).testBit x then 1 else 0) ∧ f' = f ∧ g' = upd g me (hushed (g me) x) ∨
+  nr = 16 ∧ ¬ (f (x % 16) ≠ 0 ∧ nameOf g (x % 16) = x) ∧ a = 4 ∧ f' = f ∧ g' = g ∨
+  nr = 16 ∧ (f (x % 16) ≠ 0 ∧ nameOf g (x % 16) = x) ∧ a = 0 ∧ f' = upd f (x % 16) (rung (f (x % 16))) ∧ g' = upd g (x % 16) (hailed (g (x % 16)) me)
+section
+variable {f f' g g' : Nat → Nat} {me nr x a q : Nat}
+/-- the words in `ready`: only the process that is hailed wakes, or finds a note -/
+theorem naming_ready (N : Naming f g me nr x a f' g') : f' q = f q ∨ nr = 16 ∧ a = 0 ∧ q = x % 16 ∧ f' q = rung (f q) := by
+  rcases N with ⟨_, _, _, rfl, _⟩ | ⟨_, _, _, rfl, _⟩ | ⟨_, _, _, rfl, _⟩ | ⟨e, _, e', rfl, _⟩
+  iterate 3 exact .inl rfl
+  unfold upd; split
+  · rename_i h; subst h; exact .inr ⟨e, e', rfl, rfl⟩
+  · exact .inl rfl
+theorem naming_nr (N : Naming f g me nr x a f' g') : nr = 15 ∨ nr = 16 := by
+  rcases N with ⟨e, _⟩ | ⟨e, _⟩ | ⟨e, _⟩ | ⟨e, _⟩
+  · exact .inl e
+  · exact .inl e
+  · exact .inr e
+  · exact .inr e
+theorem naming_ne (N : Naming f g me nr x a f' g') (o : f q ≠ 0 → (f q).testBit 0 = true) : f' q ≠ 0 ↔ f q ≠ 0 := by
+  rcases naming_ready (q := q) N with e | ⟨_, _, _, e⟩ <;> rw [e]
+  exact rung_ne o
+theorem naming_lt (N : Naming f g me nr x a f' g') (h : f q < 2 ^ 61) : f' q < 2 ^ 61 := by
+  rcases naming_ready (q := q) N with e | ⟨_, _, _, e⟩ <;> rw [e]
+  · exact h
+  · exact rung_lt h
+theorem naming_fit (N : Naming f g me nr x a f' g') (h : Fit (f q)) : Fit (f' q) := by
+  rcases naming_ready (q := q) N with e | ⟨_, _, _, e⟩ <;> rw [e]
+  · exact h
+  · exact rung_fit h.1
+theorem naming_low (N : Naming f g me nr x a f' g') {j : Nat} (h : j < 33) : (f' q).testBit j = (f q).testBit j := by
+  rcases naming_ready (q := q) N with e | ⟨_, _, _, e⟩ <;> rw [e]
+  exact rung_low h
+theorem naming_high (N : Naming f g me nr x a f' g') {j : Nat} (h : 35 ≤ j) (l : j < 64) : (f' q).testBit j = (f q).testBit j := by
+  rcases naming_ready (q := q) N with e | ⟨_, _, _, e⟩ <;> rw [e]
+  exact rung_top h l
+/-- **who a process is doesn't change** by these services, and the words in `name` stay small -/
+theorem naming_name (N : Naming f g me nr x a f' g') (hm : me < 16) (l : q < 16) (h : ∀ q, q < 16 → g q < 2 ^ 64) : g' q < 2 ^ 64 ∧ g' q / 65536 = g q / 65536 := by
+  rcases N with ⟨_, _, _, _, rfl⟩ | ⟨_, z, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩
+  · exact ⟨h q l, rfl⟩
+  · unfold upd; split
+    · rename_i e; subst e; exact ⟨hushed_lt (h _ l), hushed_age z.1 (h _ l)⟩
+    · exact ⟨h q l, rfl⟩
+  · exact ⟨h q l, rfl⟩
+  · unfold upd; split
+    · rename_i e; subst e; exact ⟨hailed_lt (h _ l) (by omega), hailed_age hm⟩
+    · exact ⟨h q l, rfl⟩
+/-- a name is small -/
+theorem name_lt {q : Nat} (h : g q < 2 ^ 64) (l : q < 16) : nameOf g q < 2 ^ 52 := by unfold nameOf; omega
+theorem naming_le (N : Naming f g me nr x a f' g') (h : ∀ q, q < 16 → g q < 2 ^ 64) : a < 100 ∨ nr = 15 ∧ a < 2 ^ 54 := by
+  rcases N with ⟨_, _, rfl, _⟩ | ⟨e, l, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
+  · exact .inl (by decide)
+  · have := name_lt (h x l.1) l.1; exact .inr ⟨e, by split <;> omega⟩
+  · exact .inl (by decide)
+  · exact .inl (by decide)
+end
 /-- process `c` is over: every word is brought up to date -/
-def Kt.left (K : Kt) (c : Nat) : Kt := { K with ready := fun q => lost (K.ready q) c }
+def Kt.left (K : Kt) (c : Nat) : Kt := { K with ready := fun q => lost (K.ready q) c, name := fun q => hushed (K.name q) c }
 /-- process `q` has started process `c` -/
 def Kt.adopted (K : Kt) (q c : Nat) : Kt := { K with ready := upd K.ready q (gained (K.ready q) c) }
 /-- process `q` has got the answer `a` of service 9 -/
@@ -1313,8 +1497,10 @@ def Kt.roused (K : Kt) (a b : Nat) : Kt := { K with ready := fun q => if a ≤ q
 def Kt.signed (K : Kt) (q c : Nat) : Kt := { K with ready := upd K.ready q (sealed (K.ready q) c) }
 /-- all words are small -/
 def Small (K : Kt) : Prop := ∀ q, q < 16 → K.ready q < 2 ^ 61
+/-- and so are those in `name` -/
+def Tags (K : Kt) : Prop := ∀ q, q < 16 → K.name q < 2 ^ 64
 /-- the program that was running is over; then nobody sleeps any longer -/
-def Kt.over (K : Kt) : Kt := { K.saved K.cur with ready := fun q => if 0 ≤ q ∧ q < 16 then rung (lost (upd K.ready K.cur 0 q) K.cur) else lost (upd K.ready K.cur 0 q) K.cur, held := upd K.held K.cur 0 }
+def Kt.over (K : Kt) : Kt := { K.saved K.cur with ready := fun q => if 0 ≤ q ∧ q < 16 then rung (lost (upd K.ready K.cur 0 q) K.cur) else lost (upd K.ready K.cur 0 q) K.cur, held := upd K.held K.cur 0, name := fun q => hushed (K.name q) K.cur }
 /-- **What ends a program**: something that it did wrong, an address in the upper half where it would go on, or its own wish: system call 6.  `r` are its registers. -/
 def Ended (why : Nat) (r : Nat → Nat) : Prop := (2 ≤ why ∧ why ≠ 3) ∨ 2 ^ 47 ≤ r 16 ∨ why = 0 ∧ r 0 = 6
 /-- **a message has been sent, or the attempt has closed the window**: service 3 with the answer `a` -/
@@ -1323,14 +1509,14 @@ instance (nr a) : Decidable (Shut nr a) := inferInstanceAs (Decidable (_ ∧ _))
 /-- **a program has opened its window**: service 2 with the answer 0 -/
 def Unshut (nr a : Nat) : Prop := nr = 2 ∧ a = 0
 instance (nr a) : Decidable (Unshut nr a) := inferInstanceAs (Decidable (_ ∧ _))
-/-- **what a system call does to the words about the processes**, if it is none of 0, 6 and 9 to 14 and no message that is refused (`Barred`): service `nr` for process `me`, with the answer `a` and `x` in rdi.  Whoever gets a message wakes, and finds who has sent it; for the
+/-- **what a system call does to the words about the processes**, if it is none of 0, 6 and 9 to 16 and no message that is refused (`Barred`): service `nr` for process `me`, with the answer `a` and `x` in rdi.  Whoever gets a message wakes, and finds who has sent it; for the
     one that opens its window it isn't known yet who will use it -/
 def posted (f : Nat → Nat) (me nr a x q : Nat) : Nat := if Shut nr a ∧ q = x then sealed (rung (f q)) me else if Unshut nr a ∧ q = me then sealed (f q) 16 else f q
 def Kt.posted (K : Kt) (nr a x : Nat) : Kt := { K with ready := Trap.posted K.ready K.cur nr a x }
 /-- **What is done for the program that was interrupted**, `K.cur`: a system call, unless it asks for more than its share (`Answered`), or nothing, or its end, or an answer about those that it has started (`News`), or it sleeps (`Napped`); if the port has interrupted it, everybody who sleeps wakes;
-    or it learns who has used its window (`author`); or it knocks at another one, or learns who has knocked, or says who may use its window, or its message is refused because the receiver has said that (`Knocked`) -/
+    or it learns who has used its window (`author`); or it knocks at another one, or learns who has knocked, or says who may use its window, or its message is refused because the receiver has said that (`Knocked`); or it asks who another one is, or hails one by its name (`Naming`) -/
 def Handled (S : St) (K : Kt) (why : Nat) (S' : St) (K' : Kt) : Prop :=
-  (why = 0 ∧ K.frame 0 ≠ 6 ∧ K.frame 0 ≠ 9 ∧ K.frame 0 ≠ 10 ∧ K.frame 0 ≠ 11 ∧ ¬ Aside K.ready K.cur (K.frame 0) (K.frame 5)) ∧ K.frame 16 < 2 ^ 47 ∧ (∃ a : Nat, a < 100 ∧ Answered S K.held K.cur (K.frame 0) (K.frame 5) (K.frame 4) (K.frame 3) a S' ∧
+  (why = 0 ∧ K.frame 0 ≠ 6 ∧ K.frame 0 ≠ 9 ∧ K.frame 0 ≠ 10 ∧ K.frame 0 ≠ 11 ∧ ¬ Aside K.ready K.cur (K.frame 0) (K.frame 5) ∧ K.frame 0 ≠ 15 ∧ K.frame 0 ≠ 16) ∧ K.frame 16 < 2 ^ 47 ∧ (∃ a : Nat, a < 100 ∧ Answered S K.held K.cur (K.frame 0) (K.frame 5) (K.frame 4) (K.frame 3) a S' ∧
     K' = if K.frame 0 = 0 ∧ a < 16 then (((K.counted S').answered a).started a (K.frame 5)).adopted K.cur a
       else ((K.counted S').answered a).posted (K.frame 0) a (K.frame 5)) ∨
   why = 1 ∧ K.frame 16 < 2 ^ 47 ∧ S' = S ∧ K' = K.saved K.cur ∨
@@ -1339,7 +1525,8 @@ def Handled (S : St) (K : Kt) (why : Nat) (S' : St) (K' : Kt) : Prop :=
   (why = 0 ∧ K.frame 0 = 10) ∧ K.frame 16 < 2 ^ 47 ∧ S' = S ∧ (∃ (a : Nat) (f : Nat → Nat), Napped K.ready K.cur a f ∧ K' = ({ K with ready := f } : Kt).answered a) ∨
   why = 3 ∧ K.frame 16 < 2 ^ 47 ∧ S' = S ∧ K' = (K.saved K.cur).roused 0 16 ∨
   (why = 0 ∧ K.frame 0 = 11) ∧ K.frame 16 < 2 ^ 47 ∧ S' = S ∧ K' = K.answered (author (K.ready K.cur)) ∨
-  (why = 0 ∧ Aside K.ready K.cur (K.frame 0) (K.frame 5)) ∧ K.frame 16 < 2 ^ 47 ∧ S' = S ∧ (∃ (a : Nat) (f : Nat → Nat), Knocked K.ready K.cur (K.frame 0) (K.frame 5) a f ∧ K' = ({ K with ready := f } : Kt).answered a)
+  (why = 0 ∧ Aside K.ready K.cur (K.frame 0) (K.frame 5)) ∧ K.frame 16 < 2 ^ 47 ∧ S' = S ∧ (∃ (a : Nat) (f : Nat → Nat), Knocked K.ready K.cur (K.frame 0) (K.frame 5) a f ∧ K' = ({ K with ready := f } : Kt).answered a) ∨
+  (why = 0 ∧ (K.frame 0 = 15 ∨ K.frame 0 = 16)) ∧ K.frame 16 < 2 ^ 47 ∧ S' = S ∧ (∃ (a : Nat) (f g : Nat → Nat), Naming K.ready K.name K.cur (K.frame 0) (K.frame 5) a f g ∧ K' = ({ K with ready := f, name := g } : Kt).answered a)
 /-- **`trap`** -/
 def Trapped (S : St) (K : Kt) (why : Nat) (r : Nat) (S' : St) (K' : Kt) : Prop :=
   ∃ K1 q, Handled S K why S' K1 ∧ Picked K1.ready K.cur q ∧ K' = K1.resumed q ∧ r = S'.cr3 q
@@ -1362,7 +1549,7 @@ theorem asked_dozes {why : Nat} {r : Nat → Nat} (h : Dozes why r) : asked why 
   have := h.2.1
   unfold asked; rw [if_neg (by omega), if_neg (fun g : Asks why r => by have := g.2.1; omega)]
 /-- the image: the program of the first process, 16 pages.  It is the last part of the kernel's structure, but only `boot` uses it -/
-def image (p : Nat) (img : Nat → Nat) : Heap Val := arr (p + 131463) 8192 (fun i => img i) hempty
+def image (p : Nat) (img : Nat → Nat) : Heap Val := arr (p + 131479) 8192 (fun i => img i) hempty
 /-- in the new address space with top table `f` there are the first `j` pages of the image, from `pc` on, for reading and executing, and nothing else -/
 def Unpacked (m : Nat → Nat) (f pc : Nat) (img : Nat → Nat) (j : Nat) : Prop := ∀ X va a, uread (phys X m) (f + 4096) va a =
   if pc / 4096 ≤ va / 4096 ∧ va / 4096 < pc / 4096 + j ∧ a ≠ .write then some (img ((va / 4096 - pc / 4096) * 512 + va % 4096 / 8)) else none
@@ -1400,13 +1587,14 @@ inductive Aux
   | sender (p : Nat) (K : Kt) (q : Nat) (w : List Ev)
   | knock (p : Nat) (K : Kt) (q nr x : Nat) (w : List Ev)
   | aside (p : Nat) (K : Kt) (q nr : Nat) (w : List Ev)
+  | hail (p : Nat) (K : Kt) (q nr x : Nat) (w : List Ev)
 def spec : ASpec where
   G _ := Aux
   pre x vs h w := match x.2 with
     | .lib y => (Process.prog.lookup x.1).isSome ∧ Process.spec.pre ⟨x.1, y⟩ vs h w
     | .save p K q w0 => x.1 = "save" ∧ vs = [.ptr p, .int q] ∧ h = ext p K hempty ∧ w = w0 ∧ q < 16
     | .load p K q w0 => x.1 = "load" ∧ vs = [.ptr p, .int q] ∧ h = ext p K hempty ∧ w = w0 ∧ q < 16
-    | .start p K q pc w0 => x.1 = "start" ∧ vs = [.ptr p, .int q, .int pc] ∧ h = ext p K hempty ∧ w = w0 ∧ q < 16
+    | .start p K q pc w0 => x.1 = "start" ∧ vs = [.ptr p, .int q, .int pc] ∧ h = ext p K hempty ∧ w = w0 ∧ q < 16 ∧ Tags K
     | .pick p K q w0 => x.1 = "pick" ∧ vs = [.ptr p, .int q] ∧ h = ext p K hempty ∧ w = w0 ∧ q < 16 ∧ Small K
     | .resume p S K q w0 => x.1 = "resume" ∧ vs = [.ptr p, .int q] ∧ KI p S K h ∧ w = w0 ∧ (q = 16 ∨ S.live q)
     | .inuse p S K w0 => x.1 = "in_use" ∧ vs = [.ptr p] ∧ KI p S K h ∧ w = w0
@@ -1419,18 +1607,19 @@ def spec : ASpec where
         f < 256 ∧ j < 16 ∧ p + 131076 ≤ q ∧ (∀ i, i < 8192 → img i < 2 ^ 64) ∧ ∃ R, own f = some R ∧ R.l = 0
     | .unpack p S K img q va j w0 => x.1 = "unpack" ∧ vs = [.ptr p, .int q, .int va, .int j] ∧ (∃ h1, KI p S K h1 ∧ h = hu h1 (image p img)) ∧ w = w0 ∧
         S.live q ∧ usize.In va ∧ j < 16 ∧ ∀ i, i < 8192 → img i < 2 ^ 64
-    | .boot p S K img pc w0 => x.1 = "boot" ∧ vs = [.ptr p, .int pc] ∧ (∃ h1, KI p S K h1 ∧ h = hu h1 (image p img)) ∧ w = w0 ∧ usize.In pc ∧ ∀ i, i < 8192 → img i < 2 ^ 64
+    | .boot p S K img pc w0 => x.1 = "boot" ∧ vs = [.ptr p, .int pc] ∧ (∃ h1, KI p S K h1 ∧ h = hu h1 (image p img)) ∧ w = w0 ∧ usize.In pc ∧ (∀ i, i < 8192 → img i < 2 ^ 64) ∧ Tags K
     | .console p K why w0 => x.1 = "console" ∧ vs = [.ptr p, .int why] ∧ h = ext p K hempty ∧ w = w0 ∧ (∀ i, i < 18 → K.frame i < 2 ^ 64) ∧ Small K ∧ (K.cur < 16 → Fit (K.ready K.cur))
     | .hear p K v w0 => x.1 = "hear" ∧ vs = [.ptr p, .int v] ∧ h = ext p K hempty ∧ w = w0
-    | .leave p K c w0 => x.1 = "leave" ∧ vs = [.ptr p, .int c] ∧ h = ext p K hempty ∧ w = w0 ∧ c < 16 ∧ Small K
+    | .leave p K c w0 => x.1 = "leave" ∧ vs = [.ptr p, .int c] ∧ h = ext p K hempty ∧ w = w0 ∧ c < 16 ∧ Small K ∧ Tags K
     | .adopt p K q c w0 => x.1 = "adopt" ∧ vs = [.ptr p, .int q, .int c] ∧ h = ext p K hempty ∧ w = w0 ∧ q < 16 ∧ c < 16 ∧ Small K
     | .ended p K q w0 => x.1 = "ended" ∧ vs = [.ptr p, .int q] ∧ h = ext p K hempty ∧ w = w0 ∧ q < 16 ∧ Small K
     | .wake p K a b w0 => x.1 = "wake" ∧ vs = [.ptr p, .int a, .int b] ∧ h = ext p K hempty ∧ w = w0 ∧ a ≤ b ∧ b ≤ 16 ∧ Small K
     | .nap p K q w0 => x.1 = "nap" ∧ vs = [.ptr p, .int q] ∧ h = ext p K hempty ∧ w = w0 ∧ q < 16 ∧ Small K ∧ Fit (K.ready q)
     | .sign p K q c w0 => x.1 = "sign" ∧ vs = [.ptr p, .int q, .int c] ∧ h = ext p K hempty ∧ w = w0 ∧ q < 16 ∧ c ≤ 16 ∧ Small K
     | .sender p K q w0 => x.1 = "sender" ∧ vs = [.ptr p, .int q] ∧ h = ext p K hempty ∧ w = w0 ∧ q < 16 ∧ Small K
-    | .knock p K q nr x' w0 => x.1 = "knock" ∧ vs = [.ptr p, .int q, .int nr, .int x'] ∧ h = ext p K hempty ∧ w = w0 ∧ q < 16 ∧ x' < 2 ^ 64 ∧ Aside K.ready q nr x' ∧ Small K
+    | .knock p K q nr x' w0 => x.1 = "knock" ∧ vs = [.ptr p, .int q, .int nr, .int x'] ∧ h = ext p K hempty ∧ w = w0 ∧ q < 16 ∧ x' < 2 ^ 64 ∧ (Aside K.ready q nr x' ∨ nr = 15 ∨ nr = 16) ∧ Small K ∧ Tags K
     | .aside p K q nr w0 => x.1 = "aside" ∧ vs = [.ptr p, .int q, .int nr] ∧ h = ext p K hempty ∧ w = w0 ∧ q < 16 ∧ (∀ i, i < 18 → K.frame i < 2 ^ 64) ∧ Small K
+    | .hail p K q nr x' w0 => x.1 = "hail" ∧ vs = [.ptr p, .int q, .int nr, .int x'] ∧ h = ext p K hempty ∧ w = w0 ∧ q < 16 ∧ x' < 2 ^ 64 ∧ (nr = 15 ∨ nr = 16) ∧ Small K ∧ Tags K
   post x r h w := match x.2 with
     | .lib y => Process.spec.post ⟨x.1, y⟩ r h w
     | .save p K q w0 => w = w0 ∧ h = ext p (K.saved q) hempty
@@ -1456,8 +1645,9 @@ def spec : ASpec where
     | .nap p K q w0 => w = w0 ∧ ∃ (a : Nat) (f : Nat → Nat), r = .int a ∧ Napped K.ready q a f ∧ h = ext p { K with ready := f } hempty
     | .sign p K q c w0 => w = w0 ∧ h = ext p (K.signed q c) hempty
     | .sender p K q w0 => w = w0 ∧ h = ext p K hempty ∧ r = .int (author (K.ready q))
-    | .knock p K q nr x' w0 => w = w0 ∧ ∃ (a : Nat) (f : Nat → Nat), r = .int a ∧ Knocked K.ready q nr x' a f ∧ h = ext p { K with ready := f } hempty
-    | .aside p K q nr w0 => w = w0 ∧ h = ext p K hempty ∧ ∃ c : Bool, r = .bool c ∧ (c = true ↔ Aside K.ready q nr (K.frame 5))
+    | .knock p K q nr x' w0 => w = w0 ∧ ∃ (a : Nat) (f g : Nat → Nat), r = .int a ∧ (Knocked K.ready q nr x' a f ∧ g = K.name ∨ Naming K.ready K.name q nr x' a f g) ∧ h = ext p { K with ready := f, name := g } hempty
+    | .aside p K q nr w0 => w = w0 ∧ h = ext p K hempty ∧ ∃ c : Bool, r = .bool c ∧ (c = true ↔ Aside K.ready q nr (K.frame 5) ∨ nr = 15 ∨ nr = 16)
+    | .hail p K q nr x' w0 => w = w0 ∧ ∃ (a : Nat) (f g : Nat → Nat), r = .int a ∧ Naming K.ready K.name q nr x' a f g ∧ h = ext p { K with ready := f, name := g } hempty
   mp x := match x.2 with
     | .lib y => Process.spec.mp ⟨x.1, y⟩
     | _ => False
@@ -1468,7 +1658,7 @@ def spec : ASpec where
     | .load p K q w0, 1 => some fun h s w => x.1 = "load" ∧ ∃ i : Nat, Has s [(1, .ptr p), (2, .int q), (3, .int i)] ∧ i ≤ 18 ∧ q < 16 ∧
         h = ext p { K with frame := fun j => if j < i then K.regs (q * 18 + j) else K.frame j } hempty ∧ w = w0
     | .start p K q pc w0, 1 => some fun h s w => x.1 = "start" ∧ ∃ i : Nat, Has s [(1, .ptr p), (2, .int q), (3, .int pc), (4, .int i)] ∧ i ≤ 18 ∧ q < 16 ∧
-        h = ext p { K with regs := put K.regs q i fun _ => 0 } hempty ∧ w = w0
+        h = ext p { K with regs := put K.regs q i fun _ => 0 } hempty ∧ w = w0 ∧ Tags K
     | .pick p K q w0, 1 => some fun h s w => x.1 = "pick" ∧ ∃ i : Nat, Has s [(1, .ptr p), (2, .int q), (3, .int i)] ∧ 1 ≤ i ∧ i ≤ 17 ∧ q < 16 ∧ Small K ∧
         (∀ e, 1 ≤ e → e < i → ¬ Fit (K.ready ((q + e) % 16))) ∧ h = ext p K hempty ∧ w = w0
     | .inuse p S K w0, 1 => some fun h s w => x.1 = "in_use" ∧ ∃ i : Nat, Has s [(1, .ptr p), (2, .int (used S.own i)), (3, .int i)] ∧ i ≤ 256 ∧ KI p S K h ∧ w = w0
@@ -1479,9 +1669,9 @@ def spec : ASpec where
           PI p own (pasted m f i fun i => img (j * 512 + i)) none (mem p b (pasted m f i fun i => img (j * 512 + i)))) ∧ w = w0 ∧
         f < 256 ∧ j < 16 ∧ p + 131076 ≤ q ∧ (∀ i, i < 8192 → img i < 2 ^ 64) ∧ ∃ R, own f = some R ∧ R.l = 0
     | .boot p S K img pc w0, 7 => some fun h s w => x.1 = "boot" ∧ ∃ (j i : Nat) (S' : St), Has s [(1, .ptr p), (2, .int pc), (7, .int i), (10, .int j)] ∧ j ≤ 16 ∧
-        (∃ h1, KI p S' K h1 ∧ h = hu h1 (image p img)) ∧ w = w0 ∧ pc < 2 ^ 47 ∧ (∀ i, i < 8192 → img i < 2 ^ 64) ∧ Booting S pc img i j S'
+        (∃ h1, KI p S' K h1 ∧ h = hu h1 (image p img)) ∧ w = w0 ∧ pc < 2 ^ 47 ∧ (∀ i, i < 8192 → img i < 2 ^ 64) ∧ Booting S pc img i j S' ∧ Tags K
     | .leave p K c w0, 1 => some fun h s w => x.1 = "leave" ∧ ∃ i : Nat, Has s [(1, .ptr p), (2, .int c), (3, .int i)] ∧ i ≤ 16 ∧ c < 16 ∧ Small K ∧
-        h = ext p { K with ready := fun q => if q < i then lost (K.ready q) c else K.ready q } hempty ∧ w = w0
+        h = ext p { K with ready := fun q => if q < i then lost (K.ready q) c else K.ready q, name := fun q => if q < i then hushed (K.name q) c else K.name q } hempty ∧ w = w0 ∧ Tags K
     | .ended p K q w0, 2 => some fun h s w => x.1 = "ended" ∧ ∃ i : Nat, Has s [(1, .ptr p), (2, .int q), (3, .int (K.ready q)), (5, .int i)] ∧ i ≤ 16 ∧ q < 16 ∧ Small K ∧
         (∀ e, e < i → (K.ready q).testBit (e + 17) = false) ∧ h = ext p K hempty ∧ w = w0
     | .wake p K a b w0, 1 => some fun h s w => x.1 = "wake" ∧ ∃ i : Nat, Has s [(1, .ptr p), (3, .int b), (4, .int i)] ∧ a ≤ i ∧ i ≤ b ∧ b ≤ 16 ∧ Small K ∧
@@ -1552,17 +1742,18 @@ theorem load_loop (N p K) (q : Nat) (w) (i : Nat) (s) (k : Has s [(1, .ptr p), (
       by_cases d : j < i
       · rw [if_pos d]; exact (if_pos (by omega)).symm
       · rw [if_neg d]; exact (if_neg (by omega)).symm
-theorem start_ok (p K q pc w) (hq : q < 16) : condAt prog spec ⟨"start", .start p K q pc w⟩ 60 0 (ext p K hempty) (argL [.ptr p, .int q, .int pc]) w := by
+theorem start_ok (p K q pc w) (hq : q < 16) (tg : Tags K) : condAt prog spec ⟨"start", .start p K q pc w⟩ 60 0 (ext p K hempty) (argL [.ptr p, .int q, .int pc]) w := by
   mir_run
-  exact ⟨rfl, 0, ⟨rfl, rfl, rfl, rfl, trivial⟩, by omega, hq, by rw [put_zero], rfl⟩
+  exact ⟨rfl, 0, ⟨rfl, rfl, rfl, rfl, trivial⟩, by omega, hq, by rw [put_zero], rfl, tg⟩
 set_option maxRecDepth 20000 in
-theorem start_loop (N p K) (q pc : Nat) (w) (i : Nat) (s) (k : Has s [(1, .ptr p), (2, .int q), (3, .int pc), (4, .int i)]) (hi : i ≤ 18) (hq : q < 16) (hN : 18 - i ≤ N) :
+theorem start_loop (N p K) (q pc : Nat) (w) (i : Nat) (s) (k : Has s [(1, .ptr p), (2, .int q), (3, .int pc), (4, .int i)]) (hi : i ≤ 18) (hq : q < 16) (tg : Tags K) (hN : 18 - i ≤ N) :
     body prog (spec.below todo N) ⟨"start", .start p K q pc w⟩ 60 1 (ext p { K with regs := put K.regs q i fun _ => 0 } hempty) s w := by
+  have g1 : usize.In (K.name q : Int) := by have := tg q hq; mir_arith
   unfold ext
   mir_loop k
   all_goals try (exfalso; mir_arith; done)
   rotate_right 1
-  · refine ⟨⟨rfl, i + 1, ⟨rfl, rfl, rfl, rfl, trivial⟩, by omega, hq, ?_, rfl⟩, show 18 - (i + 1) < N by omega⟩
+  · refine ⟨⟨rfl, i + 1, ⟨rfl, rfl, rfl, rfl, trivial⟩, by omega, hq, ?_, rfl, tg⟩, show 18 - (i + 1) < N by omega⟩
     rw [show ((q : Int) * 18 + i).toNat = q * 18 + i by omega, show (0 : Int) = ((0 : Nat) : Int) from rfl, upd_cast, put_succ rfl]; rfl
   -- the registers are done; the process can run if `pc` is an address in the lower half
   all_goals
@@ -1578,10 +1769,17 @@ theorem start_loop (N p K) (q pc : Nat) (w) (i : Nat) (s) (k : Has s [(1, .ptr p
      try rw [show (1 : Int) = ((1 : Nat) : Int) from rfl, upd_cast]
      refine ⟨rfl, ?_⟩
      unfold Kt.started ext)
-  · rw [if_neg (by omega)]
+  · rw [if_neg (by omega), if_neg (by omega)]
     exact congrArg (pt _ _) (congrArg (arr _ _ _) (congrArg (arr _ _ _) (arr_congr fun j l => congrArg Int.ofNat (e j l))))
-  · rw [if_pos (by omega)]
-    exact congrArg (pt _ _) (congrArg (arr _ _ _) (congrArg (arr _ _ _) (arr_congr fun j l => congrArg Int.ofNat (e j l))))
+  all_goals
+    (rw [if_pos (by omega), if_pos (by omega)]
+     refine congrArg (pt _ _) (congrArg (arr _ _ _) (congrArg (arr _ _ _) ?_))
+     refine (arr_congr fun j l => congrArg Int.ofNat (e j l)).trans ?_
+     refine congrArg (arr _ _ _) (congrArg (arr _ _ _) (arr_congr fun j _ => ?_))
+     unfold upd reborn
+     by_cases c : j = q
+     · subst c; simp only [↓reduceIte]; split <;> omega
+     · simp only [if_neg c])
 theorem word_pat {n : Nat} (h : n < 2 ^ 64) : usize.pat (n : Int) = n := (pat_cast (sg := false) (b := 64)).trans (Nat.mod_eq_of_lt h)
 theorem word_wrap {n : Nat} (h : n < 2 ^ 64) : usize.wrap (n : Int) = n := wrap_nat (b := 64) h
 theorem word_and {n k : Nat} (h : n < 2 ^ 61) : usize.wrap ((usize.pat (n : Int) &&& k : Nat) : Int) = (n &&& k : Nat) := by
@@ -1636,9 +1834,19 @@ theorem word_bit {n k : Nat} (h : n < 2 ^ 61) : (usize.pat ((n : Int) >>> k) : I
   omega
 theorem word_mask {k : Nat} (h : k < 64) : usize.pat ((2 ^ k ^^^ 18446744073709551615 : Nat) : Int) = 2 ^ k ^^^ 18446744073709551615 :=
   word_pat (Nat.xor_lt_two_pow (Nat.pow_lt_pow_right (by decide) h) (by decide))
-theorem leave_ok (p K c w) (lc : c < 16) (sm : Small K) : condAt prog spec ⟨"leave", .leave p K c w⟩ 60 0 (ext p K hempty) (argL [.ptr p, .int c]) w := by
+theorem leave_ok (p K c w) (lc : c < 16) (sm : Small K) (tg : Tags K) : condAt prog spec ⟨"leave", .leave p K c w⟩ 60 0 (ext p K hempty) (argL [.ptr p, .int c]) w := by
   mir_run
-  exact ⟨rfl, 0, ⟨rfl, rfl, rfl, trivial⟩, by omega, lc, sm, rfl, rfl⟩
+  exact ⟨rfl, 0, ⟨rfl, rfl, rfl, trivial⟩, by omega, lc, sm, rfl, rfl, tg⟩
+theorem hush_succ {f : Nat → Nat} {c i : Nat} : upd (fun q => if q < i then hushed (f q) c else f q) i (hushed (f i) c) = fun q => if q < i + 1 then hushed (f q) c else f q := funext fun q => by
+  unfold upd; dsimp only
+  by_cases e : q = i
+  · subst e; rw [if_pos rfl, if_pos (by omega)]
+  · rw [if_neg e]
+    by_cases l : q < i
+    · rw [if_pos l, if_pos (by omega)]
+    · rw [if_neg l, if_neg (by omega)]
+theorem hush_word {w c : Nat} (h : w < 2 ^ 64) (l : c < 64) : usize.wrap ((usize.pat (w : Int) &&& usize.pat ((2 ^ c ^^^ 18446744073709551615 : Nat) : Int) : Nat) : Int) = (hushed w c : Nat) := by
+  rw [word_pat h, word_mask l]; exact word_wrap (hushed_lt h)
 /-- one more word -/
 theorem left_succ {f : Nat → Nat} {c i v : Nat} (h : v = lost (f i) c) : upd (fun q => if q < i then lost (f q) c else f q) i v = fun q => if q < i + 1 then lost (f q) c else f q := funext fun q => by
   subst h
@@ -1656,24 +1864,28 @@ theorem left_same {f : Nat → Nat} {c i : Nat} (h : f i = lost (f i) c) : (fun 
   · subst e; rw [if_pos rfl, if_neg (Nat.lt_irrefl _)]
   · rw [if_neg e]
 set_option maxRecDepth 20000 in
-theorem leave_loop (N p K) (c : Nat) (w) (i : Nat) (s) (k : Has s [(1, .ptr p), (2, .int c), (3, .int i)]) (hi : i ≤ 16) (lc : c < 16) (sm : Small K) (hN : 16 - i ≤ N) :
-    body prog (spec.below todo N) ⟨"leave", .leave p K c w⟩ 60 1 (ext p { K with ready := fun q => if q < i then lost (K.ready q) c else K.ready q } hempty) s w := by
+theorem leave_loop (N p K) (c : Nat) (w) (i : Nat) (s) (k : Has s [(1, .ptr p), (2, .int c), (3, .int i)]) (hi : i ≤ 16) (lc : c < 16) (sm : Small K) (tg : Tags K) (hN : 16 - i ≤ N) :
+    body prog (spec.below todo N) ⟨"leave", .leave p K c w⟩ 60 1
+      (ext p { K with ready := fun q => if q < i then lost (K.ready q) c else K.ready q, name := fun q => if q < i then hushed (K.name q) c else K.name q } hempty) s w := by
   unfold ext
   mir_loop k
   all_goals try (exfalso; mir_arith; done)
   · obtain rfl : i = 16 := by omega
-    refine ⟨rfl, congrArg (pt _ _) (arr_congr fun j l => ?_)⟩
-    exact congrArg Int.ofNat (if_pos l)
+    refine ⟨rfl, congrArg (pt _ _) ((arr_congr fun j l => congrArg Int.ofNat (if_pos l)).trans ?_)⟩
+    exact congrArg (arr _ _ _) (congrArg (arr _ _ _) (congrArg (arr _ _ _) (congrArg (arr _ _ _) (arr_congr fun j l => congrArg Int.ofNat (if_pos l)))))
   all_goals have wi := sm i (by omega)
+  all_goals have ti := tg i (by omega)
+  all_goals rw [hush_word ti (c := c) (by omega)]
   all_goals rw [word_bit wi] at *
-  all_goals refine ⟨⟨rfl, i + 1, ⟨rfl, rfl, rfl, trivial⟩, by omega, lc, sm, ?_, rfl⟩, show 16 - (i + 1) < N by omega⟩
+  all_goals refine ⟨⟨rfl, i + 1, ⟨rfl, rfl, rfl, trivial⟩, by omega, lc, sm, ?_, rfl, tg⟩, show 16 - (i + 1) < N by omega⟩
   · have b : (K.ready i).testBit (c + 1) = true := by assumption
     have v : lost (K.ready i) c = K.ready i &&& (2 ^ (c + 1) ^^^ 18446744073709551615) ||| 2 ^ (c + 17) := if_pos b
     have l := lost_lt lc wi
     have l1 : K.ready i &&& (2 ^ (c + 1) ^^^ 18446744073709551615) < 2 ^ 64 := Nat.lt_of_le_of_lt Nat.and_le_left (by omega)
-    rw [show ((c : Int) + 17).toNat = c + 17 by omega, word_pat (n := K.ready i) (by omega), word_mask (by omega), word_pat l1, word_wrap (by rw [← v]; omega), upd_cast, left_succ v.symm]; rfl
+    rw [show ((c : Int) + 17).toNat = c + 17 by omega, word_pat (n := K.ready i) (by omega), word_mask (by omega), word_pat l1, word_wrap (by rw [← v]; omega), upd_cast, left_succ v.symm, upd_cast, hush_succ]; rfl
   · have b : ¬ (K.ready i).testBit (c + 1) = true := by assumption
-    exact congrArg (fun f => ext p { K with ready := f } hempty) (left_same (show K.ready i = lost (K.ready i) c from (if_neg b).symm))
+    rw [upd_cast, hush_succ]
+    exact congrArg (fun f => ext p { K with ready := f, name := fun q => if q < i + 1 then hushed (K.name q) c else K.name q } hempty) (left_same (show K.ready i = lost (K.ready i) c from (if_neg b).symm))
 theorem adopt_ok (p K) (q c : Nat) (w) (hq : q < 16) (lc : c < 16) (sm : Small K) : condAt prog spec ⟨"adopt", .adopt p K q c w⟩ 60 0 (ext p K hempty) (argL [.ptr p, .int q, .int c]) w := by
   unfold ext
   mir_run
@@ -1772,8 +1984,8 @@ theorem wake_loop (N p K) (a b : Nat) (w) (i : Nat) (s) (k : Has s [(1, .ptr p),
 /-! ### Calls: some functions know only the registers, others only what `Process.lean` knows -/
 theorem cells_ne {p b S a} (h : a < p ∨ p + 131124 ≤ a) : cells p b S (.ptr a) = none := by
   unfold cells tabs; rw [arr_ne (by omega), arr_ne (by omega), arr_ne (by omega), arr_ne (by omega), arr_ne (by omega)]; rfl
-theorem ext_ne {p K a h} (l : a < p + 131124 ∨ p + 131463 ≤ a) : ext p K h (.ptr a) = h (.ptr a) := by
-  unfold ext; rw [pt_ne _ _ (by omega), arr_ne (by omega), arr_ne (by omega), arr_ne (by omega), arr_ne (by omega)]
+theorem ext_ne {p K a h} (l : a < p + 131124 ∨ p + 131479 ≤ a) : ext p K h (.ptr a) = h (.ptr a) := by
+  unfold ext; rw [pt_ne _ _ (by omega), arr_ne (by omega), arr_ne (by omega), arr_ne (by omega), arr_ne (by omega), arr_ne (by omega)]
 theorem apart (p b S K x) : cells p b S x = none ∨ ext p K hempty x = none := by
   cases x with
   | ptr a =>
@@ -1906,15 +2118,60 @@ theorem sender_ok (p K) (q : Nat) (w) (hq : q < 16) (sm : Small K) : condAt prog
   unfold author at l
   refine ⟨rfl, rfl, congrArg Val.int ?_⟩
   rw [show ((K.ready q : Nat) : Int) / (34359738368 : Int) = ((K.ready q >>> 35 : Nat) : Int) by rw [Nat.shiftRight_eq_div_pow]; omega, word_pat (n := K.ready q >>> 35) (by rw [Nat.shiftRight_eq_div_pow]; omega), word_pat (n := K.ready q >>> 35 &&& 31) (Nat.lt_of_le_of_lt Nat.and_le_right (by decide)), word_wrap (by omega)]; rfl
+theorem tag_bit {n k : Nat} (h : n < 2 ^ 64) : (usize.pat ((n : Int) >>> k) : Int) % 2 = (if n.testBit k then 1 else 0 : Nat) := by
+  rw [show usize.pat ((n : Int) >>> k) = n >>> k from pat_shr h]
+  by_cases c : n.testBit k = true
+  · rw [if_pos c]; rw [Nat.testBit_eq_decide_div_mod_eq, decide_eq_true_iff, ← Nat.shiftRight_eq_div_pow] at c; omega
+  · rw [if_neg c]; rw [Nat.testBit_eq_decide_div_mod_eq, decide_eq_true_iff, ← Nat.shiftRight_eq_div_pow] at c; omega
+/-- `hail` -/
+theorem hail_ok (p K) (q nr x : Nat) (w) (hq : q < 16) (hx : x < 2 ^ 64) (hn : nr = 15 ∨ nr = 16) (sm : Small K) (tg : Tags K) :
+    condAt prog spec ⟨"hail", .hail p K q nr x w⟩ 60 0 (ext p K hempty) (argL [.ptr p, .int q, .int nr, .int x]) w := by
+  rcases hn with rfl | rfl
+  · by_cases lx : x < 16
+    · have tx := tg x lx
+      have g1 : usize.In (K.name x : Int) := by mir_arith
+      unfold ext
+      mir_run
+      all_goals try (exfalso; mir_arith; done)
+      · exact ⟨rfl, 0, K.ready, K.name, rfl, .inl ⟨rfl, fun h => h.2 (by assumption), rfl, rfl, rfl⟩, rfl⟩
+      · refine ⟨rfl, _, K.ready, upd K.name q (hushed (K.name q) x), ?_, .inr (.inl ⟨rfl, ⟨lx, by assumption⟩, rfl, rfl, rfl⟩), ?_⟩
+        · refine congrArg Val.int ?_
+          rw [tag_bit (tg q hq)]; unfold nameOf; omega
+        · rw [hush_word (tg q hq) (by omega), upd_cast]; rfl
+    · unfold ext
+      mir_run
+      all_goals try (exfalso; mir_arith; done)
+      exact ⟨rfl, 0, K.ready, K.name, rfl, .inl ⟨rfl, fun h => lx h.1, rfl, rfl, rfl⟩, rfl⟩
+  · have tx := tg (x % 16) (Nat.mod_lt _ (by decide))
+    have g1 : usize.In (K.name (x % 16) : Int) := by mir_arith
+    have g2 : usize.In (x : Int) := by mir_arith
+    unfold ext
+    mir_run
+    all_goals try (exfalso; mir_arith; done)
+    · exact ⟨rfl, 4, K.ready, K.name, rfl, .inr (.inr (.inl ⟨rfl, fun h => h.1 (by assumption), rfl, rfl, rfl⟩)), rfl⟩
+    · have lc : x % 16 < 16 := Nat.mod_lt _ (by decide)
+      refine call_same (.wake p { K with name := upd K.name (x % 16) (hailed (K.name (x % 16)) q) } (x % 16) (x % 16 + 1) w) ⟨rfl, rfl, ?_, rfl, by omega, by omega, sm⟩ id ?_
+      · rw [upd_cast]; rfl
+      rintro r k' w' ⟨rfl, rfl⟩
+      unfold ext
+      mir_run
+      refine ⟨rfl, 0, upd K.ready (x % 16) (rung (K.ready (x % 16))), _, rfl, .inr (.inr (.inr ⟨rfl, ⟨by assumption, by unfold nameOf; omega⟩, rfl, rfl, rfl⟩)), ?_⟩
+      refine congrArg (fun f => ext p { K with ready := f, name := upd K.name (x % 16) (hailed (K.name (x % 16)) q) } hempty) (funext fun q' => ?_)
+      show (if x % 16 ≤ q' ∧ q' < x % 16 + 1 then rung (K.ready q') else K.ready q') = _
+      unfold upd
+      by_cases e : q' = x % 16
+      · subst e; rw [if_pos (by omega), if_pos rfl]
+      · rw [if_neg (by omega), if_neg e]
+    · exact ⟨rfl, 4, K.ready, K.name, rfl, .inr (.inr (.inl ⟨rfl, fun h => by have := h.2; unfold nameOf at this; omega, rfl, rfl, rfl⟩)), rfl⟩
 /-- `knock` -/
-theorem knock_ok (p K) (q nr x : Nat) (w) (hq : q < 16) (hx : x < 2 ^ 64) (hn : Aside K.ready q nr x) (sm : Small K) :
+theorem knock_ok (p K) (q nr x : Nat) (w) (hq : q < 16) (hx : x < 2 ^ 64) (hn : Aside K.ready q nr x ∨ nr = 15 ∨ nr = 16) (sm : Small K) (tg : Tags K) :
     condAt prog spec ⟨"knock", .knock p K q nr x w⟩ 60 0 (ext p K hempty) (argL [.ptr p, .int q, .int nr, .int x]) w := by
   have wq := sm q hq
-  rcases hn with rfl | rfl | rfl | ⟨rfl, hn⟩
+  rcases hn with (rfl | rfl | rfl | ⟨rfl, hn⟩) | hn
   · unfold ext
     mir_run
     all_goals try (exfalso; mir_arith; done)
-    · exact ⟨rfl, 4, K.ready, rfl, .inl ⟨rfl, .inr (by assumption), rfl, rfl⟩, rfl⟩
+    · exact ⟨rfl, 4, K.ready, K.name, rfl, .inl ⟨.inl ⟨rfl, .inr (by assumption), rfl, rfl⟩, rfl⟩, rfl⟩
     · have lx : x < 16 := by omega
       have wx := sm x lx
       have l : K.ready x ||| 2 ^ (q + 40) < 2 ^ 61 := Nat.or_lt_two_pow wx (Nat.pow_lt_pow_right (by decide) (by omega))
@@ -1929,18 +2186,18 @@ theorem knock_ok (p K) (q nr x : Nat) (w) (hq : q < 16) (hx : x < 2 ^ 64) (hn : 
       rintro r k' w' ⟨rfl, rfl⟩
       unfold ext
       mir_run
-      refine ⟨rfl, 0, upd K.ready x (rung (K.ready x ||| 2 ^ (q + 40))), rfl, .inr (.inl ⟨rfl, ⟨lx, by assumption⟩, rfl, rfl⟩), ?_⟩
+      refine ⟨rfl, 0, upd K.ready x (rung (K.ready x ||| 2 ^ (q + 40))), K.name, rfl, .inl ⟨.inr (.inl ⟨rfl, ⟨lx, by assumption⟩, rfl, rfl⟩), rfl⟩, ?_⟩
       refine congrArg (fun f => ext p { K with ready := f } hempty) (funext fun q' => ?_)
       show (if x ≤ q' ∧ q' < x + 1 then rung (upd _ _ _ q') else upd _ _ _ q') = _
       unfold upd
       by_cases e : q' = x
       · subst e; rw [if_pos (by omega), if_pos rfl, if_pos rfl]
       · rw [if_neg (by omega), if_neg e, if_neg e]
-    · exact ⟨rfl, 4, K.ready, rfl, .inl ⟨rfl, .inl (by omega), rfl, rfl⟩, rfl⟩
+    · exact ⟨rfl, 4, K.ready, K.name, rfl, .inl ⟨.inl ⟨rfl, .inl (by omega), rfl, rfl⟩, rfl⟩, rfl⟩
   · unfold ext
     mir_run
     all_goals try (exfalso; mir_arith; done)
-    refine ⟨rfl, named (K.ready q), upd K.ready q (unnamed (K.ready q)), ?_, .inr (.inr (.inl ⟨rfl, rfl, rfl⟩)), ?_⟩
+    refine ⟨rfl, named (K.ready q), upd K.ready q (unnamed (K.ready q)), K.name, ?_, .inl ⟨.inr (.inr (.inl ⟨rfl, rfl, rfl⟩)), rfl⟩, ?_⟩
     · refine congrArg Val.int ?_
       unfold named; rw [Nat.shiftRight_eq_div_pow]
     · rw [upd_cast]; rfl
@@ -1949,10 +2206,10 @@ theorem knock_ok (p K) (q nr x : Nat) (w) (hq : q < 16) (hx : x < 2 ^ 64) (hn : 
     unfold ext
     mir_run
     all_goals try (exfalso; mir_arith; done)
-    · refine ⟨rfl, 0, upd K.ready q (fenced (K.ready q) (min x 16)), rfl, .inr (.inr (.inr (.inr (.inl ⟨rfl, .inl (by omega), rfl, rfl⟩)))), ?_⟩
+    · refine ⟨rfl, 0, upd K.ready q (fenced (K.ready q) (min x 16)), K.name, rfl, .inl ⟨.inr (.inr (.inr (.inr (.inl ⟨rfl, .inl (by omega), rfl, rfl⟩)))), rfl⟩, ?_⟩
       rw [upd_cast, show min x 16 = 16 by omega, show fenced (K.ready q) 16 = K.ready q &&& 72057594037927935 by unfold fenced; rw [Nat.xor_self, Nat.zero_shiftLeft, Nat.or_zero]]; rfl
-    · exact ⟨rfl, 4, K.ready, rfl, .inr (.inr (.inr (.inl ⟨rfl, ⟨by omega, by assumption⟩, rfl, rfl⟩))), rfl⟩
-    · refine ⟨rfl, 0, upd K.ready q (fenced (K.ready q) (min x 16)), rfl, .inr (.inr (.inr (.inr (.inl ⟨rfl, .inr (by assumption), rfl, rfl⟩)))), ?_⟩
+    · exact ⟨rfl, 4, K.ready, K.name, rfl, .inl ⟨.inr (.inr (.inr (.inl ⟨rfl, ⟨by omega, by assumption⟩, rfl, rfl⟩))), rfl⟩, rfl⟩
+    · refine ⟨rfl, 0, upd K.ready q (fenced (K.ready q) (min x 16)), K.name, rfl, .inl ⟨.inr (.inr (.inr (.inr (.inl ⟨rfl, .inr (by assumption), rfl, rfl⟩)))), rfl⟩, ?_⟩
       have l := seal_lt (c := x) (by omega)
       have l' := fenced_lt (w := K.ready q) (c := x) (by omega)
       unfold fenced at l'
@@ -1960,7 +2217,16 @@ theorem knock_ok (p K) (q nr x : Nat) (w) (hq : q < 16) (hx : x < 2 ^ 64) (hn : 
         show (((x ^^^ 16 : Nat) : Int) * (72057594037927936 : Int)) = (((x ^^^ 16) <<< 56 : Nat) : Int) by rw [Nat.shiftLeft_eq]; omega, word_pat (by rw [Nat.shiftLeft_eq]; omega), word_wrap (by omega), upd_cast, show min x 16 = x by omega]; rfl
   · unfold ext
     mir_run
-    exact ⟨rfl, 5, K.ready, rfl, .inr (.inr (.inr (.inr (.inr ⟨rfl, hn, rfl, rfl⟩)))), rfl⟩
+    exact ⟨rfl, 5, K.ready, K.name, rfl, .inl ⟨.inr (.inr (.inr (.inr (.inr ⟨rfl, hn, rfl, rfl⟩)))), rfl⟩, rfl⟩
+  · -- who another one is, and hailing
+    unfold ext
+    mir_run
+    all_goals try (exfalso; mir_arith; done)
+    refine call_same (.hail p K q nr x w) ⟨rfl, rfl, rfl, rfl, hq, hx, hn, sm, tg⟩ id ?_
+    rintro r k' w' ⟨rfl, a, f, g, rfl, H, rfl⟩
+    unfold ext
+    mir_run
+    exact ⟨rfl, a, f, g, rfl, .inr H, rfl⟩
 /-- `aside` -/
 theorem aside_ok (p K) (q nr : Nat) (w) (hq : q < 16) (fr : ∀ i, i < 18 → K.frame i < 2 ^ 64) (sm : Small K) :
     condAt prog spec ⟨"aside", .aside p K q nr w⟩ 60 0 (ext p K hempty) (argL [.ptr p, .int q, .int nr]) w := by
@@ -1973,17 +2239,20 @@ theorem aside_ok (p K) (q nr : Nat) (w) (hq : q < 16) (fr : ∀ i, i < 18 → K.
   unfold ext
   mir_run
   all_goals try (exfalso; mir_arith; done)
-  · exact ⟨rfl, rfl, true, rfl, ⟨fun _ => .inl (by omega), fun _ => rfl⟩⟩
-  · exact ⟨rfl, rfl, true, rfl, ⟨fun _ => .inr (.inl (by omega)), fun _ => rfl⟩⟩
-  · exact ⟨rfl, rfl, true, rfl, ⟨fun _ => .inr (.inr (.inl (by omega))), fun _ => rfl⟩⟩
   · rw [e (by omega)] at hc
-    exact ⟨rfl, rfl, false, rfl, ⟨nofun, fun h => by rcases h with h | h | h | ⟨_, _, h, _⟩ <;> omega⟩⟩
+    exact ⟨rfl, rfl, false, rfl, ⟨nofun, fun h => by rcases h with (h | h | h | ⟨_, _, h, _⟩) | h <;> omega⟩⟩
   · rw [e (by omega)] at hc
     refine ⟨rfl, rfl, _, rfl, ?_⟩
     rw [e (by omega), Bool.not_eq_true', decide_eq_false_iff_not]
-    exact ⟨fun h => .inr (.inr (.inr ⟨by omega, by omega, by omega, by omega⟩)), fun h => by rcases h with h | h | h | ⟨_, _, _, h⟩ <;> omega⟩
-  · exact ⟨rfl, rfl, false, rfl, ⟨nofun, fun h => by rcases h with h | h | h | ⟨_, h, _⟩ <;> omega⟩⟩
-  · exact ⟨rfl, rfl, false, rfl, ⟨nofun, fun h => by rcases h with h | h | h | ⟨h, _⟩ <;> omega⟩⟩
+    exact ⟨fun h => .inl (.inr (.inr (.inr ⟨by omega, by omega, by omega, by omega⟩))), fun h => by rcases h with (h | h | h | ⟨_, _, _, h⟩) | h <;> omega⟩
+  · exact ⟨rfl, rfl, false, rfl, ⟨nofun, fun h => by rcases h with (h | h | h | ⟨_, h, _⟩) | h <;> omega⟩⟩
+  iterate 2 exact ⟨rfl, rfl, false, rfl, ⟨nofun, fun h => by rcases h with (h | h | h | ⟨h, _⟩) | h <;> omega⟩⟩
+  · refine ⟨rfl, rfl, true, rfl, ⟨fun _ => ?_, fun _ => rfl⟩⟩
+    rcases (by omega : nr = 12 ∨ nr = 13 ∨ nr = 14 ∨ nr = 15 ∨ nr = 16) with h | h | h | h
+    · exact .inl (.inl h)
+    · exact .inl (.inr (.inl h))
+    · exact .inl (.inr (.inr (.inl h)))
+    · exact .inr h
 theorem call_part {x : Σ f, spec.G f} {g vs h k F w Q} (γ : Aux) (e : h = hu k F) (d : ∀ x, k x = none ∨ F x = none) (pre : spec.pre ⟨g, γ⟩ vs k w)
     (mp : spec.mp ⟨g, γ⟩ → spec.mp x) (cont : ∀ r k' w', spec.post ⟨g, γ⟩ r k' w' → Q r (hu k' F) w') : CallOK spec x g vs h w Q := by
   subst e
@@ -2148,7 +2417,7 @@ set_option maxRecDepth 20000 in
 /-- if the numbers are the same, so is the memory -/
 theorem counted_same {p S K} (h : ∀ q, q < 16 → K.held q = S.held q) : ext p (K.counted S) hempty = ext p K hempty := by
   unfold ext
-  rw [show arr (p + 131447) 16 (fun i => ((K.counted S).held i : Int)) hempty = arr (p + 131447) 16 (fun i => (K.held i : Int)) hempty from arr_congr fun i hi => congrArg Int.ofNat (h i hi).symm]; rfl
+  exact congrArg (pt _ _) (congrArg (arr _ _ _) (congrArg (arr _ _ _) (congrArg (arr _ _ _) (arr_congr fun i hi => congrArg Int.ofNat (h i hi).symm))))
 set_option maxRecDepth 20000 in
 /-- `serve`, for a service that takes no frames and gives none back -/
 theorem serve_free (p S K) (me nr x y z n : Nat) (w h s) (I : KI p S K h) (O : Shares S K.held) (l : S.live me) (h1 : usize.In nr) (h2 : usize.In x) (h3 : usize.In y) (h4 : usize.In z)
@@ -2190,11 +2459,11 @@ theorem serve_tail (p S K) (me nr x y z n : Nat) (w h s) (I : KI p S K h) (O : S
   change condAt prog spec _ _ _ (kcells p b2 S' K) _ _
   have fin : ∀ f : Nat → Int, (∀ i, i < 16 → f i = (S'.held i : Nat)) → spec.post ⟨"serve", .serve p S K me nr x y z w3⟩ (.int a)
       (arr p 4 (fun i => b2 i) (arr (p + 4) 131072 (fun k => S'.m k) (arr (p + 131076) 16 (fun i => S'.root i) (arr (p + 131092) 16 (fun i => S'.buf i) (arr (p + 131108) 16 (fun i => S'.len i)
-        (pt (p + 131124) (.int K.cur) (arr (p + 131125) 16 (fun i => K.ready i) (arr (p + 131141) 18 (fun i => K.frame i) (arr (p + 131159) 288 (fun i => K.regs i) (arr (p + 131447) 16 f hempty)))))))))) w3 := fun f e => by
+        (pt (p + 131124) (.int K.cur) (arr (p + 131125) 16 (fun i => K.ready i) (arr (p + 131141) 18 (fun i => K.frame i) (arr (p + 131159) 288 (fun i => K.regs i) (arr (p + 131447) 16 f (arr (p + 131463) 16 (fun i => K.name i) hempty))))))))))) w3 := fun f e => by
     refine ⟨rfl, a, S', ha, rfl, ⟨_, ⟨T', b2, rfl, P2⟩, ?_⟩, A1⟩
     refine Eq.trans ?_ (kcells_eq p b2 S' (K.counted S')).symm
     unfold ext
-    rw [show arr (p + 131447) 16 f hempty = arr (p + 131447) 16 (fun i => ((K.counted S').held i : Nat)) hempty from arr_congr e]; rfl
+    rw [show arr (p + 131447) 16 f (arr (p + 131463) 16 (fun i => K.name i) hempty) = arr (p + 131447) 16 (fun i => ((K.counted S').held i : Nat)) (arr (p + 131463) 16 (fun i => K.name i) hempty) from arr_congr e]; rfl
   have old : ∀ q, q < 16 → q ≠ me → ¬ (nr = 0 ∧ (a : Int) = q) → S'.held q = K.held q := fun q hq n c => (A.old T P.good l hq n c).trans (O.1 q hq).symm
   have om := O.1 me hm
   have hl : S.held me ≤ used S.own 256 := by rw [held_live l]; exact size_le _ _ _
@@ -2513,7 +2782,7 @@ theorem trap_leave {p S K} {why : Nat} {w w' h b s n} (O : KOk S K) (T : Tab S) 
     CallOK spec ⟨"trap", .trap p S K why w⟩ "leave" [.ptr p, .int K.cur] h w' fun r h' w1 => condAt prog spec ⟨"trap", .trap p S K why w⟩ (n + 5) 14 h' (up s 22 r) w1 := by
   subst e; subst eh
   refine call_ext (b := b) (S := S) (K := { K.saved K.cur with ready := upd K.ready K.cur 0, held := upd K.held K.cur 0 }) (.leave p { K.saved K.cur with ready := upd K.ready K.cur 0, held := upd K.held K.cur 0 } K.cur w') rfl
-    ⟨rfl, rfl, rfl, rfl, hc, fun q l => ?_⟩ id ?_
+    ⟨rfl, rfl, rfl, rfl, hc, fun q l => ?_, fun q l => (O.tag q l).1⟩ id ?_
   · show upd K.ready K.cur 0 q < 2 ^ 61
     unfold upd; split
     · decide
@@ -2532,6 +2801,7 @@ theorem trap_ok (p S K) (why : Nat) (w h) (I : KI p S K h) (O : KOk S K) (hk : K
   have fr := O.frame
   have u : ∀ i, i < 18 → usize.In (K.frame i) := fun i l => (in_u64 _).2 (by have := fr i l; omega)
   have smK : Small K := fun q l => (O.word q l).1
+  have tgK : Tags K := fun q l => (O.tag q l).1
   rw [kcells_eq]; unfold ext
   mir_run
   all_goals try (exfalso; mir_arith; done)
@@ -2700,7 +2970,7 @@ theorem trap_ok (p S K) (why : Nat) (w h) (I : KI p S K h) (O : KOk S K) (hk : K
   have n0 : why = 0 := by omega
   cases c with
   | true =>
-    -- it knocks at another one, or asks who has knocked, or says who may use its window; or its message is refused
+    -- it knocks at another one, or asks who has knocked, or says who may use its window; or its message is refused; or it asks who another one is, or hails one
     have nk := asd.1 rfl
     refine condAt_code rfl rfl ?_
     mir_simp
@@ -2710,21 +2980,29 @@ theorem trap_ok (p S K) (why : Nat) (w h) (I : KI p S K h) (O : KOk S K) (hk : K
     mir_simp
     rw [arr_get0 (by decide)]
     mir_run
-    refine call_ext (b := b) (S := S) (K := K1) (.knock p K1 K.cur (K1.frame 0) (K1.frame 5) w1) (kcells_eq _ _ _ _).symm ⟨rfl, rfl, rfl, rfl, hk, by rw [f0]; exact fr 5 (by decide), nk, sm⟩ id ?_
-    rintro r1 k' w1 ⟨rfl, a, f, rfl, N, rfl⟩
-    have la := knocked_le N
+    refine call_ext (b := b) (S := S) (K := K1) (.knock p K1 K.cur (K1.frame 0) (K1.frame 5) w1) (kcells_eq _ _ _ _).symm ⟨rfl, rfl, rfl, rfl, hk, by rw [f0]; exact fr 5 (by decide), nk, sm, by subst K2; exact tgK⟩ id ?_
+    rintro r1 k' w1 ⟨rfl, a, f, g, rfl, N, rfl⟩
+    have la : a < 2 ^ 54 := N.elim (fun N => by have := knocked_le N.1; omega) fun N => by have := naming_le N (by rw [← K2]; exact tgK); omega
     rw [ext_back, kcells_eq]; unfold ext
     mir_run
     all_goals try (exfalso; mir_arith; done)
     rw [show ((K.cur : Int) * 18).toNat = K.cur * 18 by omega, upd_cast]
-    refine trap_end (S := S) (K := K) (why := why) (b := b) (S' := S) (K1 := { K1 with ready := f, regs := upd K1.regs (K.cur * 18) a }) T P (.inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨⟨n0, by rw [← f0, ← rd]; exact nk⟩, by omega, rfl, a, f, by subst K2; exact N, by subst K2; rfl⟩))))))) hk ?_ ?_ rfl
-      (kcells_eq p b S { K1 with ready := f, regs := upd K1.regs (K.cur * 18) a }).symm rfl
+    refine trap_end (S := S) (K := K) (why := why) (b := b) (S' := S) (K1 := { K1 with ready := f, name := g, regs := upd K1.regs (K.cur * 18) a }) T P ?_ hk ?_ ?_ rfl
+      (kcells_eq p b S { K1 with ready := f, name := g, regs := upd K1.regs (K.cur * 18) a }).symm rfl
+    · rcases N with ⟨N, rfl⟩ | N
+      · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨⟨n0, by rw [← f0, ← rd]; exact knocked_aside N⟩, by omega, rfl, a, f, by subst K2; exact N, by subst K2; rfl⟩)))))))
+      · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨⟨n0, by rw [← f0]; exact naming_nr N⟩, by omega, rfl, a, f, g, by subst K2; exact N, by subst K2; rfl⟩)))))))
     · intro q l z
       subst K2
-      exact O.ready q l ((knocked_ne N (O.word q l).2 ((O.word _ hk).2 (O.run hk))).1 z)
-    · exact fun q l => knocked_lt N hk (sm q l)
+      rcases N with ⟨N, _⟩ | N
+      · exact O.ready q l ((knocked_ne N (O.word q l).2 ((O.word _ hk).2 (O.run hk))).1 z)
+      · exact O.ready q l ((naming_ne N (O.word q l).2).1 z)
+    · rcases N with ⟨N, _⟩ | N
+      · exact fun q l => knocked_lt N hk (sm q l)
+      · exact fun q l => naming_lt N (sm q l)
   | false =>
-  have nk : ¬ Aside K.ready K.cur (K.frame 0) (K.frame 5) := by rw [← f0, ← rd]; exact fun h => nomatch asd.2 h
+  have nk : ¬ Aside K.ready K.cur (K.frame 0) (K.frame 5) ∧ K.frame 0 ≠ 15 ∧ K.frame 0 ≠ 16 := by
+    rw [← f0, ← rd]; exact ⟨fun h => (nomatch asd.2 (.inl h)), fun h => (nomatch asd.2 (.inr (.inl h))), fun h => (nomatch asd.2 (.inr (.inr h)))⟩
   refine condAt_code rfl rfl ?_
   mir_simp
   refine condAt_code rfl rfl ?_
@@ -2758,7 +3036,7 @@ theorem trap_ok (p S K) (why : Nat) (w h) (I : KI p S K h) (O : KOk S K) (hk : K
     have f1 : K.frame 0 = 0 := by rw [← f0]; omega
     have Sp : ∀ l : a < 16, ¬ S.live a ∧ S'.live a ∧ K.frame 5 < 2 ^ 47 := by have A := A; rw [f1] at A; exact A.new
     refine call_ext (b := b') (S := S') (K := { K1.counted S' with regs := upd K1.regs (K.cur * 18) a }) (.start p { K1.counted S' with regs := upd K1.regs (K.cur * 18) a } a (K.frame 5) w1)
-      (kcells_eq p b' S' { K1.counted S' with regs := upd K1.regs (K.cur * 18) a }).symm ⟨rfl, by rw [← f0]; rfl, rfl, rfl, by omega⟩ id ?_
+      (kcells_eq p b' S' { K1.counted S' with regs := upd K1.regs (K.cur * 18) a }).symm ⟨rfl, by rw [← f0]; rfl, rfl, rfl, by omega, by subst K2; exact tgK⟩ id ?_
     rintro r2 k' w2 ⟨rfl, rfl⟩
     rw [ext_back]
     mir_run
@@ -3024,18 +3302,18 @@ theorem image_apart {p S K h img} (I : KI p S K h) (x) : h x = none ∨ image p 
   change kcells p b S K x = none ∨ _
   cases x with
   | ptr a =>
-    by_cases c : a < p + 131463
+    by_cases c : a < p + 131479
     · exact .inr (arr_ne (.inl c))
     · left; rw [kcells_eq, arr_ne (by omega), arr_ne (by omega), arr_ne (by omega), arr_ne (by omega), arr_ne (by omega), ext_ne (.inr (by omega))]; rfl
   | _ => exact .inr rfl
 /-- a call of a function that knows only the part `k` of the memory; the other part, `F`, stays as it is -/
-theorem image_ne {p img a} (h : a < p + 131463) : image p img (.ptr a) = none := arr_ne (.inl h)
+theorem image_ne {p img a} (h : a < p + 131479) : image p img (.ptr a) = none := arr_ne (.inl h)
 /-- the frames and the image together, as `fill` sees the memory, and the rest -/
 theorem fill_part (p b S K img) : hu (cells p b S) (hu (ext p K hempty) (image p img)) = hu (hu (mem p b S.m) (image p img)) (hu (tabs p S) (ext p K hempty)) := by
   have d : ∀ x, hu (tabs p S) (ext p K hempty) x = none ∨ image p img x = none := fun x => by
     cases x with
     | ptr a =>
-      by_cases c : a < p + 131463
+      by_cases c : a < p + 131479
       · exact .inr (image_ne c)
       · left; unfold hu; rw [tabs_ne (.inr (by omega))]; exact ext_ne (.inr (by omega))
     | _ => exact .inr rfl
@@ -3045,7 +3323,7 @@ theorem fill_apart (p b S K img x) : hu (mem p b S.m) (image p img) x = none ∨
   | ptr a =>
     by_cases c : a < p + 131076
     · right; unfold hu; rw [tabs_ne (.inl c)]; exact ext_ne (.inl (by omega))
-    · by_cases c : a < p + 131463
+    · by_cases c : a < p + 131479
       · left; unfold hu; rw [mem_ne (.inr (by omega))]; exact image_ne c
       · right; unfold hu; rw [tabs_ne (.inr (by omega))]; exact ext_ne (.inr (by omega))
   | _ => exact .inr rfl
@@ -3061,7 +3339,7 @@ theorem ext_apart (p b S K img x) : ext p K hempty x = none ∨ hu (cells p b S)
   | ptr a =>
     by_cases c : a < p + 131124
     · exact .inl (ext_ne (.inl c))
-    · by_cases c : a < p + 131463
+    · by_cases c : a < p + 131479
       · right; unfold hu; rw [cells_ne (.inr (by omega))]; exact image_ne c
       · exact .inl (ext_ne (.inr (by omega)))
   | _ => exact .inr rfl
@@ -3114,7 +3392,7 @@ theorem unpack_ok (p S K img) (q va j : Nat) (w h) (I : KI p S K h) (l : S.live 
   rw [if_pos (show usize.In ((x : Int) / 512) by mir_arith)]
   mir_simp
   mir_run
-  refine call_part (k := hu (mem p b2 S1.m) (image p img)) (F := hu (tabs p S1) (ext p K hempty)) (.fill p (p + 131463) S1.own S1.m img (x / 512) j w2)
+  refine call_part (k := hu (mem p b2 S1.m) (image p img)) (F := hu (tabs p S1) (ext p K hempty)) (.fill p (p + 131479) S1.own S1.m img (x / 512) j w2)
     ?_ (fill_apart p b2 S1 K img) ⟨rfl, rfl, ⟨b2, rfl, K3⟩, rfl, hx, hj, by omega, hm, _, ox, rfl⟩ id ?_
   · rw [← fill_part, ← show hu (mem p b2 S1.m) (tabs p S1) = cells p b2 S1 from hu_tabs p b2 S1.own S1.m S1, hu_assoc]
   rintro r k' w3 ⟨rfl, b3, rfl, P3⟩
@@ -3124,7 +3402,7 @@ theorem unpack_ok (p S K img) (q va j : Nat) (w h) (I : KI p S K h) (l : S.live 
   refine Eq.trans ?_ (hu_assoc _ _ _).symm
   exact (fill_part p b3 { S1 with m := pasted S1.m (x / 512) 512 fun i => img (j * 512 + i) } K img).symm
 set_option maxRecDepth 20000 in
-theorem boot_ok (p S K img) (pc : Nat) (w h) (I : KI p S K h) (hp : usize.In pc) (hm : ∀ i, i < 8192 → img i < 2 ^ 64) :
+theorem boot_ok (p S K img) (pc : Nat) (w h) (I : KI p S K h) (hp : usize.In pc) (hm : ∀ i, i < 8192 → img i < 2 ^ 64) (tg : Tags K) :
     condAt prog spec ⟨"boot", .boot p S K img pc w⟩ 60 0 (hu h (image p img)) (argL [.ptr p, .int pc]) w := by
   have I0 := I
   obtain ⟨_, K0, rfl⟩ := I
@@ -3154,7 +3432,7 @@ theorem boot_ok (p S K img) (pc : Nat) (w h) (I : KI p S K h) (hp : usize.In pc)
   mir_run
   all_goals try (exfalso; mir_arith; done)
   have N : Spawned S i S1 := .inr (.inr ⟨i, f, hi, rfl, ni, lf, nf, a1, a2, a3, E, Sm, fw, em⟩)
-  refine ⟨rfl, 0, i, S1, ⟨rfl, rfl, rfl, rfl, trivial⟩, by omega, ⟨_, I1, rfl⟩, rfl, by omega, hm, hi, ni, (N.new hi).2, fun q => ⟨fun l => ?_, fun l => l.elim (fun l => ⟨l.1, by rw [(N.kept T G l 0).root]; exact l.2⟩) fun e => e ▸ (N.new hi).2⟩, fw.1, by rw [a3]; exact T.dead i hi (Classical.byContradiction fun h => ni ⟨hi, h⟩), fun X va a => ?_⟩
+  refine ⟨rfl, 0, i, S1, ⟨rfl, rfl, rfl, rfl, trivial⟩, by omega, ⟨_, I1, rfl⟩, rfl, by omega, hm, ⟨hi, ni, (N.new hi).2, fun q => ⟨fun l => ?_, fun l => l.elim (fun l => ⟨l.1, by rw [(N.kept T G l 0).root]; exact l.2⟩) fun e => e ▸ (N.new hi).2⟩, fw.1, by rw [a3]; exact T.dead i hi (Classical.byContradiction fun h => ni ⟨hi, h⟩), fun X va a => ?_⟩, tg⟩
   · by_cases c : q = i
     · exact .inr c
     · exact .inl ⟨l.1, fun z => l.2 (by rw [a1]; exact (upd_ne _ _ c).trans z)⟩
@@ -3166,7 +3444,7 @@ theorem flat (p b S K img) : hu (kcells p b S K) (image p img) = arr p 4 (fun i 
   rw [kcells_eq]; unfold ext; simp only [hu_arr, hu_pt, hu_empty]
 set_option maxRecDepth 20000 in
 theorem boot_loop (N p S K img) (pc : Nat) (w h) (j i : Nat) (S' : St) (s) (k : Has s [(1, .ptr p), (2, .int pc), (7, .int i), (10, .int j)]) (hj : j ≤ 16)
-    (I : KI p S' K h) (hp : pc < 2 ^ 47) (hm : ∀ i, i < 8192 → img i < 2 ^ 64) (B : Booting S pc img i j S') (hN : 16 - j ≤ N) :
+    (I : KI p S' K h) (hp : pc < 2 ^ 47) (hm : ∀ i, i < 8192 → img i < 2 ^ 64) (B : Booting S pc img i j S') (tg : Tags K) (hN : 16 - j ≤ N) :
     body prog (spec.below todo N) ⟨"boot", .boot p S K img pc w⟩ 60 7 (hu h (image p img)) s w := by
   obtain ⟨hi, ni, li, st, fw, z, U⟩ := B
   have T : Tab S' := by obtain ⟨_, K, _⟩ := I; exact K.1
@@ -3185,7 +3463,7 @@ theorem boot_loop (N p S K img) (pc : Nat) (w h) (j i : Nat) (S' : St) (s) (k : 
     all_goals try (exfalso; mir_arith; done)
     rw [upd_cast]
     refine call_part (k := ext p { K with held := upd K.held i (used S'.own 256) } hempty) (F := hu (cells p b2 S') (image p img)) (.start p { K with held := upd K.held i (used S'.own 256) } i pc w1)
-      ((flat p b2 S' { K with held := upd K.held i (used S'.own 256) } img).symm.trans (by unfold kcells; rw [hu_comm (apart _ _ _ _), hu_assoc])) (ext_apart p b2 S' _ img) ⟨rfl, rfl, rfl, rfl, hi⟩ id ?_
+      ((flat p b2 S' { K with held := upd K.held i (used S'.own 256) } img).symm.trans (by unfold kcells; rw [hu_comm (apart _ _ _ _), hu_assoc])) (ext_apart p b2 S' _ img) ⟨rfl, rfl, rfl, rfl, hi, tg⟩ id ?_
     rintro r k' w1 ⟨rfl, rfl⟩
     rw [← hu_assoc, ← hu_comm (apart _ _ _ _)]
     have I1 : KI p S' (Kt.started { K with held := upd K.held i (used S'.own 256) } i pc) (hu (cells p b2 S') (ext p (Kt.started { K with held := upd K.held i (used S'.own 256) } i pc) hempty)) := ⟨_, ⟨T, b2, rfl, P2⟩, rfl⟩
@@ -3224,8 +3502,8 @@ theorem boot_loop (N p S K img) (pc : Nat) (w h) (j i : Nat) (S' : St) (s) (k : 
       · exact absurd (by omega) ne
     · mir_run
       all_goals try (exfalso; mir_arith; done)
-      refine ⟨⟨rfl, j + 1, i, S2, ⟨rfl, rfl, rfl, rfl, trivial⟩, by omega, ⟨_, I2, rfl⟩, rfl, hp, hm, hi, ni, ⟨hi, by rw [a1]; exact li.2⟩,
-        fun q => by rw [← st q]; unfold St.live; rw [a1], fw.trans L.2.1.1.1 (by omega), by rw [a3]; exact z, fun X va a => ?_⟩, show 16 - (j + 1) < N by omega⟩
+      refine ⟨⟨rfl, j + 1, i, S2, ⟨rfl, rfl, rfl, rfl, trivial⟩, by omega, ⟨_, I2, rfl⟩, rfl, hp, hm, ⟨hi, ni, ⟨hi, by rw [a1]; exact li.2⟩,
+        fun q => by rw [← st q]; unfold St.live; rw [a1], fw.trans L.2.1.1.1 (by omega), by rw [a3]; exact z, fun X va a => ?_⟩, tg⟩, show 16 - (j + 1) < N by omega⟩
       rw [a1, L.view G Si X va a, U X va a, show (pc + 4096 * j) / 4096 = pc / 4096 + j by omega]
       by_cases c : va / 4096 = pc / 4096 + j
       · rw [if_pos c]
@@ -3300,7 +3578,7 @@ theorem prog_ok : AVC prog spec 60 where
     | lib y => exact Process.prog_ok.entry_into lib_into lib_same (Nat.le_refl _) pre.1 (fun _ => rfl) lk len pre
     | save p K q w0 => obtain ⟨rfl, rfl, rfl, rfl, a⟩ := pre; exact save_ok _ _ _ _ a
     | load p K q w0 => obtain ⟨rfl, rfl, rfl, rfl, a⟩ := pre; exact load_ok _ _ _ _ a
-    | start p K q pc w0 => obtain ⟨rfl, rfl, rfl, rfl, a⟩ := pre; exact start_ok _ _ _ _ _ a
+    | start p K q pc w0 => obtain ⟨rfl, rfl, rfl, rfl, a, b⟩ := pre; exact start_ok _ _ _ _ _ a b
     | pick p K q w0 => obtain ⟨rfl, rfl, rfl, rfl, a, b⟩ := pre; exact pick_ok _ _ _ _ a b
     | resume p S K q w0 => obtain ⟨rfl, rfl, I, rfl, a⟩ := pre; exact resume_ok _ _ _ _ _ _ I a
     | inuse p S K w0 => obtain ⟨rfl, rfl, I, rfl⟩ := pre; exact inuse_ok _ _ _ _ _ I
@@ -3310,18 +3588,19 @@ theorem prog_ok : AVC prog spec 60 where
     | trap p S K why w0 => obtain ⟨rfl, rfl, I, O, rfl, a, b⟩ := pre; exact trap_ok _ _ _ _ _ _ I O a b
     | fill p q own m img f j w0 => obtain ⟨rfl, rfl, ⟨b, rfl, P⟩, rfl, a1, a2, a3, a4, a5⟩ := pre; exact fill_ok _ _ _ _ _ _ _ _ _ P a1 a2 a3 a4 a5
     | unpack p S K img q va j w0 => obtain ⟨rfl, rfl, ⟨h1, I, rfl⟩, rfl, a, b, c, d⟩ := pre; exact unpack_ok _ _ _ _ _ _ _ _ _ I a b c d
-    | boot p S K img pc w0 => obtain ⟨rfl, rfl, ⟨h1, I, rfl⟩, rfl, a, b⟩ := pre; exact boot_ok _ _ _ _ _ _ _ I a b
+    | boot p S K img pc w0 => obtain ⟨rfl, rfl, ⟨h1, I, rfl⟩, rfl, a, b, c⟩ := pre; exact boot_ok _ _ _ _ _ _ _ I a b c
     | console p K why w0 => obtain ⟨rfl, rfl, rfl, rfl, a, b, c⟩ := pre; exact console_ok _ _ _ _ a b c
     | hear p K x w0 => obtain ⟨rfl, rfl, rfl, rfl⟩ := pre; exact hear_ok _ _ _ _
-    | leave p K c w0 => obtain ⟨rfl, rfl, rfl, rfl, a, b⟩ := pre; exact leave_ok _ _ _ _ a b
+    | leave p K c w0 => obtain ⟨rfl, rfl, rfl, rfl, a, b, c⟩ := pre; exact leave_ok _ _ _ _ a b c
     | adopt p K q c w0 => obtain ⟨rfl, rfl, rfl, rfl, a, b, c⟩ := pre; exact adopt_ok _ _ _ _ _ a b c
     | ended p K q w0 => obtain ⟨rfl, rfl, rfl, rfl, a, b⟩ := pre; exact ended_ok _ _ _ _ a b
     | wake p K a b w0 => obtain ⟨rfl, rfl, rfl, rfl, a, b, c⟩ := pre; exact wake_ok _ _ _ _ _ a b c
     | nap p K q w0 => obtain ⟨rfl, rfl, rfl, rfl, a, b, c⟩ := pre; exact nap_ok _ _ _ _ a b c
     | sign p K q c w0 => obtain ⟨rfl, rfl, rfl, rfl, a, b, c⟩ := pre; exact sign_ok _ _ _ _ _ a b c
     | sender p K q w0 => obtain ⟨rfl, rfl, rfl, rfl, a, b⟩ := pre; exact sender_ok _ _ _ _ a b
-    | knock p K q nr x w0 => obtain ⟨rfl, rfl, rfl, rfl, a, b, c, d⟩ := pre; exact knock_ok _ _ _ _ _ _ a b c d
+    | knock p K q nr x w0 => obtain ⟨rfl, rfl, rfl, rfl, a, b, c, d, e⟩ := pre; exact knock_ok _ _ _ _ _ _ a b c d e
     | aside p K q nr w0 => obtain ⟨rfl, rfl, rfl, rfl, a, b, c⟩ := pre; exact aside_ok _ _ _ _ _ a b c
+    | hail p K q nr x w0 => obtain ⟨rfl, rfl, rfl, rfl, a, b, c, d, e⟩ := pre; exact hail_ok _ _ _ _ _ _ a b c d e
   loops := by
     rintro ⟨f, x⟩ l I h s w c H
     cases x with
@@ -3339,7 +3618,7 @@ theorem prog_ok : AVC prog spec 60 where
     | start p K q pc w0 =>
       match l, c with
       | 0, c => cases c
-      | 1, c => cases c; obtain ⟨rfl, i, k, hi, hq, rfl, rfl⟩ := H; exact (body_below 60 _ _ _ _).2 (start_loop _ _ _ _ _ _ _ _ k hi hq (Nat.le_refl _))
+      | 1, c => cases c; obtain ⟨rfl, i, k, hi, hq, rfl, rfl, tg⟩ := H; exact (body_below 60 _ _ _ _).2 (start_loop _ _ _ _ _ _ _ _ k hi hq tg (Nat.le_refl _))
       | _ + 2, c => cases c
     | pick p K q w0 =>
       match l, c with
@@ -3364,12 +3643,12 @@ theorem prog_ok : AVC prog spec 60 where
     | boot p S K img pc w0 =>
       match l, c with
       | 0, c | 1, c | 2, c | 3, c | 4, c | 5, c | 6, c => cases c
-      | 7, c => cases c; obtain ⟨rfl, j, i, S', k, hj, ⟨h1, I, rfl⟩, rfl, hp, hm, B⟩ := H; exact (body_below 60 _ _ _ _).2 (boot_loop _ _ _ _ _ _ _ _ _ _ _ _ k hj I hp hm B (Nat.le_refl _))
+      | 7, c => cases c; obtain ⟨rfl, j, i, S', k, hj, ⟨h1, I, rfl⟩, rfl, hp, hm, B, tg⟩ := H; exact (body_below 60 _ _ _ _).2 (boot_loop _ _ _ _ _ _ _ _ _ _ _ _ k hj I hp hm B tg (Nat.le_refl _))
       | _ + 8, c => cases c
     | leave p K c' w0 =>
       match l, c with
       | 0, c => cases c
-      | 1, c => cases c; obtain ⟨rfl, i, k, hi, a, b, rfl, rfl⟩ := H; exact (body_below 60 _ _ _ _).2 (leave_loop _ _ _ _ _ _ _ k hi a b (Nat.le_refl _))
+      | 1, c => cases c; obtain ⟨rfl, i, k, hi, a, b, rfl, rfl, tg⟩ := H; exact (body_below 60 _ _ _ _).2 (leave_loop _ _ _ _ _ _ _ k hi a b tg (Nat.le_refl _))
       | _ + 2, c => cases c
     | ended p K q w0 =>
       match l, c with
@@ -3383,7 +3662,7 @@ theorem prog_ok : AVC prog spec 60 where
       | _ + 2, c => cases c
     | _ => cases c
 /-- a function calls only functions of smaller rank -/
-def rank (f : String) : Nat := (List.lookup f [("save", 0), ("load", 0), ("start", 0), ("pick", 0), ("resume", 1), ("in_use", 0), ("need", 1), ("may_grow", 0), ("serve", 9), ("trap", 10), ("fill", 0), ("unpack", 5), ("boot", 6), ("console", 1), ("hear", 0), ("leave", 0), ("adopt", 0), ("ended", 0), ("wake", 0), ("nap", 1), ("sign", 0), ("sender", 0), ("knock", 1), ("aside", 0)]).getD (Process.rank f)
+def rank (f : String) : Nat := (List.lookup f [("save", 0), ("load", 0), ("start", 0), ("pick", 0), ("resume", 1), ("in_use", 0), ("need", 1), ("may_grow", 0), ("serve", 9), ("trap", 10), ("fill", 0), ("unpack", 5), ("boot", 6), ("console", 1), ("hear", 0), ("leave", 0), ("adopt", 0), ("ended", 0), ("wake", 0), ("nap", 1), ("sign", 0), ("sender", 0), ("knock", 2), ("aside", 0), ("hail", 1)]).getD (Process.rank f)
 /-- **Total correctness of the module**: everything in it also ends. -/
 theorem prog_total : TVC prog spec 60 rank todo where
   avc := prog_ok
@@ -3411,7 +3690,7 @@ theorem prog_total : TVC prog spec 60 rank todo where
     | start p K q pc w0 =>
       match l, c with
       | 0, c => cases c
-      | 1, c => cases c; obtain ⟨rfl, i, k, hi, hq, rfl, rfl⟩ := H; exact start_loop _ _ _ _ _ _ _ _ k hi hq (by show _ ≤ 18 - valN (s 4); rw [k.2.2.2.1]; exact Nat.le_refl _)
+      | 1, c => cases c; obtain ⟨rfl, i, k, hi, hq, rfl, rfl, tg⟩ := H; exact start_loop _ _ _ _ _ _ _ _ k hi hq tg (by show _ ≤ 18 - valN (s 4); rw [k.2.2.2.1]; exact Nat.le_refl _)
       | _ + 2, c => cases c
     | pick p K q w0 =>
       match l, c with
@@ -3436,12 +3715,12 @@ theorem prog_total : TVC prog spec 60 rank todo where
     | boot p S K img pc w0 =>
       match l, c with
       | 0, c | 1, c | 2, c | 3, c | 4, c | 5, c | 6, c => cases c
-      | 7, c => cases c; obtain ⟨rfl, j, i, S', k, hj, ⟨h1, I, rfl⟩, rfl, hp, hm, B⟩ := H; exact boot_loop _ _ _ _ _ _ _ _ _ _ _ _ k hj I hp hm B (by show _ ≤ 16 - valN (s 10); rw [k.2.2.2.1]; exact Nat.le_refl _)
+      | 7, c => cases c; obtain ⟨rfl, j, i, S', k, hj, ⟨h1, I, rfl⟩, rfl, hp, hm, B, tg⟩ := H; exact boot_loop _ _ _ _ _ _ _ _ _ _ _ _ k hj I hp hm B tg (by show _ ≤ 16 - valN (s 10); rw [k.2.2.2.1]; exact Nat.le_refl _)
       | _ + 8, c => cases c
     | leave p K c' w0 =>
       match l, c with
       | 0, c => cases c
-      | 1, c => cases c; obtain ⟨rfl, i, k, hi, a, b, rfl, rfl⟩ := H; exact leave_loop _ _ _ _ _ _ _ k hi a b (by show _ ≤ 16 - valN (s 3); rw [k.2.2.1]; exact Nat.le_refl _)
+      | 1, c => cases c; obtain ⟨rfl, i, k, hi, a, b, rfl, rfl, tg⟩ := H; exact leave_loop _ _ _ _ _ _ _ k hi a b tg (by show _ ≤ 16 - valN (s 3); rw [k.2.2.1]; exact Nat.le_refl _)
       | _ + 2, c => cases c
     | ended p K q w0 =>
       match l, c with
@@ -3498,9 +3777,9 @@ inductive Life (p : Nat) : Mach → List Act → Mach → Prop
   | nil {s} : Life p s [] s
   | cons {s a s' as s''} : Step p s a s' → Life p s' as s'' → Life p s (a :: as) s''
 /-- the kernel's structure, full of zeros -/
-def zeros (p : Nat) : Heap Val := arr p 131463 (fun _ => 0) hempty
+def zeros (p : Nat) : Heap Val := arr p 131479 (fun _ => 0) hempty
 /-- the kernel's other data contain the image `img`, behind the kernel's structure -/
-def Image (p : Nat) (H0 : Heap Val) (img : Nat → Nat) : Prop := ∀ i, i < 8192 → H0 (.ptr (p + 131463 + i)) = some (.int (img i)) ∧ img i < 2 ^ 64
+def Image (p : Nat) (H0 : Heap Val) (img : Nat → Nat) : Prop := ∀ i, i < 8192 → H0 (.ptr (p + 131479 + i)) = some (.int (img i)) ∧ img i < 2 ^ 64
 /-- the machine after `boot`, from memory full of zeros and some image, with the first process to start at `pc` -/
 def Boots (p : Nat) (X : PMem) (H0 : Heap Val) (pc : Nat) (s : Mach) : Prop :=
   ∃ h0 w h' l, ∃ c' : Nat, (∃ img, Image p H0 img) ∧ Join (zeros p) H0 h0 ∧ Runs prog (enter prog "boot" (some 0) h0 (argL [.ptr p, .int pc]) []) w (.done h' l) ∧ l 0 = .int c' ∧
@@ -3521,13 +3800,13 @@ def able (p : Nat) (s : Mach) (q : Nat) : Prop := num s.h (p + 131125 + q) ≠ 0
 def awake (p : Nat) (s : Mach) (q : Nat) : Prop := Fit (num s.h (p + 131125 + q))
 
 /-! ### The invariant for the running system -/
-theorem hu_ext (p K H0) : hu (ext p K hempty) H0 = ext p K H0 := by unfold ext; rw [hu_pt, hu_arr, hu_arr, hu_arr, hu_arr, hu_empty]
+theorem hu_ext (p K H0) : hu (ext p K hempty) H0 = ext p K H0 := by unfold ext; rw [hu_pt, hu_arr, hu_arr, hu_arr, hu_arr, hu_arr, hu_empty]
 /-- the kernel's other data are elsewhere -/
-def Clear (p : Nat) (H0 : Heap Val) : Prop := ∀ a, p + 131124 ≤ a → a < p + 131463 → H0 (.ptr a) = none
+def Clear (p : Nat) (H0 : Heap Val) : Prop := ∀ a, p + 131124 ≤ a → a < p + 131479 → H0 (.ptr a) = none
 theorem Clear.ext {p H0} (C : Clear p H0) (K x) : ext p K hempty x = none ∨ H0 x = none := by
   cases x with
   | ptr a =>
-    by_cases c : a < p + 131124 ∨ p + 131463 ≤ a
+    by_cases c : a < p + 131124 ∨ p + 131479 ≤ a
     · exact .inl (ext_ne c)
     · exact .inr (C a (by omega) (by omega))
   | _ => exact .inl rfl
@@ -3601,7 +3880,7 @@ structure Inv (p : Nat) (H0 : Heap Val) (s : Mach) (S : St) (K : Kt) : Prop wher
 section
 variable {S S' : St} {K K' K1 : Kt} {why r : Nat}
 theorem Handled.cur (H : Handled S K why S' K1) : K1.cur = K.cur := by
-  rcases H with ⟨_, _, a, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, a, _, rfl⟩ | ⟨_, _, _, a, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, a, _, _, rfl⟩
+  rcases H with ⟨_, _, a, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, a, _, rfl⟩ | ⟨_, _, _, a, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, a, _, _, rfl⟩ | ⟨_, _, _, a, _, _, _, rfl⟩
   · split
     · rfl
     · rfl
@@ -3612,13 +3891,15 @@ theorem Handled.cur (H : Handled S K why S' K1) : K1.cur = K.cur := by
   · rfl
   · rfl
   · rfl
+  · rfl
 /-- only the interrupted process can be over, and only for one of the three reasons -/
 theorem Handled.stays (H : Handled S K why S' K1) {q} (l : S.live q) (n : K.cur ≠ q ∨ ¬ Ended why K.frame) : S'.live q ∧ S'.root q = S.root q := by
-  rcases H with ⟨_, _, a, _, A, _⟩ | ⟨_, _, rfl, _⟩ | ⟨e, Q, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
+  rcases H with ⟨_, _, a, _, A, _⟩ | ⟨_, _, rfl, _⟩ | ⟨e, Q, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
   · exact A.live l
   · exact ⟨l, rfl⟩
   · have n := n.resolve_right fun n => n e
     exact ⟨(Q.live n).1.2 l, (Q.live n).2⟩
+  · exact ⟨l, rfl⟩
   · exact ⟨l, rfl⟩
   · exact ⟨l, rfl⟩
   · exact ⟨l, rfl⟩
@@ -3636,7 +3917,7 @@ theorem Handled.regs (H : Handled S K why S' K1) {q i} (l : S.live q) (hi : i < 
     split
     · rename_i e; subst e; exact put_get hi
     · rename_i e; exact put_other e (Nat.le_refl _) hi
-  rcases H with ⟨h0, _, a, _, A, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨h2, _, rfl⟩ | ⟨h0, _, _, a, _, rfl⟩ | ⟨h0, _, _, a, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨h0, _, _, rfl⟩ | ⟨h0, _, _, a, _, _, rfl⟩
+  rcases H with ⟨h0, _, a, _, A, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨h2, _, rfl⟩ | ⟨h0, _, _, a, _, rfl⟩ | ⟨h0, _, _, a, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨h0, _, _, rfl⟩ | ⟨h0, _, _, a, _, _, rfl⟩ | ⟨h0, _, _, a, _, _, _, rfl⟩
   · have an : ((K.counted S').answered a).regs (q * 18 + i) = if K.cur = q then K.frame i else K.regs (q * 18 + i) := by
       rw [← sv]; exact upd_ne _ _ (by show q * 18 + i ≠ K.cur * 18; omega)
     split
@@ -3651,13 +3932,14 @@ theorem Handled.regs (H : Handled S K why S' K1) {q i} (l : S.live q) (hi : i < 
   · exact sv
   · rw [← sv]; exact upd_ne _ _ (by show q * 18 + i ≠ K.cur * 18; omega)
   · rw [← sv]; exact upd_ne _ _ (by show q * 18 + i ≠ K.cur * 18; omega)
+  · rw [← sv]; exact upd_ne _ _ (by show q * 18 + i ≠ K.cur * 18; omega)
 /-- after a system call that starts nobody the same processes are there -/
 theorem Handled.kept (O : KOk S K) (hc : K.cur < 16) {a : Nat} (A : Answered S K.held K.cur (K.frame 0) (K.frame 5) (K.frame 4) (K.frame 3) (a : Nat) S') {q} (l : q < 16) :
     (((K.counted S').answered a).posted (K.frame 0) a (K.frame 5)).ready q ≠ 0 ↔ K.ready q ≠ 0 :=
   posted_ne (O.word q l).2 (fun h => O.alive _ (shut_live A h)) (O.run hc)
 theorem Handled.ready (H : Handled S K why S' K1) (O : KOk S K) (hc : K.cur < 16) {q} (l : S.live q) (n : K.cur ≠ q ∨ ¬ Ended why K.frame) : K1.ready q ≠ 0 ↔ K.ready q ≠ 0 := by
   have r0 := O.run hc
-  rcases H with ⟨h0, _, a, _, A, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨h2, _, rfl⟩ | ⟨_, _, _, a, _, rfl⟩ | ⟨_, _, _, a, _, N, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, a, _, N, rfl⟩
+  rcases H with ⟨h0, _, a, _, A, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨h2, _, rfl⟩ | ⟨_, _, _, a, _, rfl⟩ | ⟨_, _, _, a, _, N, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, a, _, N, rfl⟩ | ⟨_, _, _, a, _, _, N, rfl⟩
   · split
     · rename_i c
       have n1 : q ≠ a := fun e => (Handled.new A c).1 (e ▸ l)
@@ -3672,6 +3954,7 @@ theorem Handled.ready (H : Handled S K why S' K1) (O : KOk S K) (hc : K.cur < 16
   · exact roused_ne (K := K.saved K.cur) (O.word q l.1).2
   · rfl
   · exact knocked_ne N (O.word q l.1).2 ((O.word _ hc).2 r0)
+  · exact naming_ne N (O.word q l.1).2
 /-- the mark of a process after a system call that has started process `a` -/
 theorem Handled.marks {a pc} (O : KOk S K) (hc : K.cur < 16) (ha : a < 16) (n2 : K.cur ≠ a) {q} : (((K.counted S').answered a).started a pc |>.adopted K.cur a).ready q ≠ 0 ↔ (((K.counted S').answered a).started a pc).ready q ≠ 0 :=
   adopted_ready ha (by rw [started_ready _ _ _ n2]; exact O.run hc)
@@ -3685,7 +3968,7 @@ theorem fresh_lt {pc} (h : pc < 2 ^ 64) (i) : fresh pc i < 2 ^ 64 := by
   · split <;> decide
 theorem Handled.bounds (H : Handled S K why S' K1) (O : KOk S K) (hc : K.cur < 16) : ∀ j, j < 288 → K1.regs j < 2 ^ 64 := by
   have sv : ∀ j, j < 288 → (K.saved K.cur).regs j < 2 ^ 64 := put_lt O.regs O.frame
-  rcases H with ⟨h0, _, a, ha, A, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, a, N, rfl⟩ | ⟨_, _, _, a, _, N, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, a, _, N, rfl⟩
+  rcases H with ⟨h0, _, a, ha, A, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, a, N, rfl⟩ | ⟨_, _, _, a, _, N, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, a, _, N, rfl⟩ | ⟨_, _, _, a, _, _, N, rfl⟩
   · have an : ∀ j, j < 288 → ((K.counted S').answered a).regs j < 2 ^ 64 := fun j l => by
       show upd _ _ _ _ < _
       unfold upd; split
@@ -3721,8 +4004,14 @@ theorem Handled.bounds (H : Handled S K why S' K1) (O : KOk S K) (hc : K.cur < 1
     unfold upd; split
     · omega
     · exact sv j l
+  · intro j l
+    have := naming_le N fun q l => (O.tag q l).1
+    show upd _ _ _ _ < _
+    unfold upd; split
+    · omega
+    · exact sv j l
 theorem Handled.able (H : Handled S K why S' K1) (O : KOk S K) (hc : K.cur < 16) : ∀ q, q < 16 → K1.ready q ≠ 0 → S'.live q := fun q l z => by
-  rcases H with ⟨h0, _, a, ha, A, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, Q, rfl⟩ | ⟨_, _, rfl, a, _, rfl⟩ | ⟨_, _, rfl, a, _, N, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl, a, _, N, rfl⟩
+  rcases H with ⟨h0, _, a, ha, A, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, Q, rfl⟩ | ⟨_, _, rfl, a, _, rfl⟩ | ⟨_, _, rfl, a, _, N, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl, a, _, N, rfl⟩ | ⟨_, _, rfl, a, _, _, N, rfl⟩
   · split at z
     · rename_i c
       have z := (Handled.marks O hc c.2 fun e => (Handled.new A c).1 (e ▸ O.ready _ hc (O.run hc))).1 z
@@ -3737,9 +4026,10 @@ theorem Handled.able (H : Handled S K why S' K1) (O : KOk S K) (hc : K.cur < 16)
   · exact O.ready q l ((roused_ne (K := K.saved K.cur) (O.word q l).2).1 z)
   · exact O.ready q l z
   · exact O.ready q l ((knocked_ne N (O.word q l).2 ((O.word _ hc).2 (O.run hc))).1 z)
+  · exact O.ready q l ((naming_ne N (O.word q l).2).1 z)
 /-- ... and every process can run -/
 theorem Handled.alive (H : Handled S K why S' K1) (O : KOk S K) (hc : K.cur < 16) : ∀ q, S'.live q → K1.ready q ≠ 0 := fun q l => by
-  rcases H with ⟨h0, _, a, ha, A, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, Q, rfl⟩ | ⟨_, _, rfl, a, _, rfl⟩ | ⟨_, _, rfl, a, _, N, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl, a, _, N, rfl⟩
+  rcases H with ⟨h0, _, a, ha, A, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, Q, rfl⟩ | ⟨_, _, rfl, a, _, rfl⟩ | ⟨_, _, rfl, a, _, N, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl, a, _, N, rfl⟩ | ⟨_, _, rfl, a, _, _, N, rfl⟩
   · by_cases c : K.frame 0 = 0 ∧ a < 16
     · rw [if_pos c]
       refine (Handled.marks O hc c.2 fun e => (Handled.new A c).1 (e ▸ O.ready _ hc (O.run hc))).2 ?_
@@ -3765,13 +4055,14 @@ theorem Handled.alive (H : Handled S K why S' K1) (O : KOk S K) (hc : K.cur < 16
   · exact (roused_ne (K := K.saved K.cur) (O.word q l.1).2).2 (O.alive q l)
   · exact O.alive q l
   · exact (knocked_ne N (O.word q l.1).2 ((O.word _ hc).2 (O.run hc))).2 (O.alive q l)
+  · exact (naming_ne N (O.word q l.1).2).2 (O.alive q l)
 /-- **the address where a program goes on** is in the lower half -/
 theorem Handled.low (H : Handled S K why S' K1) (O : KOk S K) (hc : K.cur < 16) : ∀ q, q < 16 → K1.ready q ≠ 0 → K1.regs (q * 18 + 16) < 2 ^ 47 := fun q l z => by
   have sv : K.frame 16 < 2 ^ 47 ∨ K.cur ≠ q → K.ready q ≠ 0 → (K.saved K.cur).regs (q * 18 + 16) < 2 ^ 47 := fun c z => by
     by_cases e : K.cur = q
     · subst e; exact Nat.lt_of_le_of_lt (Nat.le_of_eq (put_get (by decide))) (c.resolve_right (fun h => h rfl))
     · exact Nat.lt_of_le_of_lt (Nat.le_of_eq (put_other e (Nat.le_refl _) (by decide))) (O.low q l z)
-  rcases H with ⟨h0, f, a, ha, A, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, f, rfl, a, _, rfl⟩ | ⟨_, f, rfl, a, _, N, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, f, rfl, a, _, N, rfl⟩
+  rcases H with ⟨h0, f, a, ha, A, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, f, rfl, a, _, rfl⟩ | ⟨_, f, rfl, a, _, N, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, f, rfl, a, _, N, rfl⟩ | ⟨_, f, rfl, a, _, _, N, rfl⟩
   · have an : K.ready q ≠ 0 → ((K.counted S').answered a).regs (q * 18 + 16) < 2 ^ 47 := fun z =>
       Nat.lt_of_le_of_lt (Nat.le_of_eq (upd_ne _ _ (by omega))) (sv (.inl f) z)
     split at z <;> rename_i c
@@ -3800,11 +4091,13 @@ theorem Handled.low (H : Handled S K why S' K1) (O : KOk S K) (hc : K.cur < 16) 
   · exact Nat.lt_of_le_of_lt (Nat.le_of_eq (upd_ne _ _ (by show q * 18 + 16 ≠ K.cur * 18; omega))) (sv (.inl f) z)
   · have z := (knocked_ne N (O.word q l).2 ((O.word _ hc).2 (O.run hc))).1 z
     exact Nat.lt_of_le_of_lt (Nat.le_of_eq (upd_ne _ _ (by show q * 18 + 16 ≠ K.cur * 18; omega))) (sv (.inl f) z)
+  · have z := (naming_ne N (O.word q l).2).1 z
+    exact Nat.lt_of_le_of_lt (Nat.le_of_eq (upd_ne _ _ (by show q * 18 + 16 ≠ K.cur * 18; omega))) (sv (.inl f) z)
 /-- the words in `ready` stay small, and bit 0 says whether the process is there -/
 theorem Handled.word (H : Handled S K why S' K1) (O : KOk S K) (hc : K.cur < 16) : ∀ q, q < 16 → K1.ready q < 2 ^ 61 ∧ (K1.ready q ≠ 0 → (K1.ready q).testBit 0 = true) := fun q l => by
   have o := O.word q l
   have r0 := O.run hc
-  rcases H with ⟨h0, f, a, ha, A, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, f, rfl, a, _, rfl⟩ | ⟨_, f, rfl, a, _, N, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, f, rfl, a, _, N, rfl⟩
+  rcases H with ⟨h0, f, a, ha, A, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, f, rfl, a, _, rfl⟩ | ⟨_, f, rfl, a, _, N, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, f, rfl, a, _, N, rfl⟩ | ⟨_, f, rfl, a, _, _, N, rfl⟩
   · split
     · rename_i c
       have n2 : K.cur ≠ a := fun e => (Handled.new A c).1 (e ▸ O.ready _ hc r0)
@@ -3839,11 +4132,12 @@ theorem Handled.word (H : Handled S K why S' K1) (O : KOk S K) (hc : K.cur < 16)
     rw [if_pos ⟨Nat.zero_le _, l⟩]; exact (rung_low (by decide)).trans (o.2 h)
   · exact o
   · exact ⟨knocked_lt N hc o.1, fun h => (knocked_low N (by decide)).trans (o.2 ((knocked_ne N o.2 ((O.word _ hc).2 r0)).1 h))⟩
+  · exact ⟨naming_lt N o.1, fun h => (naming_low N (by decide)).trans (o.2 ((naming_ne N o.2).1 h))⟩
 /-- **somebody can always run**, as long as anybody is there: whoever ends wakes all others, and nobody falls asleep as the last one -/
 theorem Handled.fit (H : Handled S K why S' K1) (O : KOk S K) (hc : K.cur < 16) : (∃ q, q < 16 ∧ Fit (K1.ready q)) ∨ ∀ q, q < 16 → K1.ready q = 0 := by
   have up := O.up hc
   have r0 := O.run hc
-  rcases H with ⟨h0, f, a, ha, A, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, f, rfl, a, _, rfl⟩ | ⟨_, f, rfl, a, _, N, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, f, rfl, a, _, N, rfl⟩
+  rcases H with ⟨h0, f, a, ha, A, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, f, rfl, a, _, rfl⟩ | ⟨_, f, rfl, a, _, N, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, f, rfl, a, _, N, rfl⟩ | ⟨_, f, rfl, a, _, _, N, rfl⟩
   · refine .inl ⟨K.cur, hc, ?_⟩
     split
     · rename_i c
@@ -3878,9 +4172,10 @@ theorem Handled.fit (H : Handled S K why S' K1) (O : KOk S K) (hc : K.cur < 16) 
     rw [if_pos ⟨Nat.zero_le _, hc⟩]; exact rung_fit up.1
   · exact .inl ⟨K.cur, hc, up⟩
   · exact .inl ⟨K.cur, hc, knocked_fit N up⟩
+  · exact .inl ⟨K.cur, hc, naming_fit N up⟩
 /-- the others can only wake a process, not put it to sleep -/
 theorem Handled.fits (H : Handled S K why S' K1) (O : KOk S K) (hc : K.cur < 16) {q} (l : S.live q) (n : K.cur ≠ q) (z : Fit (K.ready q)) : Fit (K1.ready q) := by
-  rcases H with ⟨h0, f, a, ha, A, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, f, rfl, a, _, rfl⟩ | ⟨_, f, rfl, a, _, N, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, f, rfl, a, _, N, rfl⟩
+  rcases H with ⟨h0, f, a, ha, A, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, f, rfl, a, _, rfl⟩ | ⟨_, f, rfl, a, _, N, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, f, rfl, a, _, N, rfl⟩ | ⟨_, f, rfl, a, _, _, N, rfl⟩
   · split
     · rename_i c
       have n1 : q ≠ a := fun e => (Handled.new A c).1 (e ▸ l)
@@ -3897,6 +4192,7 @@ theorem Handled.fits (H : Handled S K why S' K1) (O : KOk S K) (hc : K.cur < 16)
     rw [if_pos ⟨Nat.zero_le _, l.1⟩]; exact rung_fit z.1
   · exact z
   · exact knocked_fit N z
+  · exact naming_fit N z
 theorem Picked.le {f me q} (H : Picked f me q) : q ≤ 16 := by rcases H with ⟨h, _⟩ | ⟨_, _, _, h, _⟩ <;> omega
 theorem Picked.fit {f me q} (H : Picked f me q) (l : q < 16) : Fit (f q) := by rcases H with ⟨h, _⟩ | ⟨_, _, _, _, h, _⟩; omega; exact h
 theorem Picked.able {f me q} (H : Picked f me q) (l : q < 16) : f q ≠ 0 := fit_ne (H.fit l)
@@ -3904,11 +4200,14 @@ theorem Picked.idle {f me q} (H : Picked f me q) (e : q = 16) : ∀ n, n < 16 �
 theorem resumed_cur (K : Kt) (q) : (K.resumed q).cur = q := by unfold Kt.resumed; split <;> first | rfl | exact Eq.symm ‹_›
 theorem resumed_regs (K : Kt) (q) : (K.resumed q).regs = K.regs := by unfold Kt.resumed; split <;> rfl
 theorem resumed_held (K : Kt) (q) : (K.resumed q).held = K.held := by unfold Kt.resumed; split <;> rfl
+theorem resumed_name (K : Kt) (q) : (K.resumed q).name = K.name := by unfold Kt.resumed; split <;> rfl
 theorem resumed_ready (K : Kt) (q) : (K.resumed q).ready = K.ready := by unfold Kt.resumed; split <;> rfl
 theorem resumed_frame (K : Kt) {q} (h : q < 16) (i) : (K.resumed q).frame i = K.regs (q * 18 + i) := by unfold Kt.resumed; rw [if_neg (by omega)]
 theorem resumed_ok (l : ∀ q, q < 16 → K.ready q ≠ 0 → S.live q) (l' : ∀ q, S.live q → K.ready q ≠ 0) (b : ∀ j, j < 288 → K.regs j < 2 ^ 64) (f : ∀ i, i < 18 → K.frame i < 2 ^ 64) {q} (h : q ≤ 16)
     (w : ∀ q, q < 16 → K.ready q ≠ 0 → K.regs (q * 18 + 16) < 2 ^ 47) (a : q < 16 → K.ready q ≠ 0) (z : q = 16 → ∀ n, n < 16 → K.ready n = 0) (sh : Shares S K.held)
-    (wd : ∀ q, q < 16 → K.ready q < 2 ^ 61 ∧ (K.ready q ≠ 0 → (K.ready q).testBit 0 = true)) (u : q < 16 → Fit (K.ready q)) : KOk S (K.resumed q) where
+    (wd : ∀ q, q < 16 → K.ready q < 2 ^ 61 ∧ (K.ready q ≠ 0 → (K.ready q).testBit 0 = true)) (u : q < 16 → Fit (K.ready q))
+    (tg : ∀ q, q < 16 → K.name q < 2 ^ 64 ∧ (K.ready q ≠ 0 → 2 ^ 16 ≤ K.name q)) : KOk S (K.resumed q) where
+  tag := by rw [resumed_name, resumed_ready]; exact tg
   up := by rw [resumed_cur, resumed_ready]; exact u
   word := by rw [resumed_ready]; exact wd
   share := by rw [resumed_held]; exact sh
@@ -3923,10 +4222,39 @@ theorem resumed_ok (l : ∀ q, q < 16 → K.ready q ≠ 0 → S.live q) (l' : �
     by_cases c : q = 16
     · unfold Kt.resumed; rw [if_pos c]; exact f i hi
     · rw [resumed_frame K (by omega)]; exact b _ (by omega)
+/-- whoever is there has a name, and the words stay small -/
+theorem Handled.tag (H : Handled S K why S' K1) (O : KOk S K) (hc : K.cur < 16) : ∀ q, q < 16 → K1.name q < 2 ^ 64 ∧ (K1.ready q ≠ 0 → 2 ^ 16 ≤ K1.name q) := fun q l => by
+  have t := O.tag q l
+  rcases H with ⟨h0, f, a, ha, A, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, f, rfl, a, _, rfl⟩ | ⟨_, f, rfl, a, _, N, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, f, rfl, rfl⟩ | ⟨_, f, rfl, a, _, N, rfl⟩ | ⟨_, f, rfl, a, f', g', N, rfl⟩
+  · split
+    · rename_i c
+      have n2 : K.cur ≠ a := fun e => (Handled.new A c).1 (e ▸ O.ready _ hc (O.run hc))
+      rw [Handled.marks O hc c.2 n2]
+      have h5 : K.frame 5 < 2 ^ 47 := by have A := A; rw [c.1] at A; exact (A.new c.2).2.2
+      have en : (if K.frame 5 < 2 ^ 47 then upd K.name a (reborn (K.name a)) else K.name) = upd K.name a (reborn (K.name a)) := if_pos h5
+      show (if K.frame 5 < 2 ^ 47 then upd K.name a (reborn (K.name a)) else K.name) q < _ ∧ (_ → _ ≤ (if K.frame 5 < 2 ^ 47 then upd K.name a (reborn (K.name a)) else K.name) q)
+      rw [en]
+      by_cases e : q = a
+      · subst e; rw [upd_same]; exact ⟨reborn_lt t.1, fun _ => reborn_ge⟩
+      · rw [upd_ne _ _ e, started_ready _ _ _ e]; exact t
+    · exact ⟨t.1, fun h => t.2 ((Handled.kept O hc A l).1 h)⟩
+  · exact t
+  · refine ⟨hushed_lt t.1, fun h => ?_⟩
+    have := t.2 ((over_ready O l).1 h).2
+    have := hushed_age hc t.1
+    show 2 ^ 16 ≤ hushed (K.name q) K.cur
+    omega
+  · exact ⟨t.1, fun h => t.2 ((told_ready ((O.word _ hc).2 (O.run hc))).1 h)⟩
+  · exact ⟨t.1, fun h => t.2 ((napped_ne N ((O.word _ hc).2 (O.run hc))).1 h)⟩
+  · exact ⟨t.1, fun h => t.2 ((roused_ne (K := K.saved K.cur) (O.word q l).2).1 h)⟩
+  · exact t
+  · exact ⟨t.1, fun h => t.2 ((knocked_ne N (O.word q l).2 ((O.word _ hc).2 (O.run hc))).1 h)⟩
+  · have n := naming_name N hc l (fun q l => (O.tag q l).1)
+    exact ⟨n.1, fun h => by have := t.2 ((naming_ne N (O.word q l).2).1 h); have := n.2; show 2 ^ 16 ≤ g' q; omega⟩
 /-- **there is still room for everybody**, and the numbers are right -/
 theorem Handled.share (H : Handled S K why S' K1) (O : KOk S K) (T : Tab S) (G : Good S.own S.m) (hc : K.cur < 16) : Shares S' K1.held := by
   have l := O.ready _ hc (O.run hc)
-  rcases H with ⟨_, _, a, _, A, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, Q, rfl⟩ | ⟨_, _, rfl, _, _, rfl⟩ | ⟨_, _, rfl, _, _, _, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl, _, _, _, rfl⟩
+  rcases H with ⟨_, _, a, _, A, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, Q, rfl⟩ | ⟨_, _, rfl, _, _, rfl⟩ | ⟨_, _, rfl, _, _, _, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl, _, _, _, rfl⟩ | ⟨_, _, rfl, _, _, _, _, rfl⟩
   · split
     · exact A.room O.share T G l
     · exact A.room O.share T G l
@@ -3937,8 +4265,9 @@ theorem Handled.share (H : Handled S K why S' K1) (O : KOk S K) (T : Tab S) (G :
   · exact O.share
   · exact O.share
   · exact O.share
+  · exact O.share
 theorem Handled.frame (H : Handled S K why S' K1) : K1.frame = K.frame := by
-  rcases H with ⟨_, _, a, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, a, _, rfl⟩ | ⟨_, _, _, a, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, a, _, _, rfl⟩
+  rcases H with ⟨_, _, a, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, a, _, rfl⟩ | ⟨_, _, _, a, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, a, _, _, rfl⟩ | ⟨_, _, _, a, _, _, _, rfl⟩
   · split
     · rfl
     · rfl
@@ -3949,9 +4278,10 @@ theorem Handled.frame (H : Handled S K why S' K1) : K1.frame = K.frame := by
   · rfl
   · rfl
   · rfl
+  · rfl
 theorem Trapped.ok (H : Trapped S K why r S' K') (O : KOk S K) (T : Tab S) (G : Good S.own S.m) (hc : K.cur < 16) : KOk S' K' := by
   obtain ⟨K1, q, H, Q, rfl, _⟩ := H
-  exact resumed_ok (H.able O hc) (H.alive O hc) (H.bounds O hc) (by rw [H.frame]; exact O.frame) Q.le (H.low O hc) Q.able (fun e => (H.fit O hc).resolve_left fun ⟨n, l, f⟩ => Q.idle e n l f) (H.share O T G hc) (H.word O hc) Q.fit
+  exact resumed_ok (H.able O hc) (H.alive O hc) (H.bounds O hc) (by rw [H.frame]; exact O.frame) Q.le (H.low O hc) Q.able (fun e => (H.fit O hc).resolve_left fun ⟨n, l, f⟩ => Q.idle e n l f) (H.share O T G hc) (H.word O hc) Q.fit (H.tag O hc)
 end
 
 /-! ### One step -/
@@ -3997,7 +4327,7 @@ theorem Inv.call (I : Inv p H0 s S K) (nz : s.c ≠ 0) {why : Nat} (hy : why < 2
       Trapped S { K with frame := s.r } why r S' K' := by
   obtain ⟨h1, KI1, j⟩ := (sys_iff I.clear).1 (I.sys.stored s.r)
   have hc : K.cur < 16 := by have := I.ok.cur; have := mt I.halted.2 nz; omega
-  have O : KOk S { K with frame := s.r } := ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.regs, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word, I.ok.up⟩
+  have O : KOk S { K with frame := s.r } := ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.regs, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word, I.ok.up, I.ok.tag⟩
   have ⟨a, b, g⟩ := auto_sound prog_ok ⟨"trap", .trap p S { K with frame := s.r } why []⟩ rfl rfl ⟨rfl, rfl, KI1, O, rfl, hc, (in_u64 _).2 (by omega)⟩ j H
   refine ⟨a, b, fun h' l e => ?_⟩
   obtain ⟨m, j, _, r, S', K', e, KI2, T⟩ := g h' l e
@@ -4023,7 +4353,7 @@ theorem Inv.user_own (I : Inv p H0 s S K) {a} (H : Step p s a s') (n : ∀ why, 
         · rename_i c; rw [if_pos c]; cases e; rfl
         · rename_i c; rw [if_neg c]; injection e with e1 e2; rw [e1, ← e2]
     rw [e2]
-    exact ⟨{ S with m := m' }, ⟨⟨I.clear, K', ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.ok.frame, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word, I.ok.up⟩, I.top, I.regs⟩, rfl,
+    exact ⟨{ S with m := m' }, ⟨⟨I.clear, K', ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.ok.frame, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word, I.ok.up, I.ok.tag⟩, I.top, I.regs⟩, rfl,
       fun q va l ne => ⟨rfl, rfl, .inl rfl, fun Y a => R Y q va a l (Ne.symm ne)⟩, rfl, fun q l => ⟨l, fun va v h => (R' q va l).trans h⟩⟩, rfl⟩
   | trap => exact absurd rfl (n _)
 theorem Inv.user (I : Inv p H0 s S K) {a} (H : Step p s a s') (n : ∀ why, a ≠ .trap why) : ∃ S', Inv p H0 s' S' K ∧ s'.X = s.X ∧
@@ -4037,7 +4367,7 @@ theorem Inv.trap (I : Inv p H0 s S K) {why} (H : Step p s (.trap why) s') : ∃ 
     have hc : K.cur < 16 := by have := I.ok.cur; have := mt I.halted.2 nz; omega
     obtain ⟨r, S', K', e', I2, T⟩ := (I.call nz hy R).2.2 _ _ rfl
     obtain rfl : c' = r := by rw [e] at e'; injection e' with e'; omega
-    have O : KOk S { K with frame := s.r } := ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.regs, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word, I.ok.up⟩
+    have O : KOk S { K with frame := s.r } := ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.regs, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word, I.ok.up, I.ok.tag⟩
     have O' := T.ok O I.sys.good.1 I.sys.good.2 hc
     obtain ⟨K1, q, H, Q, rfl, rfl⟩ := T
     have lr : ∀ i, i < 18 → loadRegs p h' i = (K1.resumed q).frame i := fun i hi => I2.num (ext_fr hi)
@@ -4064,8 +4394,9 @@ theorem Inv.away' (I : Inv p H0 s S K) {a q} (l : S.live q) (H : Step p s a s') 
     have n : K.cur ≠ q ∨ (why = 1 ∨ why = 3) ∧ s.r 16 < 2 ^ 47 := n.imp id fun e => ⟨beat_iff.1 e.1, e.2⟩
     have nE : K.cur ≠ q ∨ ¬ Ended why s.r := n.imp id tick
     refine ⟨S', _, I', eX, fun va o => ?_, fun i hi => ?_, ?_, fun X va a => ?_⟩
-    · rcases D with ⟨h0, _, a, _, A, _⟩ | ⟨_, _, rfl, _⟩ | ⟨e, Q, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
-      rotate_right 4
+    · rcases D with ⟨h0, _, a, _, A, _⟩ | ⟨_, _, rfl, _⟩ | ⟨e, Q, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
+      rotate_right 5
+      · exact .refl _ _ _
       · exact .refl _ _ _
       · exact .refl _ _ _
       · exact .refl _ _ _
@@ -4076,9 +4407,10 @@ theorem Inv.away' (I : Inv p H0 s S K) {a q} (l : S.live q) (H : Step p s a s') 
       · exact .refl _ _ _
     · rw [R q (D.live l nE) i hi, I.regq l hi]
       exact D.regs l hi (n.imp id fun e => .inl (by omega))
-    · rw [resumed_ready]; exact D.ready ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.regs, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word, I.ok.up⟩ hc l nE
-    · rcases D with ⟨h0, _, _, _, A, _⟩ | ⟨_, _, rfl, _⟩ | ⟨e, Q, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
-      rotate_right 4
+    · rw [resumed_ready]; exact D.ready ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.regs, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word, I.ok.up, I.ok.tag⟩ hc l nE
+    · rcases D with ⟨h0, _, _, _, A, _⟩ | ⟨_, _, rfl, _⟩ | ⟨e, Q, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
+      rotate_right 5
+      · exact .rfl
       · exact .rfl
       · exact .rfl
       · exact .rfl
@@ -4098,7 +4430,7 @@ theorem Inv.away (I : Inv p H0 s S K) {a q} (l : S.live q) (H : Step p s a s') (
 end
 
 /-! ### From memory full of zeros -/
-def Kt.zero : Kt := ⟨0, fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0⟩
+def Kt.zero : Kt := ⟨0, fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0⟩
 /-- the first process has all frames that are in use -/
 def Kt.first (a n : Nat) : Kt := { Kt.zero with held := upd (fun _ => 0) a n }
 theorem KI.zero (p : Nat) : KI p St.zero Kt.zero (zeros p) := by
@@ -4107,13 +4439,13 @@ theorem KI.zero (p : Nat) : KI p St.zero Kt.zero (zeros p) := by
   cases x with
   | ptr q =>
     have e : ∀ {a n h}, arr a n (fun _ => (0 : Int)) h (.ptr q) = if a ≤ q ∧ q < a + n then some (.int 0) else h (.ptr q) := rfl
-    show zeros p (.ptr q) = hu (arr p 131124 (fun _ => 0) hempty) (pt (p + 131124) (.int 0) (arr (p + 131125) 16 (fun _ => 0) (arr (p + 131141) 18 (fun _ => 0) (arr (p + 131159) 288 (fun _ => 0) (arr (p + 131447) 16 (fun _ => 0) hempty))))) (.ptr q)
+    show zeros p (.ptr q) = hu (arr p 131124 (fun _ => 0) hempty) (pt (p + 131124) (.int 0) (arr (p + 131125) 16 (fun _ => 0) (arr (p + 131141) 18 (fun _ => 0) (arr (p + 131159) 288 (fun _ => 0) (arr (p + 131447) 16 (fun _ => 0) (arr (p + 131463) 16 (fun _ => 0) hempty)))))) (.ptr q)
     rw [hu_arr, hu_empty]
     unfold zeros
     rw [e, e]
     by_cases c : q = p + 131124
     · subst c; rw [pt_same, if_pos (by omega), if_neg (by omega)]
-    · rw [pt_ne _ _ c, e, e, e, e]
+    · rw [pt_ne _ _ c, e, e, e, e, e]
       repeat' split
       all_goals first | rfl | omega
   | _ => rfl
@@ -4126,10 +4458,10 @@ theorem image_join {img h k} (Im : Image p H0 img) (d : ∀ x, h x = none ∨ im
   have s : ∀ x v, image p img x = some v → H0 x = some v := fun x v e => by
     cases x with
     | ptr a =>
-      by_cases c : p + 131463 ≤ a ∧ a < p + 131463 + 8192
-      · have q := (Im (a - (p + 131463)) (by omega)).1
-        rw [show p + 131463 + (a - (p + 131463)) = a by omega] at q
-        have e2 : image p img (.ptr a) = some (.int (img (a - (p + 131463)))) := if_pos c
+      by_cases c : p + 131479 ≤ a ∧ a < p + 131479 + 8192
+      · have q := (Im (a - (p + 131479)) (by omega)).1
+        rw [show p + 131479 + (a - (p + 131479)) = a by omega] at q
+        have e2 : image p img (.ptr a) = some (.int (img (a - (p + 131479)))) := if_pos c
         rw [q, ← e2, e]
       · rw [show image p img (.ptr a) = none from if_neg c] at e; cases e
     | _ => cases e
@@ -4140,7 +4472,7 @@ theorem image_join {img h k} (Im : Image p H0 img) (d : ∀ x, h x = none ∨ im
 /-- the start, as `boot` needs it -/
 theorem boot_pre {img h0 pc} (Im : Image p H0 img) (j : Join (zeros p) H0 h0) (hp : pc < 2 ^ 64) :
     spec.pre ⟨"boot", .boot p St.zero Kt.zero img pc []⟩ [.ptr p, .int pc] (hu (zeros p) (image p img)) [] ∧ Join (hu (zeros p) (image p img)) (hdiff H0 (image p img)) h0 :=
-  ⟨⟨rfl, rfl, ⟨_, KI.zero p, rfl⟩, rfl, (in_u64 _).2 (by omega), fun i hi => (Im i hi).2⟩, (image_join Im (image_apart (KI.zero p))).2 j⟩
+  ⟨⟨rfl, rfl, ⟨_, KI.zero p, rfl⟩, rfl, (in_u64 _).2 (by omega), fun i hi => (Im i hi).2, fun _ _ => (by decide : 0 < 2 ^ 64)⟩, (image_join Im (image_apart (KI.zero p))).2 j⟩
 /-- **`boot`** does nothing undefined, doesn't panic, and ends. -/
 theorem boot_safe {h0 img} (j : Join (zeros p) H0 h0) (Im : Image p H0 img) {pc : Nat} (hp : pc < 2 ^ 64) :
     Halts prog (enter prog "boot" (some 0) h0 (argL [.ptr p, .int pc]) []) ∧ (∃ s, Boots p X H0 pc s) ∧
@@ -4191,6 +4523,15 @@ theorem Boots.inv {pc} (B : Boots p X H0 pc s) (hp : pc + 65536 ≤ 2 ^ 47) : �
     (fun _ => by
       show Fit ((if pc < 2 ^ 47 then upd Kt.zero.ready a 1 else Kt.zero.ready) a)
       rw [if_pos (by omega), upd_same]; decide)
+    (fun q l => by
+      refine ⟨?_, fun z => ?_⟩
+      · show (if pc < 2 ^ 47 then upd Kt.zero.name a (reborn 0) else Kt.zero.name) q < _
+        rw [if_pos (by omega)]; unfold upd; split
+        · exact reborn_lt (by decide)
+        · exact (by decide : 0 < 2 ^ 64)
+      · obtain rfl := only q z
+        show _ ≤ (if pc < 2 ^ 47 then upd Kt.zero.name q (reborn 0) else Kt.zero.name) q
+        rw [if_pos (by omega), upd_same]; exact reborn_ge)
   have lr : ∀ i, i < 18 → s.r i = fresh pc i := fun i hi => by rw [er]; exact (I2.num (ext_fr hi)).trans ((resumed_frame _ la i).trans (put_get hi))
   exact ⟨S', _, a, ⟨C, I2, O, by rw [resumed_cur]; exact ec, fun i hi => Eq.mpr (congrArg (· < 2 ^ 64) (lr i hi)) (fresh_lt hp' i)⟩, eX, la, lv, resumed_cur _ _, lr, img, Im, U⟩
 /-- After `boot` a process is running, with nothing in its registers but the address where it starts and the flags.  **Its program is the image**, 16 pages from `pc` on
@@ -4242,7 +4583,7 @@ theorem trap_ends (R : Reached p X H0 s) (nz : s.c ≠ 0) {why : Nat} (hy : why 
   obtain ⟨S, K, I, _⟩ := R.inv
   obtain ⟨h1, KI1, j⟩ := (sys_iff I.clear).1 (I.sys.stored s.r)
   have hc : K.cur < 16 := by have := I.ok.cur; have := mt I.halted.2 nz; omega
-  have O : KOk S { K with frame := s.r } := ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.regs, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word, I.ok.up⟩
+  have O : KOk S { K with frame := s.r } := ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.regs, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word, I.ok.up, I.ok.tag⟩
   obtain ⟨H, w, c, r, e⟩ := total_sound prog_total ⟨"trap", .trap p S { K with frame := s.r } why []⟩ rfl rfl ⟨rfl, rfl, KI1, O, rfl, hc, (in_u64 _).2 (by omega)⟩ j
   refine ⟨H, ?_⟩
   rcases e with ⟨_, e⟩ | ⟨h', l, _, rfl, _, _, a, _, _, e, _⟩
@@ -4319,17 +4660,17 @@ theorem resumes (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 < 2
   unfold reg at this; rwa [if_pos r.2, if_pos r'.2] at this
 /-- a system call other than 6, by a program at a good address, doesn't end it -/
 theorem goes_on {r : Nat → Nat} (low : r 16 < 2 ^ 47) (n6 : r 0 ≠ 6) : ¬ Ended 0 r := by unfold Ended; omega
-/-- **What a system call does to the caller's registers**: rax gets the answer, a number below 100, or for service 13 below 2^16; the others are kept.  (Service 6 is the exception: it ends the caller, see `quits`.) -/
+/-- **What a system call does to the caller's registers**: rax gets the answer, a number below 100, or for service 13 below 2^16, or for service 15 below 2^54; the others are kept.  (Service 6 is the exception: it ends the caller, see `quits`.) -/
 theorem call_returns (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 < 2 ^ 47) (n6 : s.r 0 ≠ 6) (H : Step p s (.trap 0) s') :
-    live p s'.h q ∧ able p s' q ∧ (reg p s' q 0 < 100 ∨ s.r 0 = 13 ∧ reg p s' q 0 < 2 ^ 16) ∧ ∀ i, 1 ≤ i → i < 18 → reg p s' q i = s.r i := by
+    live p s'.h q ∧ able p s' q ∧ (reg p s' q 0 < 100 ∨ s.r 0 = 13 ∧ reg p s' q 0 < 2 ^ 16 ∨ s.r 0 = 15 ∧ reg p s' q 0 < 2 ^ 54) ∧ ∀ i, 1 ≤ i → i < 18 → reg p s' q i = s.r i := by
   obtain ⟨S, K, I, _⟩ := R.inv
   obtain ⟨S', K1, n, I', _, hc, D, Q, G⟩ := I.trap H
   obtain ⟨l, rfl⟩ := I.running_iff.1 r
   have nE := goes_on low n6
   have l' := D.live l (.inr nE)
-  refine ⟨I'.live.2 l', (I'.able l.1).2 (by rw [resumed_ready]; exact (D.ready ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.regs, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word, I.ok.up⟩ hc l (.inr nE)).2 (I.ok.run hc)), ?_, fun i h1 h2 => ?_⟩
+  refine ⟨I'.live.2 l', (I'.able l.1).2 (by rw [resumed_ready]; exact (D.ready ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.regs, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word, I.ok.up, I.ok.tag⟩ hc l (.inr nE)).2 (I.ok.run hc)), ?_, fun i h1 h2 => ?_⟩
   · rw [G _ l' 0 (by decide)]
-    rcases D with ⟨_, _, a, ha, A, rfl⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, _, _, a, N, rfl⟩ | ⟨_, _, _, a, _, N, rfl⟩ | ⟨h, _⟩ | ⟨_, _, _, rfl⟩ | ⟨e, _, _, a, _, N, rfl⟩
+    rcases D with ⟨_, _, a, ha, A, rfl⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, _, _, a, N, rfl⟩ | ⟨_, _, _, a, _, N, rfl⟩ | ⟨h, _⟩ | ⟨_, _, _, rfl⟩ | ⟨e, _, _, a, _, N, rfl⟩ | ⟨e, _, _, a, _, _, N, rfl⟩
     · split
       · rename_i c
         have : a ≠ K.cur := fun e => (Handled.new A c).1 (e ▸ l)
@@ -4342,7 +4683,8 @@ theorem call_returns (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 1
     · exact .inl (Nat.lt_of_le_of_lt (Nat.le_of_eq (upd_same _ _ _)) (by have := napped_le N; omega))
     · cases h
     · exact .inl (Nat.lt_of_le_of_lt (Nat.le_of_eq (upd_same _ _ _)) (Nat.lt_trans author_lt (by decide)))
-    · exact (knocked_le N).elim (fun h => .inl (Nat.lt_of_le_of_lt (Nat.le_of_eq (upd_same _ _ _)) (by omega))) fun h => .inr ⟨h.1, Nat.lt_of_le_of_lt (Nat.le_of_eq (upd_same _ _ _)) h.2⟩
+    · exact (knocked_le N).elim (fun h => .inl (Nat.lt_of_le_of_lt (Nat.le_of_eq (upd_same _ _ _)) (by omega))) fun h => .inr (.inl ⟨h.1, Nat.lt_of_le_of_lt (Nat.le_of_eq (upd_same _ _ _)) h.2⟩)
+    · exact (naming_le N fun q l => (I.ok.tag q l).1).elim (fun h => .inl (Nat.lt_of_le_of_lt (Nat.le_of_eq (upd_same _ _ _)) (by omega))) fun h => .inr (.inr ⟨h.1, Nat.lt_of_le_of_lt (Nat.le_of_eq (upd_same _ _ _)) h.2⟩)
   · rw [G _ l' i h2, D.regs l h2 (.inr (.inr (by omega)))]; exact if_pos rfl
 /-- **who may use the window** of process `q`, as the kernel has noted it: the number of the only process that may, or 16: everybody -/
 def keeper (p : Nat) (h : Heap Val) (q : Nat) : Nat := warden (num h (p + 131125 + q))
@@ -4353,15 +4695,15 @@ theorem Inv.keeper {S K} (I : Inv p H0 s S K) {q} (l : q < 16) : keeper p s.h q 
 theorem Inv.refused {S K} (I : Inv p H0 s S K) {c x} : Refused p s c x ↔ Barred K.ready c x := by
   unfold Refused Barred
   exact ⟨fun ⟨l, a, b⟩ => ⟨l, I.keeper l ▸ a, I.keeper l ▸ b⟩, fun ⟨l, a, b⟩ => ⟨l, I.keeper l ▸ a, I.keeper l ▸ b⟩⟩
-/-- the answer that the program finds in rax is the one that `Process.lean` specifies, for the process that is running (services 6 and 9 to 14 aren't in `Process.lean`, nor is a message to a process that takes messages from somebody else only) -/
-theorem Inv.served {S K} (I : Inv p H0 s S K) {q} (r : Running p s q) (low : s.r 16 < 2 ^ 47) (n6 : s.r 0 ≠ 6 ∧ s.r 0 ≠ 9 ∧ s.r 0 ≠ 10 ∧ s.r 0 ≠ 11 ∧ s.r 0 ≠ 12 ∧ s.r 0 ≠ 13 ∧ s.r 0 ≠ 14) (H : Step p s (.trap 0) s')
+/-- the answer that the program finds in rax is the one that `Process.lean` specifies, for the process that is running (services 6 and 9 to 16 aren't in `Process.lean`, nor is a message to a process that takes messages from somebody else only) -/
+theorem Inv.served {S K} (I : Inv p H0 s S K) {q} (r : Running p s q) (low : s.r 16 < 2 ^ 47) (n6 : s.r 0 ≠ 6 ∧ s.r 0 ≠ 9 ∧ s.r 0 ≠ 10 ∧ s.r 0 ≠ 11 ∧ s.r 0 ≠ 12 ∧ s.r 0 ≠ 13 ∧ s.r 0 ≠ 14 ∧ s.r 0 ≠ 15 ∧ s.r 0 ≠ 16) (H : Step p s (.trap 0) s')
     (nb : s.r 0 = 3 → ¬ Refused p s q (s.r 5) := by intros; omega) : ∃ (S' : St) (K1 : Kt) (n : Nat), Inv p H0 s' S' (K1.resumed n) ∧ s'.X = s.X ∧ S.live q ∧ K.cur = q ∧
     Answered S K.held q (s.r 0) (s.r 5) (s.r 4) (s.r 3) (reg p s' q 0 : Nat) S' ∧ (s.r 0 = 0 → reg p s' q 0 < 16 → S'.live (reg p s' q 0) ∧ ∀ i, i < 18 → reg p s' (reg p s' q 0) i = fresh (s.r 5) i) := by
   obtain ⟨S', K1, n, I', eX, hc, D, Q, G⟩ := I.trap H
   obtain ⟨l, rfl⟩ := I.running_iff.1 r
   have nE := goes_on low n6.1
   have l' := D.live l (.inr nE)
-  rcases D with ⟨_, _, a, ha, A, eK⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩
+  rcases D with ⟨_, _, a, ha, A, eK⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩
   · have e : reg p s' K.cur 0 = a := by
       rw [G _ l' 0 (by decide), eK]
       split
@@ -4383,8 +4725,9 @@ theorem Inv.served {S K} (I : Inv p H0 s S K) {q} (r : Running p s q) (low : s.r
   · rcases h.2 with h | h | h | ⟨h, b⟩
     · exact absurd h n6.2.2.2.2.1
     · exact absurd h n6.2.2.2.2.2.1
-    · exact absurd h n6.2.2.2.2.2.2
+    · exact absurd h n6.2.2.2.2.2.2.1
     · exact absurd (I.refused.2 b) (nb h)
+  · exact h.2.elim (fun h => absurd h n6.2.2.2.2.2.2.2.1) fun h => absurd h n6.2.2.2.2.2.2.2.2
 /-- what becomes of everything in the services 12 to 14, and if a message is refused: only the kernel's words about the processes change, as in `Knocked`, and the caller gets its answer -/
 theorem Inv.aside {S K} (I : Inv p H0 s S K) {q} (r : Running p s q) (low : s.r 16 < 2 ^ 47) (A : Aside K.ready q (s.r 0) (s.r 5)) (H : Step p s (.trap 0) s') : ∃ (K1 : Kt) (n : Nat) (f : Nat → Nat), Inv p H0 s' S (K1.resumed n) ∧ s'.X = s.X ∧
     S.live q ∧ K.cur = q ∧ Knocked K.ready q (s.r 0) (s.r 5) (reg p s' q 0) f ∧ K1.ready = f ∧ (∀ x, S.live x → ∀ i, i < 18 → (x ≠ q ∨ i ≠ 0) → reg p s' x i = reg p s x i) := by
@@ -4392,8 +4735,8 @@ theorem Inv.aside {S K} (I : Inv p H0 s S K) {q} (r : Running p s q) (low : s.r 
   obtain ⟨l, rfl⟩ := I.running_iff.1 r
   have nE := goes_on low (show s.r 0 ≠ 6 by rcases A with h | h | h | ⟨h, _⟩ <;> omega)
   have D0 := D
-  rcases D with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, a, f, N, eK⟩
-  · exact absurd A h.2.2.2.2.2
+  rcases D with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, a, f, N, eK⟩ | ⟨h, _⟩
+  · exact absurd A h.2.2.2.2.2.1
   · cases h
   · exact absurd h nE
   · exact absurd (show s.r 0 = 9 from h.2) (by rcases A with h | h | h | ⟨h, _⟩ <;> omega)
@@ -4402,6 +4745,27 @@ theorem Inv.aside {S K} (I : Inv p H0 s S K) {q} (r : Running p s q) (low : s.r 
   · exact absurd (show s.r 0 = 11 from h.2) (by rcases A with h | h | h | ⟨h, _⟩ <;> omega)
   · have e : reg p s' K.cur 0 = a := by rw [G _ l 0 (by decide), eK]; exact upd_same _ _ _
     refine ⟨K1, n, f, I', eX, l, rfl, by rw [e]; exact N, by rw [eK]; rfl, fun x lx i hi c => ?_⟩
+    rw [G _ lx i hi, I.regq lx hi]
+    exact D0.regs lx hi (c.imp Ne.symm .inr)
+  · exact absurd (show s.r 0 = 15 ∨ s.r 0 = 16 from h.2) (by rcases A with h | h | h | ⟨h, _⟩ <;> omega)
+/-- what becomes of everything in the services 15 and 16: only the kernel's words about the processes change, as in `Naming`, and the caller gets its answer -/
+theorem Inv.naming {S K} (I : Inv p H0 s S K) {q} (r : Running p s q) (low : s.r 16 < 2 ^ 47) (A : s.r 0 = 15 ∨ s.r 0 = 16) (H : Step p s (.trap 0) s') : ∃ (K1 : Kt) (n : Nat), Inv p H0 s' S (K1.resumed n) ∧ s'.X = s.X ∧
+    S.live q ∧ K.cur = q ∧ Naming K.ready K.name q (s.r 0) (s.r 5) (reg p s' q 0) K1.ready K1.name ∧ (∀ x, S.live x → ∀ i, i < 18 → (x ≠ q ∨ i ≠ 0) → reg p s' x i = reg p s x i) := by
+  obtain ⟨S', K1, n, I', eX, hc, D, Q, G⟩ := I.trap H
+  obtain ⟨l, rfl⟩ := I.running_iff.1 r
+  have nE := goes_on low (show s.r 0 ≠ 6 by omega)
+  have D0 := D
+  rcases D with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, a, f, g, N, eK⟩
+  · exact A.elim (fun A => absurd A h.2.2.2.2.2.2.1) fun A => absurd A h.2.2.2.2.2.2.2
+  · cases h
+  · exact absurd h nE
+  · exact absurd (show s.r 0 = 9 from h.2) (by omega)
+  · exact absurd (show s.r 0 = 10 from h.2) (by omega)
+  · cases h
+  · exact absurd (show s.r 0 = 11 from h.2) (by omega)
+  · exact absurd (show Aside K.ready K.cur (s.r 0) (s.r 5) from h.2) (by rintro (h | h | h | ⟨h, _⟩) <;> omega)
+  · have e : reg p s' K.cur 0 = a := by rw [G _ l 0 (by decide), eK]; exact upd_same _ _ _
+    refine ⟨K1, n, I', eX, l, rfl, by rw [e, eK]; exact N, fun x lx i hi c => ?_⟩
     rw [G _ lx i hi, I.regq lx hi]
     exact D0.regs lx hi (c.imp Ne.symm .inr)
 theorem Inv.refuses {S K} (I : Inv p H0 s S K) {q} (r : Running p s q) (low : s.r 16 < 2 ^ 47) (H : Step p s (.trap 0) s') (nr : s.r 0 = 3) (b : Refused p s q (s.r 5)) : ∃ (K1 : Kt) (n : Nat), Inv p H0 s' S (K1.resumed n) ∧ s'.X = s.X ∧
@@ -4476,7 +4840,7 @@ theorem call_starts (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16
     refine (I2.able ok).2 ?_
     rw [resumed_ready]
     subst hq
-    rcases D with ⟨_, _, a, ha, A2, eK⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩
+    rcases D with ⟨_, _, a, ha, A2, eK⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩
     · have e : reg p s' K.cur 0 = a := by
         rw [G _ (A2.live l).1 0 (by decide), eK]
         split
@@ -4495,6 +4859,8 @@ theorem call_starts (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16
     · exact absurd (nr.symm.trans h.2) (by decide)
     · have h : Aside K.ready K.cur (s.r 0) (s.r 5) := h.2
       rcases h with h | h | h | ⟨h, _⟩ <;> omega
+    · have h : s.r 0 = 15 ∨ s.r 0 = 16 := h.2
+      omega
   · rcases A with ⟨e, _⟩ | ⟨e, _⟩ | ⟨e, _⟩ | ⟨_, _, i, f, _, e, _, e1, _, _, _, _, _, v, Rd, V⟩
     · omega
     · omega
@@ -4983,8 +5349,9 @@ theorem text_stays (R : Reached p X H0 s) {q va v : Nat} (L : Stays p q s s') (l
         obtain ⟨S1, K1, n, I1, eX, _, D, _⟩ := I.trap m
         have nE : K.cur ≠ q ∨ ¬ Ended why s.r := Classical.byContradiction fun c => nq (have c := not_or.1 c; ⟨I.running_iff.2 ⟨lS, Classical.not_not.1 c.1⟩, why, rfl, Classical.not_not.1 c.2⟩)
         refine ⟨S1, _, I1, eX, D.live lS nE, ?_⟩
-        rcases D with ⟨_, _, _, _, A, _⟩ | ⟨_, _, rfl, _⟩ | ⟨e, Q, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
-        rotate_right 5
+        rcases D with ⟨_, _, _, _, A, _⟩ | ⟨_, _, rfl, _⟩ | ⟨e, Q, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
+        rotate_right 6
+        · exact ⟨rfl, h⟩
         · exact ⟨rfl, h⟩
         · exact ⟨rfl, h⟩
         · exact ⟨rfl, h⟩
@@ -5022,9 +5389,9 @@ theorem quits (R : Reached p X H0 s) {q why} (r : Running p s q) (e : Ended why 
   obtain ⟨S', K1, n, I', eX, hc, D, _⟩ := I.trap H
   obtain ⟨l, rfl⟩ := I.running_iff.1 r
   have Q : Quitted S K.cur S' := by
-    rcases D with ⟨h, f, _⟩ | ⟨h, f, _⟩ | ⟨_, Q, _⟩ | ⟨h, f, _⟩ | ⟨h, f, _⟩ | ⟨h, f, _⟩ | ⟨h, f, _⟩ | ⟨h, f, _⟩
+    rcases D with ⟨h, f, _⟩ | ⟨h, f, _⟩ | ⟨_, Q, _⟩ | ⟨h, f, _⟩ | ⟨h, f, _⟩ | ⟨h, f, _⟩ | ⟨h, f, _⟩ | ⟨h, f, _⟩ | ⟨h, f, _⟩
     · have f : s.r 16 < 2 ^ 47 := f
-      have h : why = 0 ∧ s.r 0 ≠ 6 ∧ s.r 0 ≠ 9 ∧ s.r 0 ≠ 10 ∧ s.r 0 ≠ 11 ∧ ¬ Aside K.ready K.cur (s.r 0) (s.r 5) := h
+      have h : why = 0 ∧ s.r 0 ≠ 6 ∧ s.r 0 ≠ 9 ∧ s.r 0 ≠ 10 ∧ s.r 0 ≠ 11 ∧ ¬ Aside K.ready K.cur (s.r 0) (s.r 5) ∧ s.r 0 ≠ 15 ∧ s.r 0 ≠ 16 := h
       exact absurd e (h.1 ▸ goes_on f h.2.1)
     · exact absurd e (tick ⟨.inl h, f⟩)
     · exact Q
@@ -5041,6 +5408,9 @@ theorem quits (R : Reached p X H0 s) {q why} (r : Running p s q) (e : Ended why 
     · have f : s.r 16 < 2 ^ 47 := f
       have h : why = 0 ∧ Aside K.ready K.cur (s.r 0) (s.r 5) := h
       have := Aside.is h.2
+      exact absurd e (h.1 ▸ goes_on f (by omega))
+    · have f : s.r 16 < 2 ^ 47 := f
+      have h : why = 0 ∧ (s.r 0 = 15 ∨ s.r 0 = 16) := h
       exact absurd e (h.1 ▸ goes_on f (by omega))
   obtain ⟨T, G⟩ := I.sys.good
   have Q0 := Q
@@ -5204,8 +5574,9 @@ theorem undisturbed_frames (R : Reached p X H0 s) {q : Nat} (l : live p s.h q) (
         obtain ⟨S1, K1, n', I1, _, hc, D, _⟩ := I.trap m
         have n : K.cur ≠ q ∨ (why = 1 ∨ why = 3) ∧ s.r 16 < 2 ^ 47 := n.imp id fun e => ⟨beat_iff.1 e.1, e.2⟩
         refine ⟨S1, _, I1, D.live lS (n.imp id tick), ?_⟩
-        rcases D with ⟨h0, _, a, _, A, _⟩ | ⟨_, _, rfl, _⟩ | ⟨e, Q, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
-        rotate_right 5
+        rcases D with ⟨h0, _, a, _, A, _⟩ | ⟨_, _, rfl, _⟩ | ⟨e, Q, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
+        rotate_right 6
+        · exact ⟨rfl, fun _ => rfl⟩
         · exact ⟨rfl, fun _ => rfl⟩
         · exact ⟨rfl, fun _ => rfl⟩
         · exact ⟨rfl, fun _ => rfl⟩
@@ -5281,7 +5652,7 @@ theorem call_costs (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 
   by_cases n9 : s.r 0 = 9
   · obtain ⟨S', K1, n, I', _, _, D, _⟩ := I.trap H
     have l := (I.running_iff.1 r).1
-    rcases D with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
+    rcases D with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
     · exact absurd n9 h.2.2.1
     · cases h
     · exact absurd h (goes_on low n6)
@@ -5290,10 +5661,11 @@ theorem call_costs (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 
     · cases h
     · rw [I'.frames l.1, I.frames l.1]; omega
     · rw [I'.frames l.1, I.frames l.1]; omega
+    · rw [I'.frames l.1, I.frames l.1]; omega
   by_cases n10 : s.r 0 = 10
   · obtain ⟨S', K1, n, I', _, _, D, _⟩ := I.trap H
     have l := (I.running_iff.1 r).1
-    rcases D with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
+    rcases D with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
     · exact absurd n10 h.2.2.2.1
     · cases h
     · exact absurd h (goes_on low n6)
@@ -5302,10 +5674,11 @@ theorem call_costs (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 
     · cases h
     · rw [I'.frames l.1, I.frames l.1]; omega
     · rw [I'.frames l.1, I.frames l.1]; omega
+    · rw [I'.frames l.1, I.frames l.1]; omega
   by_cases n11 : s.r 0 = 11
   · obtain ⟨S', K1, n, I', _, _, D, _⟩ := I.trap H
     have l := (I.running_iff.1 r).1
-    rcases D with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
+    rcases D with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
     · exact absurd n11 h.2.2.2.2.1
     · cases h
     · exact absurd h (goes_on low n6)
@@ -5314,11 +5687,15 @@ theorem call_costs (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 
     · cases h
     · rw [I'.frames l.1, I.frames l.1]; omega
     · rw [I'.frames l.1, I.frames l.1]; omega
+    · rw [I'.frames l.1, I.frames l.1]; omega
+  by_cases n15 : s.r 0 = 15 ∨ s.r 0 = 16
+  · obtain ⟨K1, n, I', _, l, _⟩ := I.naming r low n15 H
+    rw [I'.frames l.1, I.frames l.1]; omega
   by_cases n12 : Aside K.ready K.cur (s.r 0) (s.r 5)
   · obtain ⟨S', K1, n, I', _, _, D, _⟩ := I.trap H
     have l := (I.running_iff.1 r).1
-    rcases D with ⟨⟨_, _, _, _, _, h⟩, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
-    · exact (h n12).elim
+    rcases D with ⟨⟨_, _, _, _, _, h⟩, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
+    · exact (h.1 n12).elim
     · cases h
     · exact absurd h (goes_on low n6)
     · rw [I'.frames l.1, I.frames l.1]; omega
@@ -5326,7 +5703,8 @@ theorem call_costs (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 
     · cases h
     · rw [I'.frames l.1, I.frames l.1]; omega
     · rw [I'.frames l.1, I.frames l.1]; omega
-  obtain ⟨S', K1, n, I', eX, l, _, A, _⟩ := I.served r low ⟨n6, n9, n10, n11, (Aside.no n12).1, (Aside.no n12).2.1, (Aside.no n12).2.2.1⟩ H fun e b => (Aside.no n12).2.2.2 e ((I.running_iff.1 r).2 ▸ I.refused.1 b)
+    · rw [I'.frames l.1, I.frames l.1]; omega
+  obtain ⟨S', K1, n, I', eX, l, _, A, _⟩ := I.served r low ⟨n6, n9, n10, n11, (Aside.no n12).1, (Aside.no n12).2.1, (Aside.no n12).2.2.1, by omega, by omega⟩ H fun e b => (Aside.no n12).2.2.2 e ((I.running_iff.1 r).2 ▸ I.refused.1 b)
   rw [I'.frames l.1, I.frames l.1]
   rcases A with ⟨_, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, A⟩
   · omega
@@ -5345,20 +5723,21 @@ theorem born (R : Reached p X H0 s) {q a} (n : ¬ live p s.h q) (H : Step p s a 
     obtain ⟨S', K1, m, I', _, hc, D, _⟩ := I.trap H
     have l := I'.live.1 l
     have r := I.running_iff.2 ⟨I.cur_live hc, rfl⟩
-    rcases D with ⟨h, f, a, _, A, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, Q, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
-    rotate_right 5
+    rcases D with ⟨h, f, a, _, A, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, Q, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
+    rotate_right 6
+    · exact absurd l n
     · exact absurd l n
     · exact absurd l n
     · exact absurd l n
     · exact absurd l n
     · exact absurd l n
     · have f : s.r 16 < 2 ^ 47 := f
-      have h : why = 0 ∧ s.r 0 ≠ 6 ∧ s.r 0 ≠ 9 ∧ s.r 0 ≠ 10 ∧ s.r 0 ≠ 11 ∧ ¬ Aside K.ready K.cur (s.r 0) (s.r 5) := h
-      obtain ⟨n12, n13, n14, n3⟩ := Aside.no h.2.2.2.2.2
+      have h : why = 0 ∧ s.r 0 ≠ 6 ∧ s.r 0 ≠ 9 ∧ s.r 0 ≠ 10 ∧ s.r 0 ≠ 11 ∧ ¬ Aside K.ready K.cur (s.r 0) (s.r 5) ∧ s.r 0 ≠ 15 ∧ s.r 0 ≠ 16 := h
+      obtain ⟨n12, n13, n14, n3⟩ := Aside.no h.2.2.2.2.2.1
       obtain rfl := h.1
       rcases A.born l with l | ⟨h0, _, _⟩
       · exact absurd l n
-      · obtain ⟨S2, _, _, I2, _, _, _, A2, _⟩ := I.served r f ⟨h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, n12, n13, n14⟩ H0 fun e b => n3 e (I.refused.1 b)
+      · obtain ⟨S2, _, _, I2, _, _, _, A2, _⟩ := I.served r f ⟨h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, n12, n13, n14, h.2.2.2.2.2.2⟩ H0 fun e b => n3 e (I.refused.1 b)
         have l2 : S2.live q := I2.live.1 (I'.live.2 l)
         rcases A2.born l2 with l | ⟨_, e, _⟩
         · exact absurd l n
@@ -5431,7 +5810,7 @@ theorem mark_step {S K a q c} (I : Inv p H0 s S K) (l : live p s.h q) (hc : c < 
   have rc : ∀ {q'}, Running p s q' → q' = K.cur := fun r => (I.running_iff.1 r).2.symm
   have run := I.running_iff.2 ⟨lc, rfl⟩
   have w0 : ∀ {x : Nat}, Act.trap why = .trap x → why = x := fun e => by injection e
-  rcases D with ⟨⟨h0, h6, h9, _⟩, f, a, ha, A, eK⟩ | ⟨h, f, rfl, eK⟩ | ⟨e, Q, eK⟩ | ⟨⟨h0, h9⟩, f, rfl, a, N, eK⟩ | ⟨⟨h0, h10⟩, f, rfl, a, f', N, eK⟩ | ⟨h, f, rfl, eK⟩ | ⟨⟨h0, h11⟩, f, rfl, eK⟩ | ⟨⟨h0, h12⟩, f, rfl, a, f', N, eK⟩
+  rcases D with ⟨⟨h0, h6, h9, _⟩, f, a, ha, A, eK⟩ | ⟨h, f, rfl, eK⟩ | ⟨e, Q, eK⟩ | ⟨⟨h0, h9⟩, f, rfl, a, N, eK⟩ | ⟨⟨h0, h10⟩, f, rfl, a, f', N, eK⟩ | ⟨h, f, rfl, eK⟩ | ⟨⟨h0, h11⟩, f, rfl, eK⟩ | ⟨⟨h0, h12⟩, f, rfl, a, f', N, eK⟩ | ⟨⟨h0, h15⟩, f, rfl, a, f', g', N, eK⟩
   · -- a system call
     have f : s.r 16 < 2 ^ 47 := f
     have h6 : s.r 0 ≠ 6 := h6
@@ -5541,6 +5920,15 @@ theorem mark_step {S K a q c} (I : Inv p H0 s S K) (l : live p s.h q) (hc : c < 
     have rd : K1.ready = f' := by rw [eK]; rfl
     rw [rd, knocked_low N (by omega), knocked_low N (by omega)]
     exact ⟨fun h => by have := h.2.2.1; omega, fun h => absurd h nQ, fun h => by have := h.2.2.1; omega, fun _ _ _ => ⟨rfl, rfl⟩⟩
+  · -- services 15 and 16
+    have f : s.r 16 < 2 ^ 47 := f
+    have N : Naming K.ready K.name K.cur (s.r 0) (s.r 5) a f' g' := N
+    have h15 : s.r 0 = 15 ∨ s.r 0 = 16 := h15
+    subst h0
+    have nQ : ¬ Quits p c s (.trap 0) := fun ⟨_, w, e, E⟩ => goes_on f (by omega) (w0 e ▸ E)
+    have rd : K1.ready = f' := by rw [eK]; rfl
+    rw [rd, naming_low N (by omega), naming_low N (by omega)]
+    exact ⟨fun h => by have := h.2.2.1; omega, fun h => absurd h nQ, fun h => by have := h.2.2.1; omega, fun _ _ _ => ⟨rfl, rfl⟩⟩
 theorem one_bits {c : Nat} (h : c < 16) : (1 : Nat).testBit (c + 1) = false ∧ (1 : Nat).testBit (c + 17) = false := by
   have : ∀ c, c < 16 → (1 : Nat).testBit (c + 1) = false ∧ (1 : Nat).testBit (c + 17) = false := by decide
   exact this c h
@@ -5552,7 +5940,7 @@ theorem mark_born {S K a q} (I : Inv p H0 s S K) (n : ¬ live p s.h q) (H : Step
     obtain ⟨S', K1, m, I', _, hc, D, _⟩ := I.trap H
     have l := I'.live.1 l
     rw [I'.note l.1, resumed_ready]
-    rcases D with ⟨_, _, a, _, A, eK⟩ | ⟨_, _, rfl, _⟩ | ⟨_, Q, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
+    rcases D with ⟨_, _, a, _, A, eK⟩ | ⟨_, _, rfl, _⟩ | ⟨_, Q, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
     · obtain ⟨h0, h1, h5⟩ := (A.born l).resolve_left n
       obtain rfl := Int.ofNat.inj h1
       rw [eK, if_pos ⟨h0, l.1⟩, show (Kt.adopted (Kt.started _ a _) K.cur a).ready a = _ from upd_ne _ _ fun e => n (e ▸ I.cur_live hc)]
@@ -5561,6 +5949,7 @@ theorem mark_born {S K a q} (I : Inv p H0 s S K) (n : ¬ live p s.h q) (H : Step
     · by_cases c : K.cur = q
       · subst c; exact absurd l Q.gone
       · exact absurd ((Q.live c).1.1 l) n
+    · exact absurd l n
     · exact absurd l n
     · exact absurd l n
     · exact absurd l n
@@ -5578,12 +5967,13 @@ theorem call_asks (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 <
   obtain ⟨S, K, I, _⟩ := R.inv
   obtain ⟨S', K1, n, I', eX, hc, D, _, G⟩ := I.trap H
   obtain ⟨l, rfl⟩ := I.running_iff.1 r
-  rcases D with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, a, N, eK⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩
-  rotate_right 4
+  rcases D with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, a, N, eK⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩
+  rotate_right 5
   · exact absurd (nr.symm.trans h.2) (by decide)
   · cases h
   · exact absurd (nr.symm.trans h.2) (by decide)
   · have h := Aside.is h.2; have h : s.r 0 = 12 ∨ s.r 0 = 13 ∨ s.r 0 = 14 ∨ s.r 0 = 3 := h; omega
+  · have h : s.r 0 = 15 ∨ s.r 0 = 16 := h.2; omega
   · exact absurd nr h.2.2.1
   · cases h
   · exact absurd h (goes_on (r := s.r) low (by omega))
@@ -5740,7 +6130,7 @@ theorem returns_low (R : Reached p X H0 s) {why} (H : Step p s (.trap why) s') (
   have g := G n l 16 (by decide)
   rw [I'.regq l (by decide), if_pos (resumed_cur _ _)] at g
   rw [g]
-  exact D.low ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.regs, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word, I.ok.up⟩ hc n hn (Q.able hn)
+  exact D.low ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.regs, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word, I.ok.up, I.ok.tag⟩ hc n hn (Q.able hn)
 
 /-! ### Every process gets its turn -/
 /-- the number of interrupts -/
@@ -5774,7 +6164,7 @@ theorem Life.turn {q as} (L : Life p s as s') : ∀ {S K}, Inv p H0 s S K → S.
     by_cases t : ∃ why, a = .trap why
     · obtain ⟨why, rfl⟩ := t
       obtain ⟨S', K1, n, I', _, _, D, Q, _⟩ := I.trap m
-      have z' : Fit (K1.ready q) := D.fits ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.regs, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word, I.ok.up⟩ hc l e z
+      have z' : Fit (K1.ready q) := D.fits ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.regs, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word, I.ok.up, I.ok.tag⟩ hc l e z
       have ⟨a1, a2⟩ := Q.closer hc l.1 z' e
       refine fin I' (D.live l (.inl e)) (by rw [resumed_ready]; exact z') (by rw [resumed_cur]; exact a1) ?_
       rw [resumed_cur]
@@ -5816,9 +6206,11 @@ def Naps (p q : Nat) (s : Mach) (a : Act) : Prop := a = .trap 0 ∧ Running p s 
 def Sends (p q : Nat) (s : Mach) (a : Act) (s' : Mach) : Prop := a = .trap 0 ∧ ∃ x, Running p s x ∧ s.r 0 = 3 ∧ s.r 5 = q ∧ s.r 16 < 2 ^ 47 ∧ (reg p s' x 0 = 0 ∨ 5 < reg p s' x 0)
 /-- **process `c` knocks at process `q`** in this step: service 12, with the number of a process that is there -/
 def Knocks (p c q : Nat) (s : Mach) (a : Act) : Prop := a = .trap 0 ∧ Running p s c ∧ s.r 0 = 12 ∧ s.r 5 = q ∧ s.r 16 < 2 ^ 47 ∧ live p s.h q
-/-- **something happens that process `q` may be waiting for**: its window is used, or a process, whichever, is over, or the serial port interrupts, which it does when a character has come in, or a process knocks at it (service 12) -/
-def Rings (p q : Nat) (s : Mach) (a : Act) (s' : Mach) : Prop := (∃ x, Quits p x s a) ∨ Sends p q s a s' ∨ a = .trap 3 ∨ ∃ c, Knocks p c q s a
-theorem Inv.oks {S K} (I : Inv p H0 s S K) : KOk S { K with frame := s.r } := ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.regs, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word, I.ok.up⟩
+/-- **process `c` hails process `q`** in this step: service 16 with a name whose number is `q`, and the answer 0.  (That it was the name of `q`: `hail_found`.) -/
+def Hails (p c q : Nat) (s : Mach) (a : Act) (s' : Mach) : Prop := a = .trap 0 ∧ Running p s c ∧ s.r 0 = 16 ∧ s.r 5 % 16 = q ∧ s.r 16 < 2 ^ 47 ∧ reg p s' c 0 = 0
+/-- **something happens that process `q` may be waiting for**: its window is used, or a process, whichever, is over, or the serial port interrupts, which it does when a character has come in, or a process knocks at it (service 12), or hails it (service 16) -/
+def Rings (p q : Nat) (s : Mach) (a : Act) (s' : Mach) : Prop := (∃ x, Quits p x s a) ∨ Sends p q s a s' ∨ a = .trap 3 ∨ (∃ c, Knocks p c q s a) ∨ ∃ c, Hails p c q s a s'
+theorem Inv.oks {S K} (I : Inv p H0 s S K) : KOk S { K with frame := s.r } := ⟨I.ok.ready, I.ok.alive, I.ok.cur, I.ok.run, I.regs, I.ok.regs, I.ok.low, I.ok.idle, I.ok.share, I.ok.word, I.ok.up, I.ok.tag⟩
 /-- **How the kernel's note about sleep changes** in one step that isn't the end of `q` -/
 theorem nap_step {S K a q} (I : Inv p H0 s S K) (l : live p s.h q) (H : Step p s a s') (nq : ¬ Quits p q s a) : ∃ S' K', Inv p H0 s' S' K' ∧
     (Rings p q s a s' → (K'.ready q).testBit 34 = false ∧ (K'.ready q).testBit 33 = ((K.ready q).testBit 33 || !(K.ready q).testBit 34)) ∧
@@ -5828,7 +6220,7 @@ theorem nap_step {S K a q} (I : Inv p H0 s S K) (l : live p s.h q) (H : Step p s
   by_cases t : ∃ why, a = .trap why
   rotate_left
   · obtain ⟨S1, I1, _⟩ := I.user H fun why e => t ⟨why, e⟩
-    exact ⟨S1, K, I1, fun h => absurd (h.elim (fun ⟨_, _, w, e, _⟩ => ⟨w, e⟩) fun h => h.elim (fun h => ⟨0, h.1⟩) fun h => h.elim (fun h => ⟨3, h⟩) fun ⟨_, h⟩ => ⟨0, h.1⟩) t, fun h => absurd ⟨0, h.1⟩ t, fun _ _ => ⟨rfl, rfl⟩⟩
+    exact ⟨S1, K, I1, fun h => absurd (h.elim (fun ⟨_, _, w, e, _⟩ => ⟨w, e⟩) fun h => h.elim (fun h => ⟨0, h.1⟩) fun h => h.elim (fun h => ⟨3, h⟩) fun h => h.elim (fun ⟨_, h⟩ => ⟨0, h.1⟩) fun ⟨_, h⟩ => ⟨0, h.1⟩) t, fun h => absurd ⟨0, h.1⟩ t, fun _ _ => ⟨rfl, rfl⟩⟩
   obtain ⟨why, rfl⟩ := t
   obtain ⟨S', K1, n, I', _, hr, D, _, G⟩ := I.trap H
   refine ⟨S', _, I', ?_⟩
@@ -5840,7 +6232,7 @@ theorem nap_step {S K a q} (I : Inv p H0 s S K) (l : live p s.h q) (H : Step p s
   have z0 := I.ok.alive q lS
   have ring : ∀ {w}, w ≠ 0 → (rung w).testBit 34 = false ∧ (rung w).testBit 33 = (w.testBit 33 || !w.testBit 34) := fun {w} z => by
     rw [rung_bit (by decide) z, rung_bit (by decide) z]; cases w.testBit 34 <;> simp
-  rcases D with ⟨⟨h0, h6, _, h10, _, h12⟩, f, a, ha, A, eK⟩ | ⟨h, f, rfl, eK⟩ | ⟨e, Q, eK⟩ | ⟨⟨h0, h9⟩, f, rfl, a, N, eK⟩ | ⟨⟨h0, h10⟩, f, rfl, a, f', N, eK⟩ | ⟨h, f, rfl, eK⟩ | ⟨⟨h0, h11⟩, f, rfl, eK⟩ | ⟨⟨h0, h12⟩, f, rfl, a, f', N, eK⟩
+  rcases D with ⟨⟨h0, h6, _, h10, _, h12⟩, f, a, ha, A, eK⟩ | ⟨h, f, rfl, eK⟩ | ⟨e, Q, eK⟩ | ⟨⟨h0, h9⟩, f, rfl, a, N, eK⟩ | ⟨⟨h0, h10⟩, f, rfl, a, f', N, eK⟩ | ⟨h, f, rfl, eK⟩ | ⟨⟨h0, h11⟩, f, rfl, eK⟩ | ⟨⟨h0, h12⟩, f, rfl, a, f', N, eK⟩ | ⟨⟨h0, h15⟩, f, rfl, a, f', g', N, eK⟩
   · -- a system call
     have f : s.r 16 < 2 ^ 47 := f
     have h6 : s.r 0 ≠ 6 := h6
@@ -5848,8 +6240,9 @@ theorem nap_step {S K a q} (I : Inv p H0 s S K) (l : live p s.h q) (H : Step p s
     subst h0
     have nQ : ¬ ∃ x, Quits p x s (.trap 0) := fun ⟨_, _, w, e, E⟩ => goes_on f h6 (w0 e ▸ E)
     have nN : ¬ Naps p q s (.trap 0) := fun h => h10 h.2.2.1
-    have h12 := Aside.no h12
-    have nK : ¬ ∃ c, Knocks p c q s (.trap 0) := fun ⟨_, h⟩ => h12.1 h.2.2.1
+    have h15 : s.r 0 ≠ 15 ∧ s.r 0 ≠ 16 := h12.2
+    have h12 := Aside.no h12.1
+    have nK : ¬ ((∃ c, Knocks p c q s (.trap 0)) ∨ ∃ c, Hails p c q s (.trap 0) s') := fun h => h.elim (fun ⟨_, h⟩ => h12.1 h.2.2.1) fun ⟨_, h⟩ => h15.2 h.2.2.1
     have ea : reg p s' K.cur 0 = a := by
       rw [G _ (A.live lc).1 0 (by decide), eK]
       split
@@ -5887,10 +6280,11 @@ theorem nap_step {S K a q} (I : Inv p H0 s S K) (l : live p s.h q) (H : Step p s
     have f : s.r 16 < 2 ^ 47 := f
     rw [eK]
     refine ⟨fun h => ?_, fun h => absurd (w0 h.1) (by decide), fun _ _ => ⟨rfl, rfl⟩⟩
-    rcases h with ⟨_, _, w, e, E⟩ | h | h | ⟨_, h⟩
+    rcases h with ⟨_, _, w, e, E⟩ | h | h | ⟨_, h⟩ | ⟨_, h⟩
     · exact absurd (w0 e ▸ E) (tick ⟨.inl rfl, f⟩)
     · exact absurd (w0 h.1) (by decide)
     · exact absurd (w0 h) (by decide)
+    · exact absurd (w0 h.1) (by decide)
     · exact absurd (w0 h.1) (by decide)
   · -- a program ends
     have e : Ended why s.r := e
@@ -5905,10 +6299,11 @@ theorem nap_step {S K a q} (I : Inv p H0 s S K) (l : live p s.h q) (H : Step p s
     have h9 : s.r 0 = 9 := h9
     subst h0
     refine ⟨fun h => ?_, fun h => absurd (h9.symm.trans h.2.2.1) (by decide), fun _ _ => ?_⟩
-    · rcases h with ⟨_, _, w, e, E⟩ | ⟨_, _, _, h3, _⟩ | h | ⟨_, h⟩
+    · rcases h with ⟨_, _, w, e, E⟩ | ⟨_, _, _, h3, _⟩ | h | ⟨_, h⟩ | ⟨_, h⟩
       · exact absurd (w0 e ▸ E) (goes_on f (by omega))
       · exact absurd (h9.symm.trans h3) (by decide)
       · exact absurd (w0 h) (by decide)
+      · exact absurd (h9.symm.trans h.2.2.1) (by decide)
       · exact absurd (h9.symm.trans h.2.2.1) (by decide)
     · have rd : K1.ready = if a < 16 then upd K.ready K.cur (heard (K.ready K.cur) a) else K.ready := by rw [eK]; rfl
       rw [rd]; split
@@ -5925,10 +6320,11 @@ theorem nap_step {S K a q} (I : Inv p H0 s S K) (l : live p s.h q) (H : Step p s
     have rd : K1.ready = f' := by rw [eK]; rfl
     rw [rd]
     refine ⟨fun h => ?_, fun h => ?_, fun _ h => ?_⟩
-    · rcases h with ⟨_, _, w, e, E⟩ | ⟨_, _, _, h3, _⟩ | h | ⟨_, h⟩
+    · rcases h with ⟨_, _, w, e, E⟩ | ⟨_, _, _, h3, _⟩ | h | ⟨_, h⟩ | ⟨_, h⟩
       · exact absurd (w0 e ▸ E) (goes_on f (by omega))
       · exact absurd (h10.symm.trans h3) (by decide)
       · exact absurd (w0 h) (by decide)
+      · exact absurd (h10.symm.trans h.2.2.1) (by decide)
       · exact absurd (h10.symm.trans h.2.2.1) (by decide)
     · rw [rc h.2.1, ea]; exact N
     · rw [napped_other N (fun e : q = K.cur => h ⟨rfl, by rw [e]; exact run, h10, f⟩)]; exact ⟨rfl, rfl⟩
@@ -5942,10 +6338,11 @@ theorem nap_step {S K a q} (I : Inv p H0 s S K) (l : live p s.h q) (H : Step p s
     subst h0
     rw [eK]
     refine ⟨fun h => ?_, fun h => absurd (h11.symm.trans h.2.2.1) (by decide), fun _ _ => ⟨rfl, rfl⟩⟩
-    rcases h with ⟨_, _, w, e, E⟩ | ⟨_, _, _, h3, _⟩ | h | ⟨_, h⟩
+    rcases h with ⟨_, _, w, e, E⟩ | ⟨_, _, _, h3, _⟩ | h | ⟨_, h⟩ | ⟨_, h⟩
     · exact absurd (w0 e ▸ E) (goes_on f (by omega))
     · exact absurd (h11.symm.trans h3) (by decide)
     · exact absurd (w0 h) (by decide)
+    · exact absurd (h11.symm.trans h.2.2.1) (by decide)
     · exact absurd (h11.symm.trans h.2.2.1) (by decide)
   · -- services 12 to 14, or a message that is refused
     have f : s.r 16 < 2 ^ 47 := f
@@ -5958,13 +6355,14 @@ theorem nap_step {S K a q} (I : Inv p H0 s S K) (l : live p s.h q) (H : Step p s
     have nQ : ¬ ∃ x, Quits p x s (.trap 0) := fun ⟨_, _, w, e, E⟩ => goes_on f (by omega) (w0 e ▸ E)
     have iff : Rings p q s (.trap 0) s' ↔ s.r 0 = 12 ∧ s.r 5 = q := by
       constructor
-      · rintro (h | ⟨_, x, rx, h3, _, _, h⟩ | h | ⟨c, _, _, h, h5, _⟩)
+      · rintro (h | ⟨_, x, rx, h3, _, _, h⟩ | h | ⟨c, _, _, h, h5, _⟩ | ⟨c, _, _, h, _⟩)
         · exact absurd h nQ
         · -- it was refused
           rw [rc rx, ea, knocked_three N h3] at h; omega
         · exact absurd (w0 h) (by decide)
         · exact ⟨h, h5⟩
-      · exact fun ⟨h, h5⟩ => .inr (.inr (.inr ⟨_, rfl, run, h, h5, f, l⟩))
+        · omega
+      · exact fun ⟨h, h5⟩ => .inr (.inr (.inr (.inl ⟨_, rfl, run, h, h5, f, l⟩)))
     refine ⟨fun h => ?_, fun h => by have := h.2.2.1; omega, fun n _ => ?_⟩
     · obtain ⟨h, h5⟩ := iff.1 h
       rcases N with ⟨_, g, _⟩ | ⟨_, _, _, _, rfl⟩ | ⟨g, _⟩ | ⟨g, _⟩ | ⟨g, _⟩ | ⟨g, _⟩
@@ -5977,6 +6375,36 @@ theorem nap_step {S K a q} (I : Inv p H0 s S K) (l : live p s.h q) (H : Step p s
         rw [upd_same]; exact k
     · have n := fun h => n (iff.2 h)
       exact ⟨knocked_mid N (by decide) (by decide) n, knocked_mid N (by decide) (by decide) n⟩
+  · -- it asks who another one is, or hails one
+    have f : s.r 16 < 2 ^ 47 := f
+    have N : Naming K.ready K.name K.cur (s.r 0) (s.r 5) a f' g' := N
+    have h15 : s.r 0 = 15 ∨ s.r 0 = 16 := h15
+    subst h0
+    have rd : K1.ready = f' := by rw [eK]; rfl
+    have ea : reg p s' K.cur 0 = a := by rw [G _ lc 0 (by decide), eK]; exact upd_same _ _ _
+    rw [rd]
+    have nQ : ¬ ∃ x, Quits p x s (.trap 0) := fun ⟨_, _, w, e, E⟩ => goes_on f (by omega) (w0 e ▸ E)
+    have iff : Rings p q s (.trap 0) s' ↔ s.r 0 = 16 ∧ a = 0 ∧ q = s.r 5 % 16 := by
+      constructor
+      · rintro (h | ⟨_, x, rx, h3, _⟩ | h | ⟨c, _, _, h, h5, _⟩ | ⟨c, _, rx, h, h5, _, h0⟩)
+        · exact absurd h nQ
+        · omega
+        · exact absurd (w0 h) (by decide)
+        · omega
+        · rw [rc rx, ea] at h0; exact ⟨h, h0, h5.symm⟩
+      · exact fun ⟨h, h0, h5⟩ => .inr (.inr (.inr (.inr ⟨_, rfl, run, h, h5.symm, f, ea.trans h0⟩)))
+    refine ⟨fun h => ?_, fun h => by have := h.2.2.1; omega, fun n _ => ?_⟩
+    · obtain ⟨h, h0, h5⟩ := iff.1 h
+      rcases naming_ready (q := q) N with e | ⟨_, _, _, e⟩
+      · rcases N with ⟨g, _⟩ | ⟨g, _⟩ | ⟨_, _, g, _⟩ | ⟨_, _, _, rfl, _⟩
+        · omega
+        · omega
+        · omega
+        · rw [h5, upd_same]; exact ring (h5 ▸ z0)
+      · rw [e]; exact ring z0
+    · rcases naming_ready (q := q) N with e | ⟨h, h0, h5, _⟩
+      · rw [e]; exact ⟨rfl, rfl⟩
+      · exact absurd (iff.2 ⟨h, h0, h5⟩) n
 /-- **Who runs is awake** -/
 theorem runs_awake (R : Reached p X H0 s) {q} (r : Running p s q) : awake p s q := by
   obtain ⟨S, K, I, _⟩ := R.inv
@@ -6031,11 +6459,12 @@ theorem call_naps (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 <
   obtain ⟨f', N, aw⟩ := N
   obtain ⟨S', K1, n, I', eX, hc, D, _, G⟩ := I.trap H
   obtain ⟨l, rfl⟩ := I.running_iff.1 r
-  rcases D with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, a, f, _, eK⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩
-  rotate_right 3
+  rcases D with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, a, f, _, eK⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩
+  rotate_right 4
   · cases h
   · exact absurd (nr.symm.trans h.2) (by decide)
   · have h := Aside.is h.2; have h : s.r 0 = 12 ∨ s.r 0 = 13 ∨ s.r 0 = 14 ∨ s.r 0 = 3 := h; omega
+  · have h : s.r 0 = 15 ∨ s.r 0 = 16 := h.2; omega
   · exact absurd nr h.2.2.2.1
   · cases h
   · exact absurd h (goes_on (r := s.r) low (by omega))
@@ -6272,7 +6701,7 @@ theorem writer_step {S K a q} (I : Inv p H0 s S K) (l : live p s.h q) (H : Step 
       (∀ c, Mails p c q s (.trap why) s' → author (K1.ready q) = c) ∧ (Opens p q s (.trap why) s' → author (K1.ready q) = 16) ∧
       (¬ Sends p q s (.trap why) s' → ¬ Opens p q s (.trap why) s' → author (K1.ready q) = author (K.ready q)) := fun h e =>
     ⟨fun _ m => absurd rfl (h _ m.2.2.1 m.2.2.2.2.1 (w0 m.1)).2, fun m => absurd rfl (h _ m.2.2.1 m.2.2.2.1 (w0 m.1)).1, fun _ _ => keep e⟩
-  rcases D with ⟨⟨h0, h6, _⟩, f, a, ha, A, eK⟩ | ⟨h, f, rfl, eK⟩ | ⟨e, Q, eK⟩ | ⟨⟨h0, h9⟩, f, rfl, a, N, eK⟩ | ⟨⟨h0, h10⟩, f, rfl, a, f', N, eK⟩ | ⟨h, f, rfl, eK⟩ | ⟨⟨h0, h11⟩, f, rfl, eK⟩ | ⟨⟨h0, h12⟩, f, rfl, a, f', N, eK⟩
+  rcases D with ⟨⟨h0, h6, _⟩, f, a, ha, A, eK⟩ | ⟨h, f, rfl, eK⟩ | ⟨e, Q, eK⟩ | ⟨⟨h0, h9⟩, f, rfl, a, N, eK⟩ | ⟨⟨h0, h10⟩, f, rfl, a, f', N, eK⟩ | ⟨h, f, rfl, eK⟩ | ⟨⟨h0, h11⟩, f, rfl, eK⟩ | ⟨⟨h0, h12⟩, f, rfl, a, f', N, eK⟩ | ⟨⟨h0, h15⟩, f, rfl, a, f', g', N, eK⟩
   · -- a system call
     have f : s.r 16 < 2 ^ 47 := f
     subst h0
@@ -6347,6 +6776,9 @@ theorem writer_step {S K a q} (I : Inv p H0 s S K) (l : live p s.h q) (H : Step 
       rw [rc m.2.1, ea, knocked_three N m.2.2.1] at h; omega
     refine ⟨fun c m => absurd m (no c), fun m => absurd m.2.2.1 (by omega), fun _ _ => keep ?_⟩
     rw [show K1.ready = f' by rw [eK]; rfl]; exact knocked_author N
+  · have h15 : s.r 0 = 15 ∨ s.r 0 = 16 := h15
+    refine only (fun x h _ _ => by omega) fun j h1 h2 => ?_
+    rw [show K1.ready = f' by rw [eK]; rfl]; exact naming_high N h1 (by omega)
 /-- **What happens at the call**: the program finds the kernel's note in rax, and nothing else changes, in no process -/
 theorem call_tells (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 < 2 ^ 47) (H : Step p s (.trap 0) s') (nr : s.r 0 = 11) :
     reg p s' q 0 = writer p s.h q ∧ (∀ i, 1 ≤ i → i < 18 → reg p s' q i = s.r i) ∧ nfree p s'.h = nfree p s.h ∧
@@ -6356,9 +6788,10 @@ theorem call_tells (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 
   obtain ⟨S, K, I, _⟩ := R.inv
   obtain ⟨S', K1, n, I', eX, hc, D, _, G⟩ := I.trap H
   obtain ⟨l, rfl⟩ := I.running_iff.1 r
-  rcases D with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, eK⟩ | ⟨h, _⟩
-  rotate_right
+  rcases D with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl, eK⟩ | ⟨h, _⟩ | ⟨h, _⟩
+  rotate_right 2
   · have h := Aside.is h.2; have h : s.r 0 = 12 ∨ s.r 0 = 13 ∨ s.r 0 = 14 ∨ s.r 0 = 3 := h; omega
+  · have h : s.r 0 = 15 ∨ s.r 0 = 16 := h.2; omega
   · exact absurd nr h.2.2.2.2.1
   · cases h
   · exact absurd h (goes_on (r := s.r) low (by omega))
@@ -6464,7 +6897,7 @@ theorem shut_stays (R : Reached p X H0 s) {q a} (l : live p s.h q) (H : Step p s
   have run := I.running_iff.2 ⟨lc, rfl⟩
   rw [I.sys.len lS.1] at z
   rw [I'.sys.len lS.1]
-  rcases D with ⟨⟨h0, _⟩, f, a, ha, A, eK⟩ | ⟨_, _, rfl, _⟩ | ⟨e, Q, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
+  rcases D with ⟨⟨h0, _⟩, f, a, ha, A, eK⟩ | ⟨_, _, rfl, _⟩ | ⟨e, Q, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
   · have ea : reg p s' K.cur 0 = a := by
       rw [G _ (A.live lc).1 0 (by decide), eK]
       split
@@ -6487,6 +6920,7 @@ theorem shut_stays (R : Reached p X H0 s) {q a} (l : live p s.h q) (H : Step p s
     · rw [e]; unfold upd; split
       · rfl
       · exact z
+  · exact z
   · exact z
   · exact z
   · exact z
@@ -6636,7 +7070,7 @@ theorem window_rings (R : Reached p X H0 s) {q a} (l : live p s.h q) (nr : ¬ Ru
   have lc := I.cur_live hr
   have run := I.running_iff.2 ⟨lc, rfl⟩
   rw [I.sys.len lS.1, I'.sys.len lS.1] at h
-  rcases D with ⟨⟨h0, h6, _, h10, _⟩, f, a, ha, A, eK⟩ | ⟨_, _, rfl, _⟩ | ⟨e, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
+  rcases D with ⟨⟨h0, h6, _, h10, _⟩, f, a, ha, A, eK⟩ | ⟨_, _, rfl, _⟩ | ⟨e, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
   · have ea : reg p s' K.cur 0 = a := by
       rw [G _ (A.live lc).1 0 (by decide), eK]
       split
@@ -6653,6 +7087,7 @@ theorem window_rings (R : Reached p X H0 s) {q a} (l : live p s.h q) (nr : ¬ Ru
       exact .inr (.inl ⟨rfl, _, run, a3, e, f, by rw [ea]; exact a4⟩)
   · exact absurd rfl h
   · exact .inl ⟨_, run, why, rfl, e⟩
+  · exact absurd rfl h
   · exact absurd rfl h
   · exact absurd rfl h
   · exact absurd rfl h
@@ -6700,9 +7135,9 @@ theorem callers_step {S K a q} (I : Inv p H0 s S K) (l : live p s.h q) (H : Step
       (¬ Knocks p c q s (.trap why) → ¬ Heeds p q s (.trap why) → (named (K1.ready q)).testBit c = (named (K.ready q)).testBit c) := fun h e =>
     ⟨fun m => absurd rfl (h _ m.2.2.1 m.2.2.2 (w0 m.1)).2, fun c hc => ⟨fun m => absurd rfl (h _ m.2.2.1 m.2.2.2.2.1 (w0 m.1)).1, fun _ _ => by
       rw [named_bit hc, named_bit hc]; exact e _ (by omega) (by omega)⟩⟩
-  rcases D with ⟨⟨h0, h6, _, _, _, h12⟩, f, a, ha, A, eK⟩ | ⟨h, f, rfl, eK⟩ | ⟨e, Q, eK⟩ | ⟨⟨h0, h9⟩, f, rfl, a, N, eK⟩ | ⟨⟨h0, h10⟩, f, rfl, a, f', N, eK⟩ | ⟨h, f, rfl, eK⟩ | ⟨⟨h0, h11⟩, f, rfl, eK⟩ | ⟨⟨h0, h12⟩, f, rfl, a, f', N, eK⟩
+  rcases D with ⟨⟨h0, h6, _, _, _, h12⟩, f, a, ha, A, eK⟩ | ⟨h, f, rfl, eK⟩ | ⟨e, Q, eK⟩ | ⟨⟨h0, h9⟩, f, rfl, a, N, eK⟩ | ⟨⟨h0, h10⟩, f, rfl, a, f', N, eK⟩ | ⟨h, f, rfl, eK⟩ | ⟨⟨h0, h11⟩, f, rfl, eK⟩ | ⟨⟨h0, h12⟩, f, rfl, a, f', N, eK⟩ | ⟨⟨h0, h15⟩, f, rfl, a, f', g', N, eK⟩
   · -- a system call
-    have h12 := Aside.no h12
+    have h12 := Aside.no h12.1
     refine only (fun x h _ _ => h ▸ ⟨h12.1, h12.2.1⟩) fun j h1 h2 => ?_
     by_cases c0 : s.r 0 = 0 ∧ a < 16
     · have qa : q ≠ a := fun e => (Handled.new A c0).1 (e ▸ lS)
@@ -6776,6 +7211,9 @@ theorem callers_step {S K a q} (I : Inv p H0 s S K) (l : live p s.h q) (H : Step
       · rename_i e; subst e; exact fenced_low h
       · rfl
     · exact same (by omega) (by omega) fun _ _ _ => rfl
+  · have h15 : s.r 0 = 15 ∨ s.r 0 = 16 := h15
+    refine only (fun x h _ _ => by omega) fun j h1 h2 => ?_
+    rw [show K1.ready = f' by rw [eK]; rfl]; exact naming_high N (by omega) (by omega)
 /-- **Services 12 to 14, and a message that is refused, change nothing** but the caller's rax and the kernel's notes: every process is still there with its memory and its window, and no frame is taken -/
 theorem call_aside (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 < 2 ^ 47) (H : Step p s (.trap 0) s') (nr : s.r 0 = 12 ∨ s.r 0 = 13 ∨ s.r 0 = 14 ∨ s.r 0 = 3 ∧ Refused p s q (s.r 5)) :
     (∀ i, 1 ≤ i → i < 18 → reg p s' q i = s.r i) ∧ nfree p s'.h = nfree p s.h ∧
@@ -6875,7 +7313,7 @@ theorem knock_true (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 
   refine Decidable.byContradiction fun h => ?_
   rw [Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le lt (Nat.pow_le_pow_right (by decide) (by omega)))] at b; cases b
 /-- **A knock wakes**, whoever knocks: afterwards the process can run.  With `no_lost_wakeup`: and if it was awake, then the next time that it asks to sleep it doesn't -/
-theorem knock_wakes (R : Reached p X H0 s) {c q a} (H : Step p s a s') (M : Knocks p c q s a) : awake p s' q := wakes R H (.inr (.inr (.inr ⟨c, M⟩))) (ends_itself R M.2.2.2.2.2 H M.stays).1
+theorem knock_wakes (R : Reached p X H0 s) {c q a} (H : Step p s a s') (M : Knocks p c q s a) : awake p s' q := wakes R H (.inr (.inr (.inr (.inl ⟨c, M⟩)))) (ends_itself R M.2.2.2.2.2 H M.stays).1
 /-! ### Who may use the window (service 14)
 
 A knock is never refused, but it says only who wants something.  What it wants has to go into a window, and that is open to everybody: whoever is faster uses it, and a program that isn't known can be faster each time.  With service 14 a program says who may use its window from now on (`Admits`): one process, or
@@ -6908,9 +7346,9 @@ theorem keeper_step {a q} (R : Reached p X H0 s) (l : live p s.h q) (H : Step p 
   have only : (s.r 16 < 2 ^ 47 → why = 0 → s.r 0 ≠ 14) → (∀ j, 56 ≤ j → j < 61 → (K1.ready q).testBit j = (K.ready q).testBit j) →
       (∀ c, Admits p q c s (.trap why) s' → warden (K1.ready q) = c) ∧ ((∀ c, ¬ Admits p q c s (.trap why) s') → warden (K1.ready q) = warden (K.ready q)) := fun h e =>
     ⟨fun _ m => absurd m.2.2.1 (h m.2.2.2.2.1 (w0 m.1)), fun _ => keep e⟩
-  rcases D with ⟨⟨h0, h6, _, _, _, h12⟩, f, a, ha, A, eK⟩ | ⟨h, f, rfl, eK⟩ | ⟨e, Q, eK⟩ | ⟨⟨h0, h9⟩, f, rfl, a, N, eK⟩ | ⟨⟨h0, h10⟩, f, rfl, a, f', N, eK⟩ | ⟨h, f, rfl, eK⟩ | ⟨⟨h0, h11⟩, f, rfl, eK⟩ | ⟨⟨h0, h12⟩, f, rfl, a, f', N, eK⟩
+  rcases D with ⟨⟨h0, h6, _, _, _, h12⟩, f, a, ha, A, eK⟩ | ⟨h, f, rfl, eK⟩ | ⟨e, Q, eK⟩ | ⟨⟨h0, h9⟩, f, rfl, a, N, eK⟩ | ⟨⟨h0, h10⟩, f, rfl, a, f', N, eK⟩ | ⟨h, f, rfl, eK⟩ | ⟨⟨h0, h11⟩, f, rfl, eK⟩ | ⟨⟨h0, h12⟩, f, rfl, a, f', N, eK⟩ | ⟨⟨h0, h15⟩, f, rfl, a, f', g', N, eK⟩
   · -- a system call
-    have h12 := Aside.no h12
+    have h12 := Aside.no h12.1
     refine only (fun _ _ => h12.2.2.1) fun j h1 h2 => ?_
     by_cases c0 : s.r 0 = 0 ∧ a < 16
     · have qa : q ≠ a := fun e => (Handled.new A c0).1 (e ▸ lS)
@@ -6972,6 +7410,8 @@ theorem keeper_step {a q} (R : Reached p X H0 s) (l : live p s.h q) (H : Step p 
       all_goals have := m.2.2.1; omega
     · rw [rf]
       exact knocked_warden N hr (fun ⟨h14, h, e⟩ => m _ ⟨rfl, e ▸ run, h14, rfl, f, by rw [e, ea]; exact h⟩) j h1 h2
+  · have h15 : s.r 0 = 15 ∨ s.r 0 = 16 := h15
+    exact only (fun _ _ => by omega) fun j h1 h2 => by rw [show K1.ready = f' by rw [eK]; rfl]; exact naming_high N (by omega) (by omega)
 /-- **What happens at the call**: it is refused only if the process that is named isn't there (4), else the answer is 0.  Nothing else changes, in no process, and no frame is taken -/
 theorem call_admits (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 < 2 ^ 47) (H : Step p s (.trap 0) s') (nr : s.r 0 = 14) :
     (16 ≤ s.r 5 ∨ live p s.h (s.r 5) → reg p s' q 0 = 0) ∧ (¬ (16 ≤ s.r 5 ∨ live p s.h (s.r 5)) → reg p s' q 0 = 4) ∧
@@ -7101,7 +7541,7 @@ theorem window_stays (R : Reached p X H0 s) {q a} (l : live p s.h q) (H : Step p
   have lc := I.cur_live hr
   have run := I.running_iff.2 ⟨lc, rfl⟩
   rw [I.sys.len lS.1, I'.sys.len lS.1, I.sys.buf lS.1, I'.sys.buf lS.1]
-  rcases D with ⟨⟨h0, h6, _, h10, _⟩, f, a, ha, A, eK⟩ | ⟨_, _, rfl, _⟩ | ⟨e, Q, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
+  rcases D with ⟨⟨h0, h6, _, h10, _⟩, f, a, ha, A, eK⟩ | ⟨_, _, rfl, _⟩ | ⟨e, Q, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩
   · have f : s.r 16 < 2 ^ 47 := f
     have ea : reg p s' K.cur 0 = a := by
       rw [G _ (A.live lc).1 0 (by decide), eK]
@@ -7207,6 +7647,337 @@ theorem machine_disjoint (R : Reached p X H0 s) {q q' va va' pa pa' a a'} (l : l
   refine ⟨fun n e => T.other l l' (Ne.symm n) (G.disjoint (T.space q l) (T.space q' l') h h' e).1, ?_⟩
   rintro rfl rfl
   exact G.wx (T.space q l) (T.space q' l') h h'
+/-! ### What a process is called (services 15 and 16)
+
+Numbers of processes are used again: what a program knows about process 5 may be about one that is over, and somebody else has the number now.  So each process has a **name** as well, which no other one ever has, not even one with the same number
+(`same_name`); but for the last name of each number, which has 2^48 - 1 in front.  With service 15 a program asks who the process with some number is (`Asks_`); it gets the name, and learns whether this process has hailed it since it has asked the last time.  With service 16 a program
+hails the one with a given name (`Hails`), which wakes up; if that one is over, it is refused, and nothing happens to the one that has the number now (`call_hails`).  If a program learns that it has been hailed, then by the process whose name it gets in the same answer, which has been
+there all the time since (`hail_true`); and no hail is lost, as long as the one that has hailed is there (`hears_hail`).  The theorems don't mention the kernel's words, but for the name. -/
+theorem ext_name {q} {K : Kt} (l : q < 16) : ext p K H0 (.ptr (p + 131463 + q)) = some (.int (K.name q)) := by
+  unfold ext; rw [pt_ne _ _ (by omega), arr_ne (by omega), arr_ne (by omega), arr_ne (by omega), arr_ne (by omega), arr_get l]
+/-- the kernel's word about the name of process `q`, and about those that have hailed it -/
+def badge (p : Nat) (h : Heap Val) (q : Nat) : Nat := num h (p + 131463 + q)
+theorem Inv.badge {S K} (I : Inv p H0 s S K) {q} (hq : q < 16) : Trap.badge p s.h q = K.name q := I.sys.num (ext_name hq)
+/-- **the name of process `q`**: 16 times how many processes with this number there have been, plus the number -/
+def nameAt (p : Nat) (h : Heap Val) (q : Nat) : Nat := badge p h q / 65536 * 16 + q
+/-- the last name of its number, which is given again and again -/
+def Last (n : Nat) : Prop := 2 ^ 48 - 1 ≤ n / 16
+instance (n) : Decidable (Last n) := inferInstanceAs (Decidable (_ ≤ _))
+/-- **program `q` asks who process `c` is** in this step: service 15, with the number of a process that is there -/
+def Asks_ (p q c : Nat) (s : Mach) (a : Act) : Prop := a = .trap 0 ∧ Running p s q ∧ s.r 0 = 15 ∧ s.r 5 = c ∧ s.r 16 < 2 ^ 47 ∧ live p s.h c
+theorem hushed_bit {w c j : Nat} (h : j < 16) : (hushed w c).testBit j = (w.testBit j && !decide (c = j)) := by
+  unfold hushed; rw [Nat.testBit_and, mask16_bit (by omega)]
+theorem hailed_bit {w c j : Nat} : (hailed w c).testBit j = (w.testBit j || decide (c = j)) := by unfold hailed; rw [Nat.testBit_or, Nat.testBit_two_pow]
+theorem reborn_bit {w j : Nat} (h : j < 16) : (reborn w).testBit j = false := by
+  have e : ∀ m, (m * 65536).testBit j = false := fun m => by
+    rw [show m * 65536 = m <<< 16 from (Nat.shiftLeft_eq m 16).symm, Nat.testBit_shiftLeft, decide_eq_false (by omega)]; rfl
+  unfold reborn; split
+  · rw [show w / 65536 * 65536 + 65536 = (w / 65536 + 1) * 65536 by omega]; exact e _
+  · exact e _
+/-- **How the kernel's word about the name of `q` changes** in one step: if `q` is new, it gets the next name, and nobody has hailed it; else its name stays, and so does each of the notes, but if that process is over, hails `q`, or `q` asks about it -/
+theorem badge_step {S K a q} (I : Inv p H0 s S K) (H : Step p s a s') (hq : q < 16) :
+    (¬ live p s.h q → live p s'.h q → badge p s'.h q = reborn (badge p s.h q)) ∧
+    (¬ (¬ live p s.h q ∧ live p s'.h q) → badge p s'.h q / 65536 = badge p s.h q / 65536 ∧ ∀ c, c < 16 →
+      (Quits p c s a → (badge p s'.h q).testBit c = false) ∧ (Hails p c q s a s' → (badge p s'.h q).testBit c = true) ∧ (Asks_ p q c s a → (badge p s'.h q).testBit c = false) ∧
+      (¬ Quits p c s a → ¬ Hails p c q s a s' → ¬ Asks_ p q c s a → (badge p s'.h q).testBit c = (badge p s.h q).testBit c)) := by
+  have tg := (I.ok.tag q hq).1
+  rw [I.badge hq, I.live]
+  by_cases t : ∃ why, a = .trap why
+  rotate_left
+  · obtain ⟨S1, I1, _, _, rt, _⟩ := I.user H fun why e => t ⟨why, e⟩
+    rw [I1.badge hq, I1.live]
+    refine ⟨fun n l => absurd ⟨hq, by rw [← rt]; exact l.2⟩ n, fun _ => ⟨rfl, fun c hc => ⟨fun h => absurd (h.2.imp fun _ h => h.1) t, fun h => absurd ⟨0, h.1⟩ t, fun h => absurd ⟨0, h.1⟩ t, fun _ _ _ => rfl⟩⟩⟩
+  obtain ⟨why, rfl⟩ := t
+  obtain ⟨S', K1, n, I', _, hr, D, _, G⟩ := I.trap H
+  rw [I'.badge hq, I'.live, resumed_name]
+  have lc := I.cur_live hr
+  have rc : ∀ {q'}, Running p s q' → q' = K.cur := fun r => (I.running_iff.1 r).2.symm
+  have run := I.running_iff.2 ⟨lc, rfl⟩
+  have w0 : ∀ {x : Nat}, Act.trap why = .trap x → why = x := fun e => by injection e
+  -- a step in which nothing happens to the word
+  have same : K1.name q = K.name q → ¬ Ended why s.r → (why = 0 → s.r 0 ≠ 15 ∧ s.r 0 ≠ 16) → (¬ S.live q → ¬ S'.live q) →
+      (¬ S.live q → S'.live q → K1.name q = reborn (K.name q)) ∧ (¬ (¬ S.live q ∧ S'.live q) → K1.name q / 65536 = K.name q / 65536 ∧ ∀ c, c < 16 →
+      (Quits p c s (.trap why) → (K1.name q).testBit c = false) ∧ (Hails p c q s (.trap why) s' → (K1.name q).testBit c = true) ∧ (Asks_ p q c s (.trap why) → (K1.name q).testBit c = false) ∧
+      (¬ Quits p c s (.trap why) → ¬ Hails p c q s (.trap why) s' → ¬ Asks_ p q c s (.trap why) → (K1.name q).testBit c = (K.name q).testBit c)) := fun e nE n15 nb =>
+    ⟨fun n l => absurd l (nb n), fun _ => ⟨by rw [e], fun c _ => ⟨fun h => absurd (h.2.elim fun _ h => w0 h.1 ▸ h.2) nE, fun h => absurd h.2.2.1 (n15 (w0 h.1)).2, fun h => absurd h.2.2.1 (n15 (w0 h.1)).1, fun _ _ _ => by rw [e]⟩⟩⟩
+  rcases D with ⟨⟨h0, h6, _, _, _, _, n15, n16⟩, f, a, ha, A, eK⟩ | ⟨h, f, rfl, eK⟩ | ⟨e, Q, eK⟩ | ⟨⟨h0, h9⟩, f, rfl, a, N, eK⟩ | ⟨⟨h0, h10⟩, f, rfl, a, f', N, eK⟩ | ⟨h, f, rfl, eK⟩ | ⟨⟨h0, h11⟩, f, rfl, eK⟩ | ⟨⟨h0, h12⟩, f, rfl, a, f', N, eK⟩ | ⟨⟨h0, h15⟩, f, rfl, a, f', g', N, eK⟩
+  · -- a system call
+    have f : s.r 16 < 2 ^ 47 := f
+    have nE : ¬ Ended why s.r := h0 ▸ goes_on f h6
+    by_cases c0 : s.r 0 = 0 ∧ a < 16
+    · have new := Handled.new A c0
+      have A' := A; rw [show ({ K with frame := s.r } : Kt).frame 0 = 0 from c0.1] at A'
+      have h5 : s.r 5 < 2 ^ 47 := (A'.new c0.2).2.2
+      rw [if_pos c0] at eK
+      have e1 : K1.name = upd K.name a (reborn (K.name a)) := by rw [eK]; exact if_pos h5
+      by_cases e : q = a
+      · subst e
+        exact ⟨fun _ _ => by rw [e1, upd_same], fun h => absurd new h⟩
+      · refine same (by rw [e1, upd_ne _ _ e]) nE (fun _ => ⟨n15, n16⟩) fun nl l => ?_
+        rcases A.born l with l | ⟨_, h, _⟩
+        · exact nl l
+        · exact e (Int.ofNat.inj h).symm
+    · rw [if_neg c0] at eK
+      refine same (by rw [eK]; rfl) nE (fun _ => ⟨n15, n16⟩) fun nl l => ?_
+      rcases A.born l with l | ⟨h, h', _⟩
+      · exact nl l
+      · exact c0 ⟨h, by have := Int.ofNat.inj h'; omega⟩
+  · exact same (by rw [eK]; rfl) (tick ⟨.inl h, f⟩) (fun w => by omega) id
+  · -- a program ends
+    have e : Ended why s.r := e
+    have rd : K1.name q = hushed (K.name q) K.cur := by rw [eK]; rfl
+    have no : ∀ x, s.r 0 = x → s.r 16 < 2 ^ 47 → why = 0 → x ≠ 6 → False := fun x h f w n => goes_on f (h ▸ n) (w ▸ e)
+    refine ⟨fun n l => absurd ((Q.live fun c => Q.gone (c ▸ l)).1.1 l) n, fun _ => ⟨by rw [rd]; exact hushed_age hr tg, fun c hc => ?_⟩⟩
+    rw [rd, hushed_bit hc]
+    refine ⟨fun h => by rw [rc h.1]; simp, fun h => (no _ h.2.2.1 h.2.2.2.2.1 (w0 h.1) (by decide)).elim, fun h => (no _ h.2.2.1 h.2.2.2.2.1 (w0 h.1) (by decide)).elim, fun h _ _ => ?_⟩
+    rw [decide_eq_false (show ¬ K.cur = c from fun c' => h ⟨c' ▸ run, why, rfl, e⟩)]; simp
+  · have h9 : s.r 0 = 9 := h9
+    exact same (by rw [eK]; rfl) (h0 ▸ goes_on f (by omega)) (fun _ => by omega) id
+  · have h10 : s.r 0 = 10 := h10
+    exact same (by rw [eK]; rfl) (h0 ▸ goes_on f (by omega)) (fun _ => by omega) id
+  · exact same (by rw [eK]; rfl) (tick ⟨.inr h, f⟩) (fun w => by omega) id
+  · have h11 : s.r 0 = 11 := h11
+    exact same (by rw [eK]; rfl) (h0 ▸ goes_on f (by omega)) (fun _ => by omega) id
+  · have h12 := (knocked_aside N).is
+    have h12 : s.r 0 = 12 ∨ s.r 0 = 13 ∨ s.r 0 = 14 ∨ s.r 0 = 3 := h12
+    exact same (by rw [eK]; rfl) (h0 ▸ goes_on f (by omega)) (fun _ => by omega) id
+  · -- services 15 and 16
+    have f : s.r 16 < 2 ^ 47 := f
+    have h15 : s.r 0 = 15 ∨ s.r 0 = 16 := h15
+    have N : Naming K.ready K.name K.cur (s.r 0) (s.r 5) a f' g' := N
+    subst h0
+    have nE : ¬ Ended 0 s.r := goes_on f (by omega)
+    have nQ : ∀ c, ¬ Quits p c s (.trap 0) := fun c h => absurd (h.2.elim fun _ h => w0 h.1 ▸ h.2) nE
+    have ea : reg p s' K.cur 0 = a := by rw [G _ lc 0 (by decide), eK]; exact upd_same _ _ _
+    have rd : K1.name = g' := by rw [eK]; rfl
+    rw [rd]
+    refine ⟨fun n l => absurd l n, fun _ => ⟨(naming_name N hr hq fun q l => (I.ok.tag q l).1).2, fun c hc => ?_⟩⟩
+    rcases N with ⟨e, z, _, _, rfl⟩ | ⟨e, z, _, _, rfl⟩ | ⟨e, z, e0, _, rfl⟩ | ⟨e, z, e0, _, rfl⟩
+    · exact ⟨fun h => absurd h (nQ c), fun h => by have := h.2.2.1; omega, fun h => absurd ⟨h.2.2.2.1 ▸ hc, h.2.2.2.1 ▸ I.ok.alive _ (I.live.1 h.2.2.2.2.2)⟩ z, fun _ _ _ => rfl⟩
+    · refine ⟨fun h => absurd h (nQ c), fun h => by have := h.2.2.1; omega, fun h => ?_, fun _ _ n => ?_⟩
+      · rw [rc h.2.1, upd_same, hushed_bit hc, h.2.2.2.1]; simp
+      · by_cases c1 : q = K.cur
+        · subst c1
+          rw [upd_same, hushed_bit hc, decide_eq_false fun h5 => n ⟨rfl, run, e, h5, f, I.live.2 (h5 ▸ I.ok.ready _ z.1 z.2)⟩]; simp
+        · rw [upd_ne _ _ c1]
+    · exact ⟨fun h => absurd h (nQ c), fun h => by have h7 := h.2.2.2.2.2; rw [rc h.2.1, ea] at h7; omega, fun h => by have := h.2.2.1; omega, fun _ _ _ => rfl⟩
+    · refine ⟨fun h => absurd h (nQ c), fun h => ?_, fun h => by have := h.2.2.1; omega, fun _ n _ => ?_⟩
+      · rw [← h.2.2.2.1, upd_same, hailed_bit, rc h.2.1]; simp
+      · by_cases c1 : q = s.r 5 % 16
+        · rw [c1, upd_same, hailed_bit, decide_eq_false (show ¬ K.cur = c from fun h => n ⟨rfl, h ▸ run, e, c1.symm, f, h ▸ ea.trans e0⟩)]; simp
+        · rw [upd_ne _ _ c1]
+/-- **Services 15 and 16 change nothing** but the caller's rax and the kernel's notes: every process is still there with its memory and its window, and no frame is taken -/
+theorem call_naming (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 < 2 ^ 47) (H : Step p s (.trap 0) s') (nr : s.r 0 = 15 ∨ s.r 0 = 16) :
+    (∀ i, 1 ≤ i → i < 18 → reg p s' q i = s.r i) ∧ nfree p s'.h = nfree p s.h ∧
+    ∀ q', (live p s'.h q' ↔ live p s.h q') ∧ (live p s.h q' → cr3 p s'.h q' = cr3 p s.h q' ∧ num s'.h (p + 131092 + q') = num s.h (p + 131092 + q') ∧ num s'.h (p + 131108 + q') = num s.h (p + 131108 + q') ∧
+      ∀ va a, sees p s' q' va a = sees p s q' va a) := by
+  have kept := (call_returns R r low (by omega) H).2.2.2
+  obtain ⟨S, K, I, _⟩ := R.inv
+  obtain ⟨K1, n, I', eX, l, _⟩ := I.naming r low nr H
+  refine ⟨kept, ?_, fun q' => ⟨I'.live.trans I.live.symm, fun l' => ?_⟩⟩
+  · have a := I.sys.nfree; have b := I'.sys.nfree; omega
+  · have lS := I.live.1 l'
+    exact ⟨by rw [I.sys.cr3 lS, I'.sys.cr3 lS], (I'.sys.buf lS.1).trans (I.sys.buf lS.1).symm, (I'.sys.len lS.1).trans (I.sys.len lS.1).symm, fun va a => by rw [I.sees lS, I'.sees lS, eX]⟩
+/-- **What service 15 answers**: 0 if there is no such process; else twice its name, and 1 more if the kernel has noted that it has hailed the caller.  So the answer isn't 0 then, and the name can be read from it (`who_name`) -/
+theorem call_who (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 < 2 ^ 47) (H : Step p s (.trap 0) s') (nr : s.r 0 = 15) :
+    (¬ live p s.h (s.r 5) → reg p s' q 0 = 0) ∧ (live p s.h (s.r 5) → reg p s' q 0 = nameAt p s.h (s.r 5) * 2 + (if (badge p s.h q).testBit (s.r 5) then 1 else 0) ∧ 16 ≤ nameAt p s.h (s.r 5)) := by
+  obtain ⟨S, K, I, _⟩ := R.inv
+  obtain ⟨K1, n, I', eX, l, _, N, _⟩ := I.naming r low (.inl nr) H
+  rcases N with ⟨_, g, e, _⟩ | ⟨_, g, e, _⟩ | ⟨e, _⟩ | ⟨e, _⟩
+  · refine ⟨fun _ => e, fun h => ?_⟩
+    have l := I.live.1 h
+    exact absurd ⟨l.1, I.ok.alive _ l⟩ g
+  · refine ⟨fun n => absurd (I.live.2 (I.ok.ready _ g.1 g.2)) n, fun _ => ?_⟩
+    have := (I.ok.tag _ g.1).2 g.2
+    unfold nameAt; rw [I.badge l.1, I.badge g.1]
+    exact ⟨e, by omega⟩
+  · omega
+  · omega
+theorem who_name {n b : Nat} (h : b ≤ 1) : (n * 2 + b) / 2 = n := by omega
+/-- **What service 16 does**: the one that is hailed is there and has this name: 0; else nothing happens, and the answer is 4 -/
+theorem call_hails (R : Reached p X H0 s) {q} (r : Running p s q) (low : s.r 16 < 2 ^ 47) (H : Step p s (.trap 0) s') (nr : s.r 0 = 16) :
+    (live p s.h (s.r 5 % 16) ∧ nameAt p s.h (s.r 5 % 16) = s.r 5 → reg p s' q 0 = 0) ∧ (¬ (live p s.h (s.r 5 % 16) ∧ nameAt p s.h (s.r 5 % 16) = s.r 5) → reg p s' q 0 = 4) := by
+  obtain ⟨S, K, I, _⟩ := R.inv
+  obtain ⟨K1, n, I', eX, l, _, N, _⟩ := I.naming r low (.inr nr) H
+  have m : s.r 5 % 16 < 16 := Nat.mod_lt _ (by decide)
+  have iff : (live p s.h (s.r 5 % 16) ∧ nameAt p s.h (s.r 5 % 16) = s.r 5) ↔ (K.ready (s.r 5 % 16) ≠ 0 ∧ nameOf K.name (s.r 5 % 16) = s.r 5) := by
+    unfold nameAt; rw [I.badge m, I.live]
+    exact ⟨fun h => ⟨I.ok.alive _ h.1, h.2⟩, fun h => ⟨I.ok.ready _ m h.1, h.2⟩⟩
+  rw [iff]
+  rcases N with ⟨e, _⟩ | ⟨e, _⟩ | ⟨_, g, e, _⟩ | ⟨_, g, e, _⟩
+  · omega
+  · omega
+  · exact ⟨fun h => absurd h g, fun _ => e⟩
+  · exact ⟨fun _ => e, fun h => absurd g h⟩
+/-- **Who is hailed is the one that is meant**: it is there, and it has this name -/
+theorem hail_found (R : Reached p X H0 s) {c q a} (H : Step p s a s') (M : Hails p c q s a s') : live p s.h q ∧ nameAt p s.h q = s.r 5 := by
+  obtain ⟨rfl, r, nr, rfl, low, e⟩ := M
+  refine Classical.byContradiction fun h => ?_
+  have := (call_hails R r low H nr).2 h; omega
+/-- **The name of a process doesn't change** while it is there -/
+theorem name_stays (R : Reached p X H0 s) {x} (L : Stays p x s s') (l : live p s.h x) : live p s'.h x ∧ nameAt p s'.h x = nameAt p s.h x := by
+  induction L with
+  | nil => exact ⟨l, rfl⟩
+  | cons m n _ ih =>
+    obtain ⟨S, K, I, _⟩ := R.inv
+    have l1 := (ends_itself R l m n).1
+    have hx := (I.live.1 l).1
+    have ⟨l2, e⟩ := ih (R.next m) l1
+    exact ⟨l2, e.trans (congrArg (· * 16 + x) ((badge_step I m hx).2 fun h => h.1 l).1)⟩
+/-- how many processes with the number `x` there have been; the count stops at 2^48 - 1 -/
+def age (p : Nat) (h : Heap Val) (x : Nat) : Nat := badge p h x / 65536
+theorem reborn_age {w : Nat} (h : w < 2 ^ 64) : w / 65536 ≤ reborn w / 65536 ∧ (w / 65536 < 2 ^ 48 - 1 → w / 65536 < reborn w / 65536) := by unfold reborn; split <;> omega
+theorem age_step {a x} (R : Reached p X H0 s) (H : Step p s a s') (hx : x < 16) : age p s.h x ≤ age p s'.h x ∧ (¬ live p s.h x → live p s'.h x → age p s.h x < 2 ^ 48 - 1 → age p s.h x < age p s'.h x) := by
+  obtain ⟨S, K, I, _⟩ := R.inv
+  have b := badge_step I H hx
+  have w : badge p s.h x < 2 ^ 64 := by rw [I.badge hx]; exact (I.ok.tag x hx).1
+  have r := reborn_age w
+  unfold age
+  by_cases c : ¬ live p s.h x ∧ live p s'.h x
+  · rw [b.1 c.1 c.2]; exact ⟨r.1, fun _ _ => r.2⟩
+  · exact ⟨Nat.le_of_eq (b.2 c).1.symm, fun h1 h2 => absurd ⟨h1, h2⟩ c⟩
+theorem age_grows {as x} (L : Life p s as s') : ∀ _ : Reached p X H0 s, x < 16 → age p s.h x ≤ age p s'.h x ∧ (¬ live p s.h x → live p s'.h x → age p s.h x < 2 ^ 48 - 1 → age p s.h x < age p s'.h x) := by
+  induction L with
+  | nil => exact fun _ _ => ⟨Nat.le_refl _, fun n l => absurd l n⟩
+  | @cons s a s1 _ _ m _ ih =>
+    intro R hx
+    have ⟨a1, a2⟩ := age_step R m hx
+    have ⟨b1, b2⟩ := ih (R.next m) hx
+    refine ⟨Nat.le_trans a1 b1, fun n l h => ?_⟩
+    by_cases l1 : live p s1.h x
+    · exact Nat.lt_of_lt_of_le (a2 n l1 h) b1
+    · by_cases e : age p s1.h x < 2 ^ 48 - 1
+      · exact Nat.lt_of_le_of_lt a1 (b2 l1 l e)
+      · omega
+/-- **No two processes have the same name.**  Somewhen there is a process with the number `x`, and later there is one with the same name, which isn't the last one.  Then it is the same process, and it has been there all the time.  (Of processes with different numbers the names
+    are different anyway.) -/
+theorem same_name {as x} (L : Life p s as s') : ∀ _ : Reached p X H0 s, live p s.h x → live p s'.h x → nameAt p s'.h x = nameAt p s.h x → ¬ Last (nameAt p s.h x) → Stays p x s s' := by
+  induction L with
+  | nil => exact fun _ _ _ _ _ => .nil
+  | @cons s a s1 as s' m L ih =>
+    intro R l l' e nl
+    obtain ⟨S, K, I, _⟩ := R.inv
+    have hx := (I.live.1 l).1
+    have e1 : age p s'.h x = age p s.h x := by unfold nameAt at e; unfold age; omega
+    have small : age p s.h x < 2 ^ 48 - 1 := by unfold Last nameAt at nl; unfold age; omega
+    have a1 := (badge_step I m hx).2 fun h => h.1 l
+    have a1 : age p s1.h x = age p s.h x := a1.1
+    by_cases q : Quits p x s a
+    · obtain ⟨r, w, rfl, E⟩ := q
+      have := (age_grows L (R.next m) hx).2 (quits R r E m).1 l'; omega
+    · have l1 := (ends_itself R l m q).1
+      refine .cons m q (ih (R.next m) l1 l' (e.trans ?_) ?_)
+      · unfold nameAt; unfold age at a1; rw [a1]
+      · unfold nameAt; unfold age at a1; rw [a1]; exact nl
+theorem name_mod {h : Heap Val} {x : Nat} (hx : x < 16) : nameAt p h x % 16 = x := by unfold nameAt; omega
+theorem Reached.after {as} (R : Reached p X H0 s) (L : Life p s as s') : Reached p X H0 s' := by
+  induction L with
+  | nil => exact R
+  | cons m _ ih => exact ih (R.next m)
+/-- **A program that asks twice and gets the same name** has been told about the same process, which has been there all the time in between -/
+theorem asks_twice {s1 s2 s3 as x q1 q2} (R : Reached p X H0 s) (M1 : Asks_ p q1 x s (.trap 0)) (H1 : Step p s (.trap 0) s1) (L : Life p s1 as s2) (M2 : Asks_ p q2 x s2 (.trap 0)) (H2 : Step p s2 (.trap 0) s3)
+    (e : reg p s3 q2 0 / 2 = reg p s1 q1 0 / 2) (nl : ¬ Last (reg p s1 q1 0 / 2)) : Stays p x s s2 := by
+  obtain ⟨_, r1, n1, x1, low1, l1⟩ := M1
+  obtain ⟨_, r2, n2, x2, low2, l2⟩ := M2
+  have R1 := R.next H1
+  have R2 := R1.after L
+  have a1 := ((call_who R r1 low1 H1 n1).2 (x1 ▸ l1)).1
+  have a2 := ((call_who R2 r2 low2 H2 n2).2 (x2 ▸ l2)).1
+  rw [x1] at a1; rw [x2] at a2
+  have e1 : reg p s1 q1 0 / 2 = nameAt p s.h x := by rw [a1]; exact who_name (by split <;> decide)
+  have e2 : reg p s3 q2 0 / 2 = nameAt p s2.h x := by rw [a2]; exact who_name (by split <;> decide)
+  exact same_name (.cons H1 L) R l1 l2 (by rw [← e2, ← e1, e]) (by rw [← e1]; exact nl)
+/-- **Who hails a name means the one that had it.**  A program has asked who process `x` is.  Later somebody hails the name that it got, and the answer is 0: then `x` is still the same process, and has been there all the time -/
+theorem hails_same {s1 s2 s3 as x q1 c} (R : Reached p X H0 s) (M1 : Asks_ p q1 x s (.trap 0)) (H1 : Step p s (.trap 0) s1) (L : Life p s1 as s2) (M2 : Hails p c (s2.r 5 % 16) s2 (.trap 0) s3) (H2 : Step p s2 (.trap 0) s3)
+    (e : s2.r 5 = reg p s1 q1 0 / 2) (nl : ¬ Last (reg p s1 q1 0 / 2)) : s2.r 5 % 16 = x ∧ Stays p x s s2 := by
+  obtain ⟨_, r1, n1, x1, low1, l1⟩ := M1
+  have R2 := (R.next H1).after L
+  have a1 := ((call_who R r1 low1 H1 n1).2 (x1 ▸ l1)).1
+  rw [x1] at a1
+  have e1 : reg p s1 q1 0 / 2 = nameAt p s.h x := by rw [a1]; exact who_name (by split <;> decide)
+  have hx : x < 16 := l1.1
+  have ex : s2.r 5 % 16 = x := by rw [e, e1]; exact name_mod hx
+  have ⟨l2, e2⟩ := hail_found R2 H2 M2
+  rw [ex] at l2 e2
+  exact ⟨ex, same_name (.cons H1 L) R l1 l2 (by rw [e2, e, e1]) (by rw [← e1]; exact nl)⟩
+/-- any steps in which neither process `q` nor process `c` ends, and `q` doesn't ask who `c` is -/
+inductive Unasked (p q c : Nat) : Mach → Mach → Prop
+  | nil {s : Mach} : Unasked p q c s s
+  | step {s s1 s' : Mach} {a} : Unasked p q c s s1 → Step p s1 a s' → ¬ Quits p q s1 a → ¬ Quits p c s1 a → ¬ Asks_ p q c s1 a → Unasked p q c s s'
+theorem Hails.stays {c q q' a} (M : Hails p c q s a s') : ¬ Quits p q' s a := fun ⟨_, w, e, E⟩ => goes_on M.2.2.2.2.1 (by have := M.2.2.1; omega) ((show w = 0 by have := M.1.symm.trans e; injection this with e; exact e.symm) ▸ E)
+theorem Asks_.stays {c q q' a} (M : Asks_ p q c s a) : ¬ Quits p q' s a := fun ⟨_, w, e, E⟩ => goes_on M.2.2.2.2.1 (by have := M.2.2.1; omega) ((show w = 0 by have := M.1.symm.trans e; injection this with e; exact e.symm) ▸ E)
+/-- the note about a hail stays until the process asks, or the other one is over -/
+theorem Unasked.keeps {q c} (W : Unasked p q c s s') (R : Reached p X H0 s) (l : live p s.h q) (hc : c < 16) (b : (badge p s.h q).testBit c = true) : Reached p X H0 s' ∧ live p s'.h q ∧ (badge p s'.h q).testBit c = true := by
+  induction W with
+  | nil => exact ⟨R, l, b⟩
+  | @step sa sb a _ st n1 n2 n3 ih =>
+    obtain ⟨R1, l1, e⟩ := ih
+    obtain ⟨S, K, I, _⟩ := R1.inv
+    obtain ⟨_, h1, _, h2⟩ := ((badge_step I st (I.live.1 l1).1).2 fun h => h.1 l1).2 c hc
+    refine ⟨R1.next st, (ends_itself R1 l1 st n1).1, ?_⟩
+    by_cases k : Hails p c q sa a sb
+    · exact h1 k
+    · exact (h2 n2 k n3).trans e
+/-- **No hail is lost.**  Process `c` has hailed `q` (from `s0` to `s1`).  Then anything happens, whatever the others do, but neither of the two ends, and `q` doesn't ask who `c` is.  When it asks now, it gets the name of `c`, and learns that it has been hailed -/
+theorem hears_hail {s0 s1 : Mach} (R : Reached p X H0 s0) {c q} (H0' : Step p s0 (.trap 0) s1) (M : Hails p c q s0 (.trap 0) s1) (W : Unasked p q c s1 s) (low : s.r 16 < 2 ^ 47)
+    (H : Step p s (.trap 0) s') (A : Asks_ p q c s (.trap 0)) : reg p s' q 0 = nameAt p s.h c * 2 + 1 := by
+  obtain ⟨S, K, I, _⟩ := R.inv
+  have lq := (hail_found R H0' M).1
+  have hc := M.2.1.1.1
+  have b := (((badge_step I H0' (I.live.1 lq).1).2 fun h => h.1 lq).2 c hc).2.1 M
+  obtain ⟨R2, _, e⟩ := W.keeps (R.next H0') (ends_itself R lq H0' M.stays).1 hc b
+  obtain ⟨_, r, nr, rfl, _, lc⟩ := A
+  rw [((call_who R2 r low H nr).2 lc).1, if_pos e]
+/-- where a note about a hail comes from -/
+def Hailed (p : Nat) (X : PMem) (H0 : Heap Val) (s : Mach) (c q : Nat) : Prop := ∃ s0 s1, Reached p X H0 s0 ∧ Step p s0 (.trap 0) s1 ∧ Hails p c q s0 (.trap 0) s1 ∧ Unasked p q c s1 s
+theorem hailed_next {a} (N : ∀ q, live p s.h q → ∀ c, c < 16 → (badge p s.h q).testBit c = true → Hailed p X H0 s c q) (R : Reached p X H0 s) (H : Step p s a s') :
+    ∀ q, live p s'.h q → ∀ c, c < 16 → (badge p s'.h q).testBit c = true → Hailed p X H0 s' c q := fun q l c hc b => by
+  obtain ⟨S, K, I, _⟩ := R.inv
+  obtain ⟨S', K', I', _⟩ := H.inv I
+  have hq := (I'.live.1 l).1
+  obtain ⟨h0, h⟩ := badge_step I H hq
+  by_cases l0 : live p s.h q
+  rotate_left
+  · rw [h0 l0 l, reborn_bit hc] at b; cases b
+  have nq : ¬ Quits p q s a := fun ⟨r, w, e, E⟩ => by subst e; exact (quits R r E H).1 l
+  obtain ⟨g1, g2, g3, g4⟩ := (h fun h => h.1 l0).2 c hc
+  by_cases k : Hails p c q s a s'
+  · have e := k.1
+    subst e
+    exact ⟨s, s', R, H, k, .nil⟩
+  by_cases k1 : Quits p c s a
+  · rw [g1 k1] at b; cases b
+  by_cases k2 : Asks_ p q c s a
+  · rw [g3 k2] at b; cases b
+  obtain ⟨s0, s1, a1, a2, a3, a4⟩ := N q l0 c hc ((g4 k1 k k2).symm.trans b)
+  exact ⟨s0, s1, a1, a2, a3, a4.step H nq k1 k2⟩
+theorem Boots.badge {pc} (B : Boots p X H0 pc s) (hp : pc + 65536 ≤ 2 ^ 47) {q} (l : live p s.h q) : badge p s.h q = 65536 := by
+  obtain ⟨S, K, i, img, _, I2, _, _, _, _, ⟨_, _, _, st, _⟩, rfl⟩ := B.booted hp
+  have lS := I2.live.1 l
+  have e : q = i := ((st q).1 lS).resolve_left fun l => l.2 rfl
+  refine (I2.num (ext_name lS.1)).trans ?_
+  rw [resumed_name, e]
+  exact (congrFun (if_pos (by omega)) i).trans ((upd_same _ _ _).trans (show reborn 0 = 65536 by decide))
+theorem Reached.hailed (R : Reached p X H0 s) : ∀ q, live p s.h q → ∀ c, c < 16 → (badge p s.h q).testBit c = true → Hailed p X H0 s c q := by
+  obtain ⟨pc, s0, as, hp, B, L⟩ := R
+  have R0 : Reached p X H0 s0 := ⟨pc, s0, [], hp, B, .nil⟩
+  have N0 : ∀ q, live p s0.h q → ∀ c, c < 16 → (badge p s0.h q).testBit c = true → Hailed p X H0 s0 c q := fun q l c hc b => by
+    rw [B.badge hp l, show 65536 = reborn 0 from rfl, reborn_bit hc] at b; cases b
+  clear B hp
+  induction L with
+  | nil => exact N0
+  | cons m _ ih => exact ih (R0.next m) (hailed_next N0 R0 m)
+/-- **Nobody is taken for somebody else.**  A program asks who process `c` is, and the answer is odd.  Then `c` has hailed it; since then neither of the two has ended, so the one with the name in this answer is the one that has hailed, and the program hasn't asked about it -/
+theorem hail_true (R : Reached p X H0 s) {q c} (A : Asks_ p q c s (.trap 0)) (H : Step p s (.trap 0) s') (o : reg p s' q 0 % 2 = 1) :
+    ∃ s0 s1, Reached p X H0 s0 ∧ Step p s0 (.trap 0) s1 ∧ Hails p c q s0 (.trap 0) s1 ∧ Unasked p q c s1 s := by
+  obtain ⟨_, r, nr, rfl, low, lc⟩ := A
+  have e := ((call_who R r low H nr).2 lc).1
+  refine R.hailed q r.1 _ lc.1 ?_
+  cases b : (badge p s.h q).testBit (s.r 5)
+  · rw [b, if_neg Bool.false_ne_true] at e; omega
+  · rfl
+/-- ... and a hail wakes, whoever hails.  With `no_lost_wakeup`: if the process was awake, then the next time that it asks to sleep it doesn't -/
+theorem hail_wakes (R : Reached p X H0 s) {c q a} (H : Step p s a s') (M : Hails p c q s a s') : awake p s' q := wakes R H (.inr (.inr (.inr (.inr ⟨c, M⟩)))) (ends_itself R (hail_found R H M).1 H M.stays).1
 end
 
 /-! ## Part 6. Examples -/
@@ -7354,20 +8125,20 @@ theorem beats_mark {p : Nat} {X : PMem} {H0 : Heap Val} {q : Nat} : ∀ (n : Nat
     obtain rfl : bs = [] := (List.append_eq_nil_iff.1 h.symm).1
     cases L; exact ⟨R, l, id, rfl⟩
   | n + 1, s, s', bs, cs, h, L, R, l => by
-    have go : ∀ {s s' : Mach} {a}, Reached p X H0 s → live p s.h q → Step p s a s' → (∀ x, ¬ Quits p x s a) → ¬ Sends p q s a s' → (a ≠ .trap 3 ∧ ∀ c, ¬ Knocks p c q s a) → ¬ Naps p q s a →
+    have go : ∀ {s s' : Mach} {a}, Reached p X H0 s → live p s.h q → Step p s a s' → (∀ x, ¬ Quits p x s a) → ¬ Sends p q s a s' → (a ≠ .trap 3 ∧ ∀ c, ¬ Knocks p c q s a ∧ ¬ Hails p c q s a s') → ¬ Naps p q s a →
         live p s'.h q ∧ (awake p s q → awake p s' q) ∧ (mark p s'.h q).testBit 33 = (mark p s.h q).testBit 33 := fun {s s' a} R l H nq ns n3 nn => by
       obtain ⟨S, K, I, _⟩ := R.inv
       obtain ⟨S', K', I', _, _, h⟩ := nap_step I l H (nq q)
       have l' := (ends_itself R l H (nq q)).1
       refine ⟨l', fun w => sleeps_itself R l w H (nq q) nn, ?_⟩
       rw [I'.note (I'.live.1 l').1, I.note (I.live.1 l).1]
-      exact (h (fun h => h.elim (fun ⟨x, h⟩ => nq x h) fun h => h.elim ns fun h => h.elim n3.1 fun ⟨c, h⟩ => n3.2 c h) nn).2
+      exact (h (fun h => h.elim (fun ⟨x, h⟩ => nq x h) fun h => h.elim ns fun h => h.elim n3.1 fun h => h.elim (fun ⟨c, h⟩ => (n3.2 c).1 h) fun ⟨c, h⟩ => (n3.2 c).2 h) nn).2
     cases L with
     | nil => exact ⟨R, l, id, rfl⟩
     | @cons _ a s1 as _ m L =>
       injection h with e h
       subst e
-      obtain ⟨l1, w1, m1⟩ := go R l m (fun _ ⟨_, w, e, _⟩ => nomatch e) (fun h => nomatch h.1) ⟨nofun, fun _ h => nomatch h.1⟩ (fun h => nomatch h.1)
+      obtain ⟨l1, w1, m1⟩ := go R l m (fun _ ⟨_, w, e, _⟩ => nomatch e) (fun h => nomatch h.1) ⟨nofun, fun _ => ⟨fun h => (nomatch h.1), fun h => (nomatch h.1)⟩⟩ (fun h => nomatch h.1)
       have R1 := R.next m
       cases L with
       | nil => exact ⟨R1, l1, w1, m1⟩
@@ -7376,7 +8147,7 @@ theorem beats_mark {p : Nat} {X : PMem} {H0 : Heap Val} {q : Nat} : ∀ (n : Nat
         subst e
         have r1 : s1.r = fun _ => 0 := by cases m; rfl
         obtain ⟨l2, w2, m2⟩ := go R1 l1 m' (fun x ⟨_, w, e, E⟩ => tick (r := s1.r) ⟨.inl rfl, (by rw [r1]; decide : s1.r 16 < 2 ^ 47)⟩ ((show w = 1 by injection e with e; exact e.symm) ▸ E))
-          (fun h => absurd h.1 (by intro h; injection h with h; cases h)) ⟨(by intro h; injection h with h; cases h), fun _ h => absurd h.1 (by intro h; injection h with h; cases h)⟩ (fun h => absurd h.1 (by intro h; injection h with h; cases h))
+          (fun h => absurd h.1 (by intro h; injection h with h; cases h)) ⟨(by intro h; injection h with h; cases h), fun _ => ⟨fun h => absurd h.1 (by intro h; injection h with h; cases h), fun h => absurd h.1 (by intro h; injection h with h; cases h)⟩⟩ (fun h => absurd h.1 (by intro h; injection h with h; cases h))
         obtain ⟨a1, a2, a3, a4⟩ := beats_mark n h L (R1.next m') l2
         exact ⟨a1, a2, fun w => a3 (w2 (w1 w)), a4.trans (m2.trans m1)⟩
 /-- **Programs do sleep**: the first program starts another one and asks to sleep.  The answer is 0, and it sleeps. -/
@@ -7408,7 +8179,7 @@ theorem sleeper_there (p : Nat) (X : PMem) (img : Nat → Nat) (h : ∀ i, i < 8
   have m1 : (mark p s1.h q).testBit 33 = false := by
     obtain ⟨S, K, I, _⟩ := R1.inv
     obtain ⟨S', K', I', _, _, h⟩ := nap_step (q := q) I r.1 H (nq q)
-    have k := (h (fun h => h.elim (fun ⟨x, h⟩ => nq x h) fun h => h.elim (fun ⟨_, _, _, h, _⟩ => absurd h (show (0 : Nat) ≠ 3 by decide)) fun h => h.elim nofun fun ⟨_, h⟩ => absurd h.2.2.1 (show (0 : Nat) ≠ 12 by decide)) nn).2
+    have k := (h (fun h => h.elim (fun ⟨x, h⟩ => nq x h) fun h => h.elim (fun ⟨_, _, _, h, _⟩ => absurd h (show (0 : Nat) ≠ 3 by decide)) fun h => h.elim nofun fun h => h.elim (fun ⟨_, h⟩ => absurd h.2.2.1 (show (0 : Nat) ≠ 12 by decide)) fun ⟨_, h⟩ => absurd h.2.2.1 (show (0 : Nat) ≠ 16 by decide)) nn).2
     rw [I'.note (I'.live.1 lq).1, k, ← I.note (I.live.1 r.1).1]
     show (mark p s.h q).testBit 33 = false
     rw [B.mark (by decide) r.1]; decide
@@ -7452,7 +8223,7 @@ example (p : Nat) (X : PMem) (img : Nat → Nat) (h : ∀ i, i < 8192 → img i 
   have E : Ended 0 (fun i => if i = 0 then 6 else 0) := .inr (.inr ⟨rfl, rfl⟩)
   have Rg : Rings p q { sb with r := fun i => if i = 0 then 6 else 0 } (.trap 0) sd := .inl ⟨x, rx, 0, rfl, E⟩
   have ld := (ends_itself Rd (q := q) lb Hd fun h => nb (runs_awake Rc (q := q) h.1)).1
-  exact ⟨_, sb, _, sd, q, Rb, Hb, N, a0, lb, nb, .step .nil m6 (fun h => nb (runs_awake Rc h)) (fun h => h.elim (fun ⟨_, _, w, e, _⟩ => nomatch e) fun h => h.elim (fun h => nomatch h.1) fun h => h.elim nofun fun ⟨_, h⟩ => nomatch h.1), Hd, Rg, ld, wakes Rd Hd Rg ld⟩
+  exact ⟨_, sb, _, sd, q, Rb, Hb, N, a0, lb, nb, .step .nil m6 (fun h => nb (runs_awake Rc h)) (fun h => h.elim (fun ⟨_, _, w, e, _⟩ => nomatch e) fun h => h.elim (fun h => nomatch h.1) fun h => h.elim nofun fun h => h.elim (fun ⟨_, h⟩ => nomatch h.1) fun ⟨_, h⟩ => nomatch h.1), Hd, Rg, ld, wakes Rd Hd Rg ld⟩
 /-- ... or when something is typed: whatever program runs then, the port interrupts it, and the first one is awake. -/
 example (p : Nat) (X : PMem) (img : Nat → Nat) (h : ∀ i, i < 8192 → img i < 2 ^ 64) : ∃ s0 s1 s2 q, Reached p X (image p img) s0 ∧ Step p s0 (.trap 0) s1 ∧ Naps p q s0 (.trap 0) ∧ reg p s1 q 0 = 0 ∧ live p s1.h q ∧ ¬ awake p s1 q ∧
     Step p s1 (.trap 3) s2 ∧ live p s2.h q ∧ awake p s2 q := by
@@ -7557,4 +8328,14 @@ example : ¬ Picked (fun n => if n < 2 then 1 else 0) 0 0 := by
 #print axioms refuses_others
 #print axioms call_refused
 #print axioms stays_open
+#print axioms call_who
+#print axioms call_hails
+#print axioms call_naming
+#print axioms name_stays
+#print axioms same_name
+#print axioms asks_twice
+#print axioms hails_same
+#print axioms hears_hail
+#print axioms hail_true
+#print axioms hail_wakes
 end MIR.Calls.Paging.Process.Trap

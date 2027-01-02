@@ -38,7 +38,7 @@ def entry(g, q, e, y, img):
     pieces = [(v, min(v + n, hi) - v) for v, _, n, _ in e.seg if lo <= v < hi]       # the code, and the data behind the first two megabytes
     if len(pieces) != 2 or any(q.mem(v - V, n) != e.bytes(v, n) for v, n in pieces): bad.append("the file isn't in memory")
     if q.mem(4092 * 4096, 12288) != e.bytes(s["boot_pml4"], 12288): bad.append("the page tables aren't those of the file")
-    if q.mem(16777184, 1117240) != bytes(1051704) + img: bad.append("the structure at the entry")
+    if q.mem(16777184, 1117368) != bytes(1051832) + img: bad.append("the structure at the entry")
     for i, a in enumerate(y["boot"][1:]):
         g.cmd("s")
         if y["boot"][i] == s["start64"]: g.cmd("s")       # `cld` and `clac` are one in the theorems
@@ -73,20 +73,20 @@ def look(opt, ps, e, y):
         w = struct.unpack("<80Q", q.mem(e.sym["IDLE"] - KV, 640))
         if any(w[:64]) or any((w[i] & 0xffff | w[i] >> 48 << 16 | w[i + 1] << 32) != e.sym["port_29"] or w[i] >> 16 & 0xffffffff != 0x8e000008 for i in range(64, 80, 2)): bad.append("interrupt table for waiting")
         if struct.unpack("<Q", q.mem(tr + 4 - KV, 8))[0] != e.sym["stack_top"]: bad.append("stack for interrupts")
-        s = q.mem(16777184, 1117240)
-        if s[:1051704] != bytes(1051704) or s[1051704:] != img: bad.append("the structure")
+        s = q.mem(16777184, 1117368)
+        if s[:1051832] != bytes(1051832) or s[1051832:] != img: bad.append("the structure")
         lo, hi = min(e.sym["ustub_0"], at), e.sym["code_end"]
         if q.mem(lo - KV, hi - lo) != e.bytes(lo, hi - lo): bad.append("the code in memory isn't that of the file")
         g.cmd("s")
         r1 = regs(q); g.cmd("s"); r2 = regs(q)
         if r1[:2] != (y["call"], e.sym["own_top"]): bad.append("after lea")
-        if r2[:2] != (e.sym["f68"], e.sym["own_top"] - 8) or struct.unpack("<Q", q.mem(e.sym["own_top"] - 8 - KV, 8))[0] != y["stop"]: bad.append("after call")
+        if r2[:2] != (e.sym["f69"], e.sym["own_top"] - 8) or struct.unpack("<Q", q.mem(e.sym["own_top"] - 8 - KV, 8))[0] != y["stop"]: bad.append("after call")
         g.cmd("c", False); t0 = time.time()
         while not run.ended(q.hmp("info registers")):
             if time.time() - t0 > 60: bad.append("didn't halt"); break
             time.sleep(0.05)
         if q.mem(e.sym["PANICKED"] - KV, 1) != b"\0": bad.append("panic, or not back behind the call with 0 in eax")
-        w = struct.unpack("<131463Q", q.mem(16777184, 131463 * 8))
+        w = struct.unpack("<131479Q", q.mem(16777184, 131479 * 8))
         if any(w[:4]) or any(w[131076:131092]): bad.append("frames or processes are left")
         texts, out = [t for _, _, t in ps if isinstance(t, bytes)], open("serial.out", "rb").read()
         if not open("serial.in", "rb").read() and any(bytes(c for c in out if c >> 6 == i) != (texts[i] if i < len(texts) else b"") for i in range(4)): bad.append("wrong text")
@@ -97,7 +97,7 @@ if __name__ == "__main__":
     n = fails = chars = 0
     for opt in ("false", "true"):
         e = places.Elf(f"plain_{opt}.elf"); env = {**os.environ, "PLAIN": "1", "OPT": opt, "KEEP": ""}
-        call = [a for a in e.addr if e.ins[a].startswith("call") and e.ins[a].endswith("<f68>")][0]
+        call = [a for a in e.addr if e.ins[a].startswith("call") and e.ins[a].endswith("<f69>")][0]
         y = {"call": call, "at": max(a for a in e.addr if a < call), "stop": e.next[call], "boot": [int(l.split()[0]) for l in places.listing("boot", opt)]}
         y["boot"].append(y["at"])
         y["idt"] = [e.sym[t] if t in e.sym else int(t) for l in open("user.s").read().split("idt_table:")[1].splitlines() if l.startswith(".quad") for t in l[6:].split(", ")]
@@ -105,7 +105,7 @@ if __name__ == "__main__":
             for name in run.SCEN:
                 ps = programs.write(name, [40, 7 if opt == "true" else 10, 100, 15, 23][seed % 5], seed)
                 subprocess.run(["sh", "../../asm/testing/build_cc.sh"], check=True, env=env); env["KEEP"] = "1"
-                f = places.Elf("kernel.elf"); f.sym["code_end"] = max(f.sym[s] for s in f.sym if s[0] == "f" and s[1:].isdigit() and s != "f69")
+                f = places.Elf("kernel.elf"); f.sym["code_end"] = max(f.sym[s] for s in f.sym if s[0] == "f" and s[1:].isdigit() and s != "f70")
                 if any(f.sym[s] != a for s, a in e.sym.items()): print("the image has moved something"); fails += 1
                 bad, c = look(opt, ps, f, y); n += 1; fails += bool(bad); chars += c
                 print(opt, name, seed, "; ".join(bad) or "ok", flush=True)

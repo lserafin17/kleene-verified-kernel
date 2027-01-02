@@ -12,7 +12,7 @@ open FailKAT MIR MIR.Calls MIR.Calls.Paging
     but the memory is kept in a hash table, and the locals are tabulated now and then. -/
 abbrev Cells := Std.HashMap Nat Val
 def look (H : Cells) : FailKAT.Heap Val := fun
-  | .ptr a => if 4096 ≤ a ∧ a < 4096 + 131463 + 8192 then some (H.getD a (.int 0)) else none | _ => none
+  | .ptr a => if 4096 ≤ a ∧ a < 4096 + 131479 + 8192 then some (H.getD a (.int 0)) else none | _ => none
 def tidy : Calls.Cfg → Calls.Cfg
   | .run f ss t h s k => let a := (Array.range 160).map s; .run f ss t h (fun x => a.getD x .uninit) k
   | c => c
@@ -44,7 +44,7 @@ partial def ops (m : M) (out : String) : List String → String
   | "p" :: k :: v :: l => set m out (4 + k.toNat!) v l
   | "t" :: k :: v :: l => set m out (131076 + k.toNat!) v l
   | "k" :: k :: v :: l => set m out (131124 + k.toNat!) v l
-  | "i" :: k :: v :: l => set m out (131463 + k.toNat!) v l
+  | "i" :: k :: v :: l => set m out (131479 + k.toNat!) v l
   | "C" :: v :: l => ops { m with c := v.toNat! } out l
   | "A" :: v :: l => ops { m with a := v.toNat! } out l
   | "B" :: pc :: l => call m out "boot" pc l
@@ -69,7 +69,7 @@ partial def ops (m : M) (out : String) : List String → String
   | _ =>
     let H := m.H
     let ws := (H.toList.filter fun x => 4100 ≤ x.1 ∧ x.1 < 4100 + 131072 ∧ nat H x.1 ≠ 0).mergeSort fun a b => a.1 ≤ b.1
-    out ++ s!"| {tab H 4096 4} {tab H 135172 16} {tab H 135188 16} {tab H 135204 16} | {nat H 135220} {tab H 135221 16} {tab H 135237 18} {tab H 135255 288} {tab H 135543 16} |"
+    out ++ s!"| {tab H 4096 4} {tab H 135172 16} {tab H 135188 16} {tab H 135204 16} | {nat H 135220} {tab H 135221 16} {tab H 135237 18} {tab H 135255 288} {tab H 135543 16} {tab H 135559 16} |"
       ++ String.join (ws.map fun x => s!" {x.1 - 4100}:{nat H x.1}")
 where
   set (m : M) (out : String) (a : Nat) (v : String) (l : List String) := ops { m with H := m.H.insert (4096 + a) (.int v.toInt!) } out l

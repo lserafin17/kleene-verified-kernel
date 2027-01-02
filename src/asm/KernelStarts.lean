@@ -64,8 +64,8 @@ structure AtEntry (S : Spots) (F : Early.Front) (A : Book) (ft bt : List (List N
   code : StartUp.HasCode A bt s.x.p.st.mem
   data : ∀ e ∈ A.data S.us.at, Decode.Has s.x.p.st.mem e.1 e.2
   text : Holds t s.x.p.st.mem
-  zeros : ∀ c, c < 131463 → OneCpu.wd s.x.p.st.mem (kvA + 8 * c) = 0
-  image : ∀ i, i < 8192 → OneCpu.wd s.x.p.st.mem (kvA + 8 * (131463 + i)) = img i
+  zeros : ∀ c, c < 131479 → OneCpu.wd s.x.p.st.mem (kvA + 8 * c) = 0
+  image : ∀ i, i < 8192 → OneCpu.wd s.x.p.st.mem (kvA + 8 * (131479 + i)) = img i
 /-- the first fifteen instructions lead to `start64`, with the file in memory as it was -/
 theorem AtEntry.front_ {S F A ft bt t img} {s : Early.State} (Fi : Early.Front.Fine F A) (Af : A.Fine) (C : Early.agree32 F A ft = true) (H : AtEntry S F A ft bt t img s) : ∃ s', Early.run 15 s = some s' ∧ s'.long ∧ s'.wide = true ∧ InFile S A bt t img s'.x ∧ s'.x.p.port = s.x.p.port ∧ s'.x.p.st.mem = s.x.p.st.mem := by
   have g : Decode.Has s.x.p.st.mem A.gdt ((StartUp.gdtW A).flatMap (Decode.le 8)) := H.data (A.gdt, _) (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self))
@@ -146,7 +146,7 @@ theorem file_start {S : Spots} {F : Early.Front} {A : Book} {ft bt : List (List 
   · exact hold e (by rw [el]; exact puts_mem (.inl (List.mem_append_right _ m)))
   · exact hold e (by rw [el]; exact puts_mem (.inr (List.mem_append_right _ (List.mem_append_right _ (in_order m)))))
   · exact (wd (kvA + 8 * c) (by omega) (by omega)).trans (H.zeros c h)
-  · exact (wd (kvA + 8 * (131463 + i)) (by omega) (by omega)).trans (H.image i h)
+  · exact (wd (kvA + 8 * (131479 + i)) (by omega) (by omega)).trans (H.image i h)
 theorem file_neat : neat (fileOf front book spots.us.at frontBytes bootBytes text) = true := by kernel_true
 theorem Opt.file_neat : neat (fileOf Opt.front Opt.book Opt.spots.us.at Opt.frontBytes Opt.bootBytes Opt.text) = true := by kernel_true
 /-- **There are states as `kernel_loaded` asks for them**, for every image: the file can be in memory.  (`AtEntry.front_`: so there are those for `kernel_starts` too) -/

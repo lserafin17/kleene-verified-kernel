@@ -45,7 +45,7 @@ def run(timeout=60):
             if ended(r): break
             if time.time() - t > timeout: return "didn't halt: " + r.split("\n")[4], None, None, None
             time.sleep(0.05)
-        k = struct.unpack("<131463Q", q.mem(FRAMES - 32, 131463 * 8))
+        k = struct.unpack("<131479Q", q.mem(FRAMES - 32, 131479 * 8))
         if q.mem(sym("PANICKED"), 1) != b"\0": return "panic", None, None, None
         n = struct.unpack("<Q", q.mem(sym("LOG"), 8))[0]
         l = struct.unpack(f"<{3 * n}Q", q.mem(sym("LOG") + 8, 24 * n))
@@ -84,9 +84,10 @@ def judge(ps, timeout=60):
     if any(a == 0xbad for _, a, _ in log): bad.append("something was wrong in a process, or it went on after its end")
     if any(k[131076:131092]) or any(k[131125:131141]): bad.append("somebody is still there")
     if any(k[131447:131463]): bad.append("frames are counted for a process that isn't there")
+    if any(x & 65535 for x in k[131463:131479]): bad.append("somebody who is over has hailed somebody")
     if any(k[:4]): bad.append(f"frames are lost: {sum(bin(x).count('1') for x in k[:4])}")
     return "; ".join(bad), count + (len(log),)
-SCEN = ["spin", "memory", "message", "family", "generations", "greedy", "stop", "console", "input", "parent", "sleep", "typed", "rest", "announce", "who", "knock", "only"] + [f"evil{i}" for i in range((len(programs.EVIL) + 5) // 6)]
+SCEN = ["spin", "memory", "message", "family", "generations", "greedy", "stop", "console", "input", "parent", "sleep", "typed", "rest", "announce", "who", "knock", "only", "names"] + [f"evil{i}" for i in range((len(programs.EVIL) + 5) // 6)]
 if __name__ == "__main__":
     n, tot, fails = 0, [0] * 5, 0
     os.environ.pop("KEEP", None)

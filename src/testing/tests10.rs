@@ -302,8 +302,10 @@ pub fn syscall(s: &mut Sys, me: usize, nr: usize, x: usize, y: usize, z: usize) 
 /// rax, rbx, rcx, rdx, rsi, rdi, rbp, rsp, r8 to r15, rip, rflags
 /// `regs`: the same 18 registers for each process that is not running
 /// `held`: how many frames each process has, its pages and its tables; 0 if there is no such process
+/// `name`: a word for each number of a process, which stays when the process is over.  From bit 16 on: how many processes with this number there have been.
+/// Bits 0 to 15: who has hailed this process, which is to call it by its name (`hail`)
 #[repr(C)]
-pub struct Kernel { sys: Sys, cur: usize, ready: [usize; 16], frame: [usize; 18], regs: [usize; 288], held: [usize; 16], image: [u64; 8192] }
+pub struct Kernel { sys: Sys, cur: usize, ready: [usize; 16], frame: [usize; 18], regs: [usize; 288], held: [usize; 16], name: [usize; 16], image: [u64; 8192] }
 
 /// the registers of the processor become those of process `q`
 pub fn save(k: &mut Kernel, q: usize) {
@@ -331,7 +333,12 @@ pub fn start(k: &mut Kernel, q: usize, pc: usize) {
     }
     k.regs[q * 18 + 16] = pc;
     k.regs[q * 18 + 17] = 514;
-    if pc < 1 << 47 { k.ready[q] = 1; }
+    if pc < 1 << 47 {
+        k.ready[q] = 1;
+        // a name that no process has had before; but the last one, 2^48 - 1, is given again and again
+        let g = k.name[q] / 65536;
+        k.name[q] = if g < 281474976710655 { g * 65536 + 65536 } else { g * 65536 };
+    }
 }
 /// whose turn it is after `q`: the next process that can run; 16 if there is none
 pub fn pick(k: &Kernel, q: usize) -> usize {
@@ -417,6 +424,7 @@ pub fn serve(k: &mut Kernel, me: usize, nr: usize, x: usize, y: usize, z: usize)
 /// With service 11 it asks who has used its window since it opened it with service 2 (`sender`); `sign` keeps that up to date.
 /// With services 12 and 13 it knocks at another process, which is never refused, and asks who has knocked (`knock`).
 /// With service 14 it says that from now on only one process may use its window; messages of others are refused then, as if the window were closed (`aside`).
+/// With services 15 and 16 it asks who a process is, and hails one by its name (`hail`).
 /// The answer is that of `resume`
 pub fn trap(k: &mut Kernel, why: usize) -> usize {
     let me = k.cur;
@@ -438,7 +446,7 @@ pub fn trap(k: &mut Kernel, why: usize) -> usize {
         let r = sender(k, me);
         k.regs[me * 18] = r;
     } else if why == 0 && aside(k, me, k.frame[0]) {
-        // 12, 13 or 14, or a message to a process that takes messages from somebody else only
+        // 12 to 16, or a message to a process that takes messages from somebody else only
         let r = knock(k, me, k.frame[0], k.frame[5]);
         k.regs[me * 18] = r;
     } else if why == 0 {
@@ -502,12 +510,13 @@ pub fn console(k: &Kernel, why: usize) -> usize {
 pub fn hear(k: &mut Kernel, x: usize) {
     k.frame[5] = x;
 }
-/// process `c` is over: `ended` will tell that to the process that has started it, if that one is still there
+/// process `c` is over: `ended` will tell that to the process that has started it, if that one is still there; and nobody learns any longer that `c` has hailed him (`hail`)
 pub fn leave(k: &mut Kernel, c: usize) {
     let mut q: usize = 0;
     while q < 16 {
         let w = k.ready[q];
         if (w >> (c + 1)) & 1 == 1 { k.ready[q] = (w & !(1 << (c + 1))) | (1 << (c + 17)); }
+        k.name[q] &= !(1 << c);
         q += 1;
     }
 }
@@ -566,9 +575,10 @@ pub fn sender(k: &Kernel, me: usize) -> usize {
 /// service 12: process `me` knocks at process `x`: that is noted for `x`, which wakes up, if it is there, and then the answer is 0; else 4.
 /// Service 13: who has knocked at `me` since it asked the last time: bit `c` stands for process `c`.
 /// Service 14: from now on only process `x` can use the window of `me`, or everybody, if `x` is 16 or more: 0; 4 if there is no such process, and then nothing changes.
-/// Service 3, if `aside` says so: the message is refused, with the answer for a closed window: 5
+/// Service 3, if `aside` says so: the message is refused, with the answer for a closed window: 5.  Services 15 and 16: `hail`
 pub fn knock(k: &mut Kernel, me: usize, nr: usize, x: usize) -> usize {
     if nr == 3 { return 5; }
+    if nr > 14 { return hail(k, me, nr, x); }
     if nr == 13 {
         let w = k.ready[me];
         k.ready[me] = w & 18374687579183251455;
@@ -590,21 +600,42 @@ pub fn knock(k: &mut Kernel, me: usize, nr: usize, x: usize) -> usize {
     wake(k, x, x + 1);
     0
 }
-/// whether `knock` is there for service `nr`: 12 to 14, and 3, a message, if the process with the number in rdi takes messages from one process only and that isn't `me`
+/// whether `knock` is there for service `nr`: 12 to 16, and 3, a message, if the process with the number in rdi takes messages from one process only and that isn't `me`
 pub fn aside(k: &Kernel, me: usize, nr: usize) -> bool {
-    if nr == 12 || nr == 13 || nr == 14 { return true; }
+    if nr >= 12 && nr <= 16 { return true; }
     if nr != 3 { return false; }
     let x = k.frame[5];
     if x >= 16 { return false; }
     let c = (k.ready[x] >> 56) ^ 16;
     c != 16 && c != me
 }
+/// The name of a process is 16 times how many processes with its number there have been, plus the number.  No two processes ever have the same one.
+/// Service 15: who is the process with the number `x`?  0 if nobody is there; else twice its name, plus 1 if it has hailed `me` since `me`
+/// asked this about it the last time.
+/// Service 16: process `me` hails the one with the name `x`, which wakes up: 0; 4 if there is no process with this name, and then nothing changes
+pub fn hail(k: &mut Kernel, me: usize, nr: usize, x: usize) -> usize {
+    if nr == 15 {
+        if x >= 16 { return 0; }
+        if k.ready[x] == 0 { return 0; }
+        let n = k.name[x] / 65536;
+        let w = k.name[me];
+        k.name[me] = w & !(1 << x);
+        return n * 32 + x * 2 + ((w >> x) & 1);
+    }
+    let c = x % 16;
+    if k.ready[c] == 0 { return 4; }
+    let w = k.name[c];
+    if w / 65536 != x / 16 { return 4; }
+    k.name[c] = w | (1 << me);
+    wake(k, c, c + 1);
+    0
+}
 
 fn main() {
     use std::io::BufRead;
     std::panic::set_hook(Box::new(|_| {}));
     // The machine has 18 registers and CR3 (0: halted).  Each line is a sequence of: `b i v`, `p k v`, `t k v`, `k i v` set a
-    // word of the bitmap, the frames, the tables of processes (48 words), the kernel's new part (cur, ready, frame, regs, held: 339
+    // word of the bitmap, the frames, the tables of processes (48 words), the kernel's new part (cur, ready, frame, regs, held, name: 355
     // words), `i k v` a word of the image; `C v` sets CR3; `B pc` calls `boot`; and by the running program: `R i v` sets a register, `L i va` loads it from
     // memory, `X i va` fetches an instruction into it, `W va v` writes; `T why` is an interrupt.  `A v`: from now on `v` is what
     // a program gets that reads a character.  Output: what happens (at an interrupt what `console` answers, and then `trap`), and the memory afterwards
@@ -628,7 +659,7 @@ fn main() {
                     "p" => k.sys.phys.mem[n(i + 1)] = n(i + 2) as u64,
                     "t" => { let s = &mut k.sys; let j = n(i + 1); (if j < 16 { &mut s.root } else if j < 32 { &mut s.buf } else { &mut s.len })[j % 16] = n(i + 2) }
                     "k" => { let j = n(i + 1); let x = n(i + 2);
-                             if j == 0 { k.cur = x } else if j < 17 { k.ready[j - 1] = x } else if j < 35 { k.frame[j - 17] = x } else if j < 323 { k.regs[j - 35] = x } else { k.held[j - 323] = x } }
+                             if j == 0 { k.cur = x } else if j < 17 { k.ready[j - 1] = x } else if j < 35 { k.frame[j - 17] = x } else if j < 323 { k.regs[j - 35] = x } else if j < 339 { k.held[j - 323] = x } else { k.name[j - 339] = x } }
                     "i" => k.image[n(i + 1)] = n(i + 2) as u64,
                     "C" => *cr3 = n(i + 1),
                     "A" => *answer = n(i + 1),
@@ -652,7 +683,7 @@ fn main() {
         // after a panic the program is over, so the memory doesn't matter
         if !out.ends_with("panic") {
             let s = &k.sys;
-            out += &format!("| {:?} {:?} {:?} {:?} | {} {:?} {:?} {:?} {:?} |", s.phys.map, s.root, s.buf, s.len, k.cur, k.ready, k.frame, k.regs, k.held);
+            out += &format!("| {:?} {:?} {:?} {:?} | {} {:?} {:?} {:?} {:?} {:?} |", s.phys.map, s.root, s.buf, s.len, k.cur, k.ready, k.frame, k.regs, k.held, k.name);
             for (j, w) in s.phys.mem.iter().enumerate() { if *w != 0 { out += &format!(" {}:{}", j, w) } }
         }
         println!("{}", out);

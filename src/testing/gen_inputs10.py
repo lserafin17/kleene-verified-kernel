@@ -253,5 +253,26 @@ for _ in range(300):
     W = lambda: C([0, 1, 1 | (16 + N(16)) << 56, 1 | (16 + N(16)) << 56, 1 | (16 + N(16)) << 56 | N(2**16) << 40, 1 | (16 + N(16)) << 56 | (16 + N(16)) << 35, 1 | (16 + N(16)) << 56 | 1 << C([33, 34]), 1 | N(2**61), N(2**61), U()])
     o = [f'k 0 {N(16)}'] + [f'k {1 + i} {W()}' for i in range(16)] + [f't {i} {C([0, 1 + N(256), 1 + N(256)])}' for i in range(16)] + [f't {32 + i} {C([0, 1, 2, 512])}' for i in range(16)] + ['C 4096'] + [f'R {i} {N(2**47)}' for i in range(18)]
     out.append(' '.join(o + sum((C([call(14, N(17), U()), call(14, N(16)), call(14, U()), call(3, N(17), 8 * N(2**44), C([0, 1, 2])), call(3, N(16), 8 * N(2**44), 1), call(3, N(16), 8 * N(2**44), 1), call(15), call(13), call(12, N(16)), call(11), call(10), call(9), call(2, 8 * N(2**44), N(514)), call(6), ['T 1'], ['T 3']]) for _ in range(C([1, 2, 8]))), [])))
+# programs that ask who somebody is (15), and hail somebody by a name (16), right or not; and end, by themselves or not, so that numbers are used again; and sleep, knock and ask who has knocked in between
+for _ in range(400):
+    pc = N(2**35) << 12; o = [f'B {pc}']; n, g = 1, 1
+    for _ in range(C([8, 30, 120, 250])):
+        r = R()
+        if r < .18 and n < 16: o += call(0, N(2**35) << 12, pc); n += 1
+        elif r < .27: o += C([call(6), ['T 14'], [f'R 16 {2**47 + N(2**62)}', f'T {N(3)}']]); n = max(n - 1, 1); g += R() < .5
+        elif r < .55: o += call(16, C([16 * (1 + N(g + 1)) + N(n + 1)] * 6 + [16 + N(n + 1), N(17), 16 * N(2**48) + N(16), U()]), U(), U())
+        elif r < .83: o += call(15, C([N(n + 1)] * 6 + [N(17), U()]), U(), U()) * C([1, 1, 2])
+        elif r < .88: o += call(10)
+        elif r < .92: o += call(C([12, 13]), N(n + 1))
+        else: o += C([['T 1'], ['T 3']]) * N(6)
+    out.append(' '.join(o + [x for i in range(4) for x in call(15, i) + ['T 1']] * 2))
+# any words in `ready` and in `name`, for the services 15 and 16 and those that change the same words; some names are the last ones, and some of those that are hailed are right
+for _ in range(400):
+    W = lambda: C([0, 1, 1, 1 | 1 << 34, 1 | 1 << 33, 1 | N(2**61), N(2**61), U()])
+    nm = [C([0, 65536, N(4) << 16 | N(65536), (2**48 - 1 - N(3)) << 16 | N(65536), N(2**48) << 16 | N(65536), N(65536), U()]) for _ in range(16)]
+    o = [f'k 0 {N(16)}'] + [f'k {1 + i} {W()}' for i in range(16)] + [f'k {339 + i} {nm[i]}' for i in range(16)] + [f't {i} {C([0, 1 + N(256), 1 + N(256)])}' for i in range(16)] + ['C 4096'] + [f'R {i} {N(2**47)}' for i in range(18)]
+    right = lambda: (lambda i: nm[i] // 65536 * 16 + i)(N(16))
+    out.append(' '.join(o + sum((C([call(15, N(17), U()), call(15, N(16)), call(15, U()), call(16, right()), call(16, right()), call(16, right() + C([1, 16, -1, -16]) & 2**64 - 1), call(16, U()), call(17), call(14, N(17)), call(13), call(12, N(16)), call(10), call(6), call(0, N(2**47), N(2**47)), ['T 14'], ['T 1'], ['T 3']])
+        for _ in range(C([1, 2, 8]))), [])))
 wrap = lambda l: ' '.join(str(int(x) % 2**64) if x.isdigit() else x for x in l.split())     # an address plus something may be too large for a usize
 open('inputs10.txt', 'w').write('\n'.join(map(wrap, out)) + '\n')

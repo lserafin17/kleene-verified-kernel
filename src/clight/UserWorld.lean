@@ -25,14 +25,14 @@ set_option linter.deprecated false
 /-- the words of the kernel's structure, as the C program has them -/
 def wd (h : Heap Val) : Nat → Integers.int64 := fun i => L (num h i)
 /-- a heap that consists of 131,463 words of 64 bits and the image -/
-def Whole (img : Nat → Nat) (h : Heap Val) : Prop := (∀ i, i < 131463 → ∃ n : Nat, h (.ptr i) = some (.int n) ∧ n < 2 ^ 64) ∧ ∀ x, (∀ i, i < 131463 → x ≠ .ptr i) → h x = Trap.image 0 img x
-theorem Whole.num_lt {img h} (W : Whole img h) {i} (l : i < 131463) : num h i < 2 ^ 64 := by
+def Whole (img : Nat → Nat) (h : Heap Val) : Prop := (∀ i, i < 131479 → ∃ n : Nat, h (.ptr i) = some (.int n) ∧ n < 2 ^ 64) ∧ ∀ x, (∀ i, i < 131479 → x ≠ .ptr i) → h x = Trap.image 0 img x
+theorem Whole.num_lt {img h} (W : Whole img h) {i} (l : i < 131479) : num h i < 2 ^ 64 := by
   obtain ⟨n, e, hn⟩ := W.1 i l; unfold num; rw [e]; exact Nat.lt_of_le_of_lt (Nat.le_of_eq (Int.toNat_natCast _)) hn
 /-- **nothing is lost** when the memory is seen as words -/
 theorem Whole.shown {img h} (W : Whole img h) : h = shown img (wd h) := funext fun x => by
   cases x with
   | ptr a =>
-    by_cases l : a < 131463
+    by_cases l : a < 131479
     · obtain ⟨n, e, hn⟩ := W.1 a l
       unfold KernelMain.shown arr wd num; dsimp only
       rw [if_pos (by omega), Nat.sub_zero, e]
@@ -51,7 +51,7 @@ theorem stored_whole (R : Trap.Reached 0 X (Trap.image 0 img) s) : Whole img (Tr
       exact ⟨n, (if_neg c : _).trans e, hn⟩
   · rw [← (reached_whole R).2 x n]
     cases x with
-    | ptr a => exact arr_ne (by have : ¬ a < 131463 := fun l => n a l rfl; omega)
+    | ptr a => exact arr_ne (by have : ¬ a < 131479 := fun l => n a l rfl; omega)
     | _ => rfl
 theorem reached_c (R : Trap.Reached 0 X (Trap.image 0 img) s) : s.c < 2 ^ 64 := by
   obtain ⟨S, K, I, _⟩ := R.inv
@@ -89,11 +89,11 @@ variable {X : X86.PMem} {img : Nat → Nat}
 /-- the world whose calls number 0, 1, 2, ... do what the rounds in the list did.  The number is the event value `r`: what the kernel doesn't know.  Everything else in it is a world in which programs do nothing. -/
 noncomputable def worldFrom (X : X86.PMem) (img : Nat → Nat) (rs : List Round) : World := fun ws c r =>
   open Classical in
-  if h : ∃ (i : Nat) (R : Round), rs[i]? = some R ∧ r = .EVlong (L i) ∧ ws = wordsOf 131463 (wd R.h) ∧ c = L R.c then (wd h.choose_spec.choose.h', L h.choose_spec.choose.why)
+  if h : ∃ (i : Nat) (R : Round), rs[i]? = some R ∧ r = .EVlong (L i) ∧ ws = wordsOf 131479 (wd R.h) ∧ c = L R.c then (wd h.choose_spec.choose.h', L h.choose_spec.choose.why)
   else worldOf X img (fun _ _ => ([], 1)) ws c r
 theorem worldFrom_does {rs : List Round} (n : rs.length ≤ 2 ^ 64) {i : Nat} {R : Round} (e : rs[i]? = some R) :
-    worldFrom X img rs (wordsOf 131463 (wd R.h)) (L R.c) (.EVlong (L i)) = (wd R.h', L R.why) := by
-  have h : ∃ (i' : Nat) (R' : Round), rs[i']? = some R' ∧ eventval.EVlong (L i) = .EVlong (L i') ∧ wordsOf 131463 (wd R.h) = wordsOf 131463 (wd R'.h) ∧ L R.c = L R'.c := ⟨i, R, e, rfl, rfl, rfl⟩
+    worldFrom X img rs (wordsOf 131479 (wd R.h)) (L R.c) (.EVlong (L i)) = (wd R.h', L R.why) := by
+  have h : ∃ (i' : Nat) (R' : Round), rs[i']? = some R' ∧ eventval.EVlong (L i) = .EVlong (L i') ∧ wordsOf 131479 (wd R.h) = wordsOf 131479 (wd R'.h) ∧ L R.c = L R'.c := ⟨i, R, e, rfl, rfl, rfl⟩
   unfold worldFrom
   rw [dif_pos h]
   obtain ⟨a, b, _⟩ := h.choose_spec.choose_spec
@@ -108,8 +108,8 @@ theorem worldFrom_does {rs : List Round} (n : rs.length ≤ 2 ^ 64) {i : Nat} {R
   rw [this]
 theorem worldFrom_lawful (hi : ∀ i, i < 8192 → img i < 2 ^ 64) {rs : List Round} (g : ∀ R ∈ rs, ∃ s1, Good X img R s1) : Lawful X img (worldFrom X img rs) := by
   intro w c r nz
-  by_cases h : ∃ (i : Nat) (R : Round), rs[i]? = some R ∧ r = .EVlong (L i) ∧ wordsOf 131463 w = wordsOf 131463 (wd R.h) ∧ c = L R.c
-  · have eU : worldFrom X img rs (wordsOf 131463 w) c r = (wd h.choose_spec.choose.h', L h.choose_spec.choose.why) := dif_pos h
+  by_cases h : ∃ (i : Nat) (R : Round), rs[i]? = some R ∧ r = .EVlong (L i) ∧ wordsOf 131479 w = wordsOf 131479 (wd R.h) ∧ c = L R.c
+  · have eU : worldFrom X img rs (wordsOf 131479 w) c r = (wd h.choose_spec.choose.h', L h.choose_spec.choose.why) := dif_pos h
     rw [eU]
     obtain ⟨a, _, b, d⟩ := h.choose_spec.choose_spec
     generalize h.choose_spec.choose = R at a b d
@@ -124,11 +124,11 @@ theorem worldFrom_lawful (hi : ∀ i, i < 8192 → img i < 2 ^ 64) {rs : List Ro
     have W := stored_whole G.after
     show u64n (L (num R.h' i)) = _
     rw [e]; exact u64n_L (W.num_lt li)
-  · have eU : worldFrom X img rs (wordsOf 131463 w) c r = worldOf X img (fun _ _ => ([], 1)) (wordsOf 131463 w) c r := dif_neg h
+  · have eU : worldFrom X img rs (wordsOf 131479 w) c r = worldOf X img (fun _ _ => ([], 1)) (wordsOf 131479 w) c r := dif_neg h
     rw [eU]
     exact worldOf_lawful X img hi _ w c r nz
 /-- the event of a call: all that is in the kernel's memory, CR3, and the number of the call -/
-def callEvent (i : Nat) (R : Round) : event := handover userName 131463 (wd R.h) (L R.c) (.EVlong (L i))
+def callEvent (i : Nat) (R : Round) : event := handover userName 131479 (wd R.h) (L R.c) (.EVlong (L i))
 /-- the events of rounds that are numbered from `n` on -/
 def events : Nat → List Round → List event | _, [] => [] | n, R :: l => callEvent n R :: events (n + 1) l
 theorem events_snoc : ∀ (l : List Round) n R, events n (l ++ [R]) = events n l ++ [callEvent (n + l.length) R]
@@ -139,9 +139,9 @@ theorem events_snoc : ∀ (l : List Round) n R, events n (l ++ [R]) = events n l
 end
 
 /-- **in the world `U` the calls number 0, 1, 2, ... do what the rounds `l` did**: from the same memory and with the same `c`, they leave the same memory and give the same answer -/
-def Does (U : World) (l : List Round) : Prop := ∀ (i : Nat) (R : Round), l[i]? = some R → U (wordsOf 131463 (wd R.h)) (L R.c) (.EVlong (L i)) = (wd R.h', L R.why)
+def Does (U : World) (l : List Round) : Prop := ∀ (i : Nat) (R : Round), l[i]? = some R → U (wordsOf 131479 (wd R.h)) (L R.c) (.EVlong (L i)) = (wd R.h', L R.why)
 theorem Does.front {U l R} (D : Does U (l ++ [R])) : Does U l := fun i Q e => D i Q (by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.1 e).1]; exact e)
-theorem Does.last {U l R} (D : Does U (l ++ [R])) : U (wordsOf 131463 (wd R.h)) (L R.c) (.EVlong (L l.length)) = (wd R.h', L R.why) := D _ _ (by simp)
+theorem Does.last {U l R} (D : Does U (l ++ [R])) : U (wordsOf 131479 (wd R.h)) (L R.c) (.EVlong (L l.length)) = (wd R.h', L R.why) := D _ _ (by simp)
 
 /-! ## Main theorems -/
 section
@@ -182,13 +182,13 @@ theorem user_world (hi : ∀ i, i < 8192 → img i < 2 ^ 64) (H : Hist u 0 X (Tr
     exact ⟨(reached_whole G.call).shown, by rw [G.ok.2.2.1]; exact (stored_whole G.after).shown, u64n_L (reached_c G.call), G.ok.1, u64n_L (by omega)⟩⟩
 /-- **And in CompCert's sense it is a call of the external function `user`.**  If the C program calls it with a memory that contains the words of this round, then the function may return the answer that
     the machine code gives, with a memory that contains the words that it leaves; nothing else in the C program's memory has changed; and the event shows what was handed over. -/
-theorem user_call {U : World} {i : Nat} {R : Round} (e : U (wordsOf 131463 (wd R.h)) (L R.c) (.EVlong (L i)) = (wd R.h', L R.why)) {ge : Senv.t} {m : mem} {b : block} {ofs : Integers.ptrofs}
-    (W : Words m b (Integers.Ptrofs.unsigned ofs) 131463 (wd R.h)) :
-    ∃ m', ((outer U).external.sem userName userSg) ge [.Vptr b ofs, .Vlong (L R.c)] m [callEvent i R] (.Vlong (L R.why)) m' ∧ Words m' b (Integers.Ptrofs.unsigned ofs) 131463 (wd R.h') ∧
-      ∀ ch b' z, (b' ≠ b ∨ intOfZ z + intOfZ (Memdata.size_chunk ch) ≤ intOfZ (Integers.Ptrofs.unsigned ofs) ∨ intOfZ (Integers.Ptrofs.unsigned ofs) + 8 * 131463 ≤ intOfZ z) →
+theorem user_call {U : World} {i : Nat} {R : Round} (e : U (wordsOf 131479 (wd R.h)) (L R.c) (.EVlong (L i)) = (wd R.h', L R.why)) {ge : Senv.t} {m : mem} {b : block} {ofs : Integers.ptrofs}
+    (W : Words m b (Integers.Ptrofs.unsigned ofs) 131479 (wd R.h)) :
+    ∃ m', ((outer U).external.sem userName userSg) ge [.Vptr b ofs, .Vlong (L R.c)] m [callEvent i R] (.Vlong (L R.why)) m' ∧ Words m' b (Integers.Ptrofs.unsigned ofs) 131479 (wd R.h') ∧
+      ∀ ch b' z, (b' ≠ b ∨ intOfZ z + intOfZ (Memdata.size_chunk ch) ≤ intOfZ (Integers.Ptrofs.unsigned ofs) ∨ intOfZ (Integers.Ptrofs.unsigned ofs) + 8 * 131479 ≤ intOfZ z) →
         Mem.load ch m' b' z = Mem.load ch m b' z := by
   obtain ⟨m', p⟩ := puts_some (w := wd R.h') fun i l => (W i l).2
-  have S := UserSem.intro (nm := userName) (n := 131463) (U := U) (ge := ge) b ofs (L R.c) m (wd R.h) (.EVlong (L i)) m' rfl trivial W (by rw [e]; exact p)
+  have S := UserSem.intro (nm := userName) (n := 131479) (U := U) (ge := ge) b ofs (L R.c) m (wd R.h) (.EVlong (L i)) m' rfl trivial W (by rw [e]; exact p)
   rw [e] at S
   exact ⟨m', .inl ⟨⟨rfl, rfl⟩, S⟩, fun i l => ⟨puts_get p i l, puts_access p (W i l).2⟩, fun ch b' z h => puts_other p h⟩
 theorem rounds_story {U s s'} (R0 : Trap.Reached 0 X (Trap.image 0 img) s) (O : Rounds 0 X s l o s') (D : Does U l) : Story X img U s (events 0 l) o s' := by
@@ -202,7 +202,7 @@ theorem rounds_story {U s s'} (R0 : Trap.Reached 0 X (Trap.image 0 img) s) (O : 
     have e := handed_shown R1
     refine Story.app (ih D.front) ?_
     have d := D.last
-    have hy : u64n (U (wordsOf 131463 (wd R.h)) (Cl.L R.c) (.EVlong (Cl.L l.length))).2 = R.why := by rw [d]; exact u64n_L (by omega)
+    have hy : u64n (U (wordsOf 131479 (wd R.h)) (Cl.L R.c) (.EVlong (Cl.L l.length))).2 = R.why := by rw [d]; exact u64n_L (by omega)
     rw [e, ← List.append_nil o1]
     refine .cons (by rw [u64n_L (show R.c < 2 ^ 64 from reached_c R1)]; exact nz) (e ▸ L') u (fun i li => ?_) (by rw [hy]; exact T) (by rw [hy]; exact st) (.nil _)
     rw [d]
@@ -284,7 +284,7 @@ theorem rounds_prints {s s'} (R0 : Trap.Reached 0 X (Trap.image 0 img) s) (O : R
   obtain ⟨as, P⟩ := T.prints R0
   exact ⟨as, _, P, by rw [Trap.outsQ_snd, e]; exact (rounds_said O).1⟩
 /-- **... and what the C program writes**, in a world in which `user` does what it did in these rounds, numbered from `n` on -/
-theorem story_said {U s s'} {t : List event} {o : List Trap.Io} (h : Story X img U s t o s') : ∀ {n} {l : List Round}, (∀ i R, l[i]? = some R → U (wordsOf 131463 (wd R.h)) (L R.c) (.EVlong (L (n + i : Nat))) = (wd R.h', L R.why)) →
+theorem story_said {U s s'} {t : List event} {o : List Trap.Io} (h : Story X img U s t o s') : ∀ {n} {l : List Round}, (∀ i R, l[i]? = some R → U (wordsOf 131479 (wd R.h)) (L R.c) (.EVlong (L (n + i : Nat))) = (wd R.h', L R.why)) →
     (∀ R ∈ l, ∃ s1, Good X img R s1) → t = events n l → Trap.outs o = saidIn l ∧ o.length = talkIn l := by
   induction h with
   | nil =>
@@ -301,22 +301,22 @@ theorem story_said {U s s'} {t : List event} {o : List Trap.Io} (h : Story X img
       unfold callEvent at e1
       obtain ⟨a1, rfl, rfl⟩ := handover_inj e1
       have DR := D 0 R rfl
-      have DR : U (wordsOf 131463 w) (L R.c) (.EVlong (L n)) = (wd R.h', L R.why) := a1.symm ▸ DR
+      have DR : U (wordsOf 131479 w) (L R.c) (.EVlong (L n)) = (wd R.h', L R.why) := a1.symm ▸ DR
       obtain ⟨g1, G⟩ := g R (.head _)
       have W := stored_whole G.after
       rw [← show R.h' = _ from G.ok.2.2.1] at W
       have hw : R.why < 4 := G.ok.2.2.2
       have q1 : ∀ i, i < 18 → frameOf R.h' i = s1.r i := fun i li => by
-        have li' : 131141 + i < 131463 := by omega
+        have li' : 131141 + i < 131479 := by omega
         exact (((lv _ li').trans (stored_reg li)).symm.trans ((congrArg (fun q : (Nat → Integers.int64) × Integers.int64 => u64n (q.1 (131141 + i))) DR).trans (u64n_L (W.num_lt li')))).symm
       rw [DR, show u64n (Cl.L (R.why : Int)) = R.why from u64n_L (by omega)] at T
       have q2 : Trap.Alone 0 R.h' ↔ Trap.Alone 0 s1.h := (Trap.alone_congr fun i i1 i2 => by
-        have li' : i < 131463 := by omega
+        have li' : i < 131479 := by omega
         exact ((lv i li').symm.trans ((congrArg (fun q : (Nat → Integers.int64) × Integers.int64 => u64n (q.1 i)) DR).trans (u64n_L (W.num_lt li')))).symm).trans Trap.alone_store
       have ⟨b1, b2⟩ := talks_log T q2 q1
       have ⟨c1, c2⟩ := ih (n := n + 1) (l := l) (fun i Q q => by rw [show n + 1 + i = n + (i + 1) by omega]; exact D (i + 1) Q q) (fun Q q => g Q (.tail _ q)) e2
       exact ⟨by rw [outs_app, b1, c1]; rfl, by rw [List.length_append, b2, c2, show R :: l = [R] ++ l from rfl, talkIn_app, talkIn_one]⟩
-theorem told_said {U s s'} {t : List event} (h : Told X img U s t s') {n} {l : List Round} (D : ∀ i R, l[i]? = some R → U (wordsOf 131463 (wd R.h)) (L R.c) (.EVlong (L (n + i : Nat))) = (wd R.h', L R.why))
+theorem told_said {U s s'} {t : List event} (h : Told X img U s t s') {n} {l : List Round} (D : ∀ i R, l[i]? = some R → U (wordsOf 131479 (wd R.h)) (L R.c) (.EVlong (L (n + i : Nat))) = (wd R.h', L R.why))
     (g : ∀ R ∈ l, ∃ s1, Good X img R s1) (e : calls t = events n l) : chars t = saidIn l := (story_said h.story D g e).1
 end
 #print axioms user_world

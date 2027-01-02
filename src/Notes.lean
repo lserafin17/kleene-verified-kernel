@@ -241,7 +241,7 @@ set_option hygiene false in
 local macro "only_" t:ident : tactic => `(tactic| (exfalso; have r0 := r; cases $(t).symm.trans ‹N q = some _›; first
   | exact absurd (r.symm.trans ‹_ = _›) (by decide)
   | (rename_i h _; rw [View.calls_next c] at h; cases h)
-  | (have h := ‹14 < arg T.v 0›; unfold arg at h; rw [r] at h; exact absurd h (by decide))))
+  | (have h := ‹16 < arg T.v 0›; unfold arg at h; rw [r] at h; exact absurd h (by decide))))
 theorem Step.call12 (g : Step N q e N') (t : N q = some T) (c : T.v.calls) (r : T.v.st.g 0 = 12) : ∃ a : Word, N' = N.put q (some { T with v := T.v.back a }) := by
   cases g with
   | own t' s => cases s <;> only_ t

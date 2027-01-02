@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-INRIA-CompCert
 # This package uses CompCert4Lean files under INRIA's non-commercial license; see ../README.md.
 name = "katasm"
-defaultTargets = ["AsmLink", "AsmPrint", "OptAsm", "CheckAsm", "KernelAsm", "WholeAsm", "WholeTlb", "IOAsm", "Evaluate", "EvalCompiler", "Succeeds", "Stages", "KernelCompiled", "KernelCompiledOpt", "KernelRuns", "StackBound", "StackTable", "KernelStack", "LowerFrames", "PlainCalls", "PlainWorld", "OutsideNums", "Loads", "KernelAny", "KernelCpu", "KernelUser", "CallFacts", "KernelOneCpu", "KernelBoots", "KernelCalled", "Linked", "KernelLinked", "KernelSpots", "KernelImage", "ByteRuns", "KernelBytes", "StartRuns", "KernelStarts", "TlbRuns", "KernelTlb", "Notices", "KernelNotices", "Serves", "KernelServes", "Comes", "Arrives", "KernelComes", "Obeys", "KernelSolo", "Guest", "GuestTty", "KernelTty", "Chosen", "KernelChosen", "ManyRuns", "KernelMany", "OpenRuns", "KernelOpen", "GuestPipe", "KernelPipe", "InTime", "Endless", "KernelInTime", "Heard", "Typist", "KernelHeard", "Among", "Crowded", "KernelAmong", "Fairness", "KernelFlow", "Ringing", "KernelKeys", "GuestLib", "GuestLocks", "KernelLocks", "KernelLines", "KernelSigns", "KernelKnocks", "KernelOnly", "KernelNoted", "GuestGuard", "GuestMember", "GuestAmong", "KernelGuard", "GuestPorter", "KernelPorter", "Wards", "KernelPrompt", "GuestStages", "GuestStore", "GuestScribe", "GuestStoreAmong", "KernelStore", "GuestDesk", "KernelDesk", "KernelCalls"]
+defaultTargets = ["AsmLink", "AsmPrint", "OptAsm", "CheckAsm", "KernelAsm", "WholeAsm", "WholeTlb", "IOAsm", "Evaluate", "EvalCompiler", "Succeeds", "Stages", "KernelCompiled", "KernelCompiledOpt", "KernelRuns", "StackBound", "StackTable", "KernelStack", "LowerFrames", "PlainCalls", "PlainWorld", "OutsideNums", "Loads", "KernelAny", "KernelCpu", "KernelUser", "CallFacts", "KernelOneCpu", "KernelBoots", "KernelCalled", "Linked", "KernelLinked", "KernelSpots", "KernelImage", "ByteRuns", "KernelBytes", "StartRuns", "KernelStarts", "TlbRuns", "KernelTlb", "Notices", "KernelNotices", "Serves", "KernelServes", "Comes", "Arrives", "KernelComes", "Obeys", "KernelSolo", "Guest", "GuestTty", "KernelTty", "Chosen", "KernelChosen", "ManyRuns", "KernelMany", "OpenRuns", "KernelOpen", "GuestPipe", "KernelPipe", "InTime", "Endless", "KernelInTime", "Heard", "Typist", "KernelHeard", "Among", "Crowded", "KernelAmong", "Fairness", "KernelFlow", "Ringing", "KernelKeys", "GuestLib", "GuestLocks", "KernelLocks", "KernelLines", "KernelSigns", "KernelKnocks", "KernelOnly", "KernelNames", "KernelNoted", "GuestGuard", "GuestMember", "GuestAmong", "KernelGuard", "GuestPorter", "KernelPorter", "Wards", "KernelPrompt", "GuestStages", "GuestStore", "GuestScribe", "GuestStoreAmong", "KernelStore", "GuestDesk", "KernelDesk", "KernelCalls"]
 
 [[require]]
 name = "katclight"
@@ -180,6 +180,8 @@ name = "KernelKnocks"
 
 [[lean_lib]]
 name = "KernelOnly"
+[[lean_lib]]
+name = "KernelNames"
 [[lean_lib]]
 name = "KernelNoted"
 # these two need up to 6 GB each, a minute

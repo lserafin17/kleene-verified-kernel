@@ -326,7 +326,7 @@ theorem clear_act {u : ULay} {code : XCode} (P : Placed u code) {b b' : Proc} (C
 /-- **`b` shows what `c` shows**: registers, the words of the kernel's structure, those of the two stacks and of `ksp`, the kernel's own page tables, and CR3 -/
 structure Same (u : ULay) (p : Nat) (b : Proc) (c : Cpu) : Prop where
   regs : ∀ r : Reg, (b.st.g r).toNat = c.g r.val
-  words : ∀ i, i < 131463 → wd b.st.mem (u.int.kv + 8 * i) = num c.h (p + i)
+  words : ∀ i, i < 131479 → wd b.st.mem (u.int.kv + 8 * i) = num c.h (p + i)
   stack : ∀ q, u.all.on q = true → wd b.st.mem q = c.stk q
   ktab : ∀ k, 2095104 ≤ k → k < 2096640 → wd b.st.mem (KV + 8 * k) = c.X k
   cr3 : b.cr3.toNat = c.cr3
@@ -337,7 +337,7 @@ def There (u : ULay) (b : Proc) (c : Cpu) : Prop := match c.mode with
   | .halted => False
 /-- the bytes that are neither in the kernel's structure, nor `user`'s own (96 of the stack for interrupts and the word `ksp`), nor among the 88 below `sp` -/
 def Out (u : ULay) (sp : Nat) (x : Word) : Prop :=
-  (x.toNat < u.int.kv ∨ u.int.kv + 8 * 131463 ≤ x.toNat) ∧ (x.toNat < u.int.top - 96 ∨ u.int.top ≤ x.toNat) ∧ (x.toNat < u.ksp ∨ u.ksp + 8 ≤ x.toNat) ∧ (x.toNat + 88 < sp ∨ sp ≤ x.toNat)
+  (x.toNat < u.int.kv ∨ u.int.kv + 8 * 131479 ≤ x.toNat) ∧ (x.toNat < u.int.top - 96 ∨ u.int.top ≤ x.toNat) ∧ (x.toNat < u.ksp ∨ u.ksp + 8 ≤ x.toNat) ∧ (x.toNat + 88 < sp ∨ sp ≤ x.toNat)
 def Stay (u : ULay) (sp : Nat) (m m' : Word → BitVec 8) : Prop := ∀ x, Out u sp x → m' x = m x
 theorem kv_num : KV = 18446744071562067968 := rfl
 /-- where things are -/
@@ -372,7 +372,7 @@ theorem Same.push (S : Same u p b c) {q v : Nat} (o : u.all.on q = true) (l : v 
     show _ = if a = q then v else c.stk a
     rw [S.stack a h]
   · exact (wd_other (by omega) (by omega) (by omega)).trans (S.ktab j h1 h2)
-theorem Same.word (S : Same u p b c) {i v : Nat} (h : i < 131463) (l : v < 2 ^ 64) : Same u p { b with st := { b.st with mem := wrN b.st.mem 8 (W (u.int.kv + 8 * i)) v } } { c with h := hset c.h (p + i) (.int (Int.ofNat v)) } := by
+theorem Same.word (S : Same u p b c) {i v : Nat} (h : i < 131479) (l : v < 2 ^ 64) : Same u p { b with st := { b.st with mem := wrN b.st.mem 8 (W (u.int.kv + 8 * i)) v } } { c with h := hset c.h (p + i) (.int (Int.ofNat v)) } := by
   obtain ⟨g1, g2, g3, g4, _, _⟩ := geo u
   have k := kv_num
   refine ⟨S.regs, fun j hj => ?_, fun a h => ?_, fun j h1 h2 => ?_, S.cr3⟩
@@ -506,7 +506,7 @@ theorem push_ok (S : Same u p b c) (V : Free b) {v : Nat} (l : v < 2 ^ 64) (o : 
 theorem Stay.refl {sp m} : Stay u sp m m := fun _ _ => rfl
 theorem Stay.trans {sp m m' m''} (h : Stay u sp m m') (g : Stay u sp m' m'') : Stay u sp m m'' := fun x o => (g x o).trans (h x o)
 /-- eight bytes in one of the four places -/
-theorem Stay.wr {sp a v : Nat} {m : Word → BitVec 8} (h : a + 8 < 2 ^ 64) (o : u.int.kv ≤ a ∧ a + 8 ≤ u.int.kv + 8 * 131463 ∨ u.int.top - 96 ≤ a ∧ a + 8 ≤ u.int.top ∨ a = u.ksp ∨ sp ≤ a + 88 ∧ a + 8 ≤ sp) : Stay u sp m (wrN m 8 (W a) v) :=
+theorem Stay.wr {sp a v : Nat} {m : Word → BitVec 8} (h : a + 8 < 2 ^ 64) (o : u.int.kv ≤ a ∧ a + 8 ≤ u.int.kv + 8 * 131479 ∨ u.int.top - 96 ≤ a ∧ a + 8 ≤ u.int.top ∨ a = u.ksp ∨ sp ≤ a + 88 ∧ a + 8 ≤ sp) : Stay u sp m (wrN m 8 (W a) v) :=
   fun x ⟨o1, o2, o3, o4⟩ => wr_out h (by omega)
 /-- **What one instruction leaves** -/
 structure Next (u : ULay) (p : Nat) (s0 : Cpu) (b : Proc) (c : Cpu) (i : UInstr) (b' : Proc) (c' : Cpu) : Prop where
@@ -1773,18 +1773,18 @@ theorem Back.caller (B : Back u p X H0 pc m0 l io s0 b0.st.mem b c) (S : Same u 
 def ownBytes (u : ULay) (x : Word) : Bool := decide (u.int.top - 96 ≤ x.toNat ∧ x.toNat < u.int.top ∨ u.ksp ≤ x.toNat ∧ x.toNat < u.ksp + 8)
 /-- **All other bytes stay**, in the form that asm/KernelUser.lean asks for: `a` is the address of the kernel's structure, and 96 bytes of the stack are those from 88 below rsp to the return address, which is unchanged too -/
 theorem Back.rest (B : Back u p X H0 pc m0 l io s0 b0.st.mem b c) (S : Same u p b0 s0) {a : Word} (ea : a.toNat = u.int.kv) :
-    ∀ x : Word, ownBytes u x = false → (x.toNat < a.toNat ∨ a.toNat + 8 * 131463 ≤ x.toNat) → (x.toNat + 96 < (b0.st.g 7).toNat + 8 ∨ (b0.st.g 7).toNat + 8 ≤ x.toNat) → b.st.mem x = b0.st.mem x := fun x h1 h2 h3 => by
+    ∀ x : Word, ownBytes u x = false → (x.toNat < a.toNat ∨ a.toNat + 8 * 131479 ≤ x.toNat) → (x.toNat + 96 < (b0.st.g 7).toNat + 8 ∨ (b0.st.g 7).toNat + 8 ≤ x.toNat) → b.st.mem x = b0.st.mem x := fun x h1 h2 h3 => by
   have e7 : (b0.st.g 7).toNat = s0.g 7 := S.regs 7
   have h1 := of_decide_eq_false h1
   exact B.stay x ⟨by omega, by omega, by omega, by omega⟩
 /-- **What the return shows**: rax has the answer, and the words of the kernel's structure are those that the history has -/
-theorem Back.shows (B : Back u p X H0 pc m0 l io s0 b0.st.mem b c) : (∀ r : Reg, (b.st.g r).toNat = c.g r.val) ∧ (∀ i, i < 131463 → wd b.st.mem (u.int.kv + 8 * i) = num c.h (p + i)) ∧ ∃ m, Round.ok p X ⟨s0.h, s0.g 4, c.h, c.g 0⟩ m :=
+theorem Back.shows (B : Back u p X H0 pc m0 l io s0 b0.st.mem b c) : (∀ r : Reg, (b.st.g r).toNat = c.g r.val) ∧ (∀ i, i < 131479 → wd b.st.mem (u.int.kv + 8 * i) = num c.h (p + i)) ∧ ∃ m, Round.ok p X ⟨s0.h, s0.g 4, c.h, c.g 0⟩ m :=
   ⟨B.same.regs, B.same.words, (Trap.Entry.UserCode.history_back B.hist).2.2.2⟩
 /-- the kernel's own page tables are what they were, so the next call finds them -/
 theorem Back.tables (B : Back u p X H0 pc m0 l io s0 b0.st.mem b c) : Tables X b.st.mem := (Trap.Entry.UserCode.history_back B.hist).2.1 ▸ B.same.ktab
 /-- the state of the other model that a state on bytes shows, when the kernel's structure has the contents `h` -/
 def shown (b : Proc) (X : PMem) (h : Heap Val) (md : Mode) : Cpu := ⟨X, h, fun i => (b.st.g (R i)).toNat, 0, 0, b.df, b.st.fl.zf, b.cr3.toNat, fun q => wd b.st.mem q, md⟩
-theorem same_shown {h : Heap Val} (hw : ∀ i, i < 131463 → wd b.st.mem (u.int.kv + 8 * i) = num h (p + i)) (ht : Tables X b.st.mem) (md : Mode) : Same u p b (shown b X h md) :=
+theorem same_shown {h : Heap Val} (hw : ∀ i, i < 131479 → wd b.st.mem (u.int.kv + 8 * i) = num h (p + i)) (ht : Tables X b.st.mem) (md : Mode) : Same u p b (shown b X h md) :=
   ⟨fun r => by show _ = (b.st.g (R r.val)).toNat; rw [show R r.val = r from Fin.ext (Nat.mod_eq_of_lt r.isLt)], hw, fun _ _ => rfl, ht, rfl⟩
 end
 
@@ -1794,11 +1794,11 @@ def bytes (F : Nat → Nat) (x : Word) : BitVec 8 := BitVec.ofNat 8 (F (x.toNat 
 theorem wd_bytes {F : Nat → Nat} {j a : Nat} (e : a = 8 * j) (h : a + 8 < 2 ^ 64) (l : F j < 2 ^ 64) : wd (bytes F) a = F j := rdN_of 8 a _ l fun i hi => by
   unfold bytes; rw [W_nat (by omega), show (a + i) / 8 = j by omega, show (a + i) % 8 = i by omega]
 /-- **Every state of the other model can be shown on bytes**, if its numbers have 64 bits -/
-theorem exists_same (u : ULay) (p : Nat) (c : Cpu) (hg : ∀ r, r < 16 → c.g r < 2 ^ 64) (hw : ∀ i, i < 131463 → num c.h (p + i) < 2 ^ 64) (hs : ∀ q, c.stk q < 2 ^ 64) (hx : ∀ k, c.X k < 2 ^ 64) (hc : c.cr3 < 2 ^ 64) (ip : Word) (d : Uart) (it : Table) :
+theorem exists_same (u : ULay) (p : Nat) (c : Cpu) (hg : ∀ r, r < 16 → c.g r < 2 ^ 64) (hw : ∀ i, i < 131479 → num c.h (p + i) < 2 ^ 64) (hs : ∀ q, c.stk q < 2 ^ 64) (hx : ∀ k, c.X k < 2 ^ 64) (hc : c.cr3 < 2 ^ 64) (ip : Word) (d : Uart) (it : Table) :
     ∃ b, Same u p b c ∧ b.prog = none ∧ b.ip = ip ∧ b.df = c.df ∧ b.st.fl.zf = c.zf ∧ b.port = d ∧ b.idtr = it := by
   obtain ⟨g1, g2, g3, g4, _, g6⟩ := geo u
   have k := kv_num
-  let F : Nat → Nat := fun j => if 2305843009213693952 - 268435456 + 2097148 ≤ j ∧ j < 2305843009213693952 - 268435456 + 2097148 + 131463 then num c.h (p + (j - (2305843009213693952 - 268435456 + 2097148)))
+  let F : Nat → Nat := fun j => if 2305843009213693952 - 268435456 + 2097148 ≤ j ∧ j < 2305843009213693952 - 268435456 + 2097148 + 131479 then num c.h (p + (j - (2305843009213693952 - 268435456 + 2097148)))
     else if u.all.on (8 * j) = true then c.stk (8 * j) else c.X (j - (2305843009213693952 - 268435456))
   have lt : ∀ j, F j < 2 ^ 64 := fun j => by
     show (if _ then _ else if _ then _ else _) < _

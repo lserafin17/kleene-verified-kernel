@@ -529,7 +529,7 @@ def stored(n, change=None):
         # most strangers wait between two messages: one that never does can keep the window of the store closed for all others (every fifth run or so)
         pause = "mov $%d, %%ecx\n9: dec %%rcx\njne 9b\n" % (rng.choice([3000, 30000]) if i % 5 != 2 else 10); word = lambda w: TOLD % (w, rng.randrange(16), "0x600000", pause)
         kinds = [FLOOD % (88, 65536, 2 ** 24 - 1, pause), FLOOD % (rng.randrange(65536), 65537, 2 ** 24 - 1, pause), FLOOD % (2 ** 24, 65536, 2 ** 25 - 1, pause), FLOOD % (2 ** 25, 65536, 2 ** 26 - 1, pause), FLOOD % (rng.randrange(2 ** 31), 1103515245, 2 ** 31 - 1, pause), FLOOD % (2 ** 24 + rng.randrange(2 ** 24), 65537, 2 ** 25 - 1, pause),
-                 word(0), word(1), word(rng.randrange(16)), word(2 ** 64 - 1), word(2 ** 32), word(2 ** 40 + 1)] + [x for x in STRANGERS if "self:" in x or "jmp ." in x or x in ("ud2", "hlt", "iretq")]
+                 word(0), word(1), word(rng.randrange(16)), word(2 ** 64 - 1), word(2 ** 32), word(2 ** 40 + 1)] + [x for x in STRANGERS if "self:" in x or "jmp ." in x or "mov $15," in x or x in ("ud2", "hlt", "iretq")]
         many = rng.choice([1, 3, 6, 9]) if i % 8 else 0; chosen = [rng.randrange(len(kinds)) if k > 1 else rng.randrange(12) for k in range(13)]
         build(page(HOST % (many, TELLS["guard"])) + b"".join(bytes(p).ljust(4096, b"\0") for p in ps) + b"".join(page(kinds[c]) for c in chosen), div, opt)
         q = run.Q(["-d", "int", "-D", "turns.log"]); t = time.time(); want = 33 * 15
@@ -1268,6 +1268,8 @@ STRANGERS = ["jmp .", "ud2", "hlt", "cli\njmp .", "int3", "int $32", "int $36", 
     "movabs $0x7ffffffff000, %rdi\nmov $0x500000, %esi\nmov $4, %eax\nint $128\nmov $2, %edi\nmov $0x500000, %esi\nmov $1, %edx\nmov $3, %eax\nmovabs $0x7ffffffffffe, %rcx\njmp *%rcx\n.org 4094\nint $128",
     # knocks at everybody, again and again
     "1: mov %rbx, %rdi\nmov $12, %eax\nint $128\nmov $13, %eax\nint $128\ninc %rbx\nand $31, %rbx\njmp 1b",
+    # asks who everybody is and hails each by its name, and hails all names one after the other
+    "1: mov %ebx, %edi\nand $15, %edi\nmov $15, %eax\nint $128\nshr $1, %rax\nmov %rax, %rdi\nmov $16, %eax\nint $128\nmov %rbx, %rdi\nmov $16, %eax\nint $128\ninc %rbx\njmp 1b",
     # says that only one process may use its window, each time another one, or everybody, and opens it
     "1: mov %rbx, %rdi\nmov $14, %eax\nint $128\nmov $0x500000, %edi\nmov $8, %esi\nmov $2, %eax\nint $128\ninc %rbx\nand $31, %rbx\njmp 1b",
     # all memory; all numbers; messages to everybody else, of any length, from anywhere; windows anywhere
@@ -1285,7 +1287,7 @@ def strangers(n):
             build(page(FRIEND % m) + cb.ljust(4096, b"\0") + b"".join(pages), div, opt)
             want = bytes(97 + k % 26 for k in range(m)); open("serial.in", "wb").write(b""); q = run.Q(); t = time.time(); size = lambda: os.path.getsize("serial.out")
             while time.time() - t < (20 if silent else 90) and size() < m: time.sleep(0.05)
-            time.sleep(0.5); r = q.hmp("info registers"); w = struct.unpack("<131463Q", q.mem(run.sym("f69"), 131463 * 8)); q.close(); out = open("serial.out", "rb").read()
+            time.sleep(0.5); r = q.hmp("info registers"); w = struct.unpack("<131479Q", q.mem(run.sym("f70"), 131479 * 8)); q.close(); out = open("serial.out", "rb").read()
             there = w[131077] != 0 and w[131178:131180] == (0x600000, 256)                   # the process 1, with what it always has in rbx and rcx
             ok = (out == want if not silent else len(out) < m and want.startswith(out) and w[131109] == 0) and there and not run.ended(r); bad += not ok
             print("strangers, kernel optimized:", opt, "timer", div, "kinds", kinds, "and one that silences it;" if silent else ";", "it is there," if there else "IT IS GONE,", len(out), "of", m, "characters", "ok" if ok else "WRONG: " + repr(out[:60]), flush=True)
