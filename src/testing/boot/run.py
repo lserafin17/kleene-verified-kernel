@@ -86,7 +86,7 @@ def judge(ps, timeout=60):
     if any(k[131447:131463]): bad.append("frames are counted for a process that isn't there")
     if any(k[:4]): bad.append(f"frames are lost: {sum(bin(x).count('1') for x in k[:4])}")
     return "; ".join(bad), count + (len(log),)
-SCEN = ["spin", "memory", "message", "family", "generations", "greedy", "stop", "console", "input", "parent", "sleep", "typed", "rest", "announce", "who", "knock"] + [f"evil{i}" for i in range((len(programs.EVIL) + 5) // 6)]
+SCEN = ["spin", "memory", "message", "family", "generations", "greedy", "stop", "console", "input", "parent", "sleep", "typed", "rest", "announce", "who", "knock", "only"] + [f"evil{i}" for i in range((len(programs.EVIL) + 5) // 6)]
 if __name__ == "__main__":
     n, tot, fails = 0, [0] * 5, 0
     os.environ.pop("KEEP", None)

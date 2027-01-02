@@ -73,6 +73,7 @@ inductive Lag (p : Nat → Prog) (S0 : View) (T : Task) (X : Actor) (up note : P
 /-- what stays the same of a process, whatever it does: its program, and that it is the first one if it has the whole image -/
 structure Body (K : Nat) (p : Nat → Prog) (q0 x : Nat) (T : Task) (X : Actor) : Prop where
   k : X.k < K
+  all : T.only = 16
   own : shelf K X 0 = some X.k
   codes : Codes K p X T.v
   first : X.whole = true → x = q0
@@ -117,7 +118,7 @@ theorem Lag.awake (L : Lag p S0 T X u nt h m) (b : X.box ≠ .open_) : u ∧ T.l
 end
 section
 variable {a : Moment} {C : Crew} {n : Nat → Nat} {q0 q : Nat} {T : Task} {X : Actor}
-theorem Body.good {u nt : Prop} {h m : Nat} (B : Body K p q0 q T X) (L : Lag p S0 T X u nt h m) : Good K p S0 T X := ⟨B.k, B.own, B.codes, L.life⟩
+theorem Body.good {u nt : Prop} {h m : Nat} (B : Body K p q0 q T X) (L : Lag p S0 T X u nt h m) : Good K p S0 T X := ⟨B.k, B.all, B.own, B.codes, L.life⟩
 theorem Fits.matches_ (F : Fits K p S0 q0 a C n) : Matches K p S0 a.net C := fun x => (F x).imp id fun ⟨T, X, t, c, B, L⟩ => ⟨T, X, t, c, B.good L⟩
 theorem Fits.at_ (F : Fits K p S0 q0 a C n) (t : a.net q = some T) : ∃ X, C q = some X ∧ Body K p q0 q T X ∧ Lag p S0 T X (a.up q) (a.note q) (a.held q) (n q) := by
   rcases F q with ⟨h, _⟩ | ⟨T', X, t', c, B, L⟩
@@ -221,22 +222,22 @@ theorem Fits.gone (F : Fits K p S0 q0 a C n) (R : Rest q a b) (e : b.net = a.net
     obtain ⟨u, v, w⟩ := R x h (by rw [t]; nofun)
     exact L.still u v (Nat.le_of_eq w)
 /-- the bytes of a program stay, if what is below the page for data does -/
-theorem Body.keep (Y : Ready K p) (B : Body K p q0 q T X) {v : View} {i j : Nat} (h : ∀ a : Word, a.toNat / 4096 < 1040 → v.ex a = T.v.ex a ∧ v.st.mem a = T.v.st.mem a) : Body K p q0 q ⟨v, i, j⟩ X := ⟨B.k, B.own, Codes.keep Y (fun y j => shelf_k B.k) B.codes h, B.first⟩
+theorem Body.keep (Y : Ready K p) (B : Body K p q0 q T X) {v : View} {i j : Nat} (h : ∀ a : Word, a.toNat / 4096 < 1040 → v.ex a = T.v.ex a ∧ v.st.mem a = T.v.st.mem a) : Body K p q0 q ⟨v, i, j, T.only⟩ X := ⟨B.k, B.all, B.own, Codes.keep Y (fun y j => shelf_k B.k) B.codes h, B.first⟩
 theorem Body.code (B : Body K p q0 q T X) : Code T.v base (p X.k).l := B.codes 0 X.k B.own
-theorem Body.did_ (B : Body K p q0 q T X) {c : Call} : Body K p q0 q T (X.did c) := ⟨B.k, B.own, B.codes, B.first⟩
+theorem Body.did_ (B : Body K p q0 q T X) {c : Call} : Body K p q0 q T (X.did c) := ⟨B.k, B.all, B.own, B.codes, B.first⟩
 /-- an instruction of a process between its look and its question for sleep -/
 theorem Stale.op {l : List Nat} (D : Dressed head tail l) (Cd : Code T.v base l) (H : Hears p S0 T X) (h : Stale T.v) (nc : ¬ T.v.calls) {e : List Io} {v' : View} (g : Solo.Step T.v e v') :
-    e = [] ∧ v'.ex = T.v.ex ∧ v'.st.mem = T.v.st.mem ∧ Stale v' ∧ ∀ {i j}, Hears p S0 ⟨v', i, j⟩ X := by
+    e = [] ∧ v'.ex = T.v.ex ∧ v'.st.mem = T.v.st.mem ∧ Stale v' ∧ ∀ {i j w_}, Hears p S0 ⟨v', i, j, w_⟩ X := by
   obtain ⟨R, ⟨z, b, m, N⟩, g5⟩ := H
   rcases h with ⟨ip, g0⟩ | ⟨ip, f⟩ | ip | ⟨ip, g0⟩
   · obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.known (codeL_next Cd (by rw [ip]; exact cl D 28 rfl)); cases x'
     exact ⟨rfl, rfl, rfl, .inr (.inl ⟨rfl, by
       show ((T.v.st.g 0).setWidth 64 == (W none_).setWidth 64) = true
-      rw [g0]; exact beq_self_eq_true _⟩), fun {i j} => ⟨R, ⟨z, b, m, ⟨N.sp, N.g, N.mem⟩⟩, g5⟩⟩
+      rw [g0]; exact beq_self_eq_true _⟩), fun {i j w_} => ⟨R, ⟨z, b, m, ⟨N.sp, N.g, N.mem⟩⟩, g5⟩⟩
   · obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.known (codeL_next Cd (by rw [ip]; exact cl D 29 rfl)); cases x'
-    exact ⟨rfl, rfl, rfl, .inr (.inr (.inl (if_pos f))), fun {i j} => ⟨R, ⟨z, b, m, N⟩, g5⟩⟩
+    exact ⟨rfl, rfl, rfl, .inr (.inr (.inl (if_pos f))), fun {i j w_} => ⟨R, ⟨z, b, m, N⟩, g5⟩⟩
   · obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.known (codeL_next Cd (by rw [ip]; exact cl D 31 rfl)); cases x'
-    exact ⟨rfl, rfl, rfl, .inr (.inr (.inr ⟨rfl, rfl⟩)), fun {i j} => ⟨R, ⟨z, b, m, Solo.Hosted.Near.set N 0 _ (by decide)⟩, g5⟩⟩
+    exact ⟨rfl, rfl, rfl, .inr (.inr (.inr ⟨rfl, rfl⟩)), fun {i j w_} => ⟨R, ⟨z, b, m, Solo.Hosted.Near.set N 0 _ (by decide)⟩, g5⟩⟩
   · exact absurd (D.calls Cd ip (by decide +kernel) (by decide +kernel)) nc
 /-- it asks to sleep -/
 theorem Stale.call {l : List Nat} (D : Dressed head tail l) {v : View} (Cd : Code v base l) (h : Stale v) (cs : v.calls) : v.ip = W (base + 3717) ∧ v.st.g 0 = 10 := by
@@ -253,19 +254,19 @@ theorem Fresh.no_call {l : List Nat} (D : Dressed head tail l) {v : View} (Cd : 
   · have := codeL_next Cd (by rw [ip]; exact cl D 27 rfl); rw [View.calls_next cs] at this; cases this
 /-- an instruction on the way to its next look, or that look -/
 theorem Fresh.op {l : List Nat} (D : Dressed head tail l) (H : Able l (p X.k).rd (p X.k).wr (p X.k).B) (Cd : Code T.v base l) (h : Fresh T.v) (Hr : Hears p S0 T X) {e : List Io} {v' : View} (g : Solo.Step T.v e v') :
-    e = [] ∧ v'.ex = T.v.ex ∧ v'.st.mem = T.v.st.mem ∧ (∀ {i j}, Hears p S0 ⟨v', i, j⟩ X) ∧ (v'.ip = W (base + 3702) ∨
+    e = [] ∧ v'.ex = T.v.ex ∧ v'.st.mem = T.v.st.mem ∧ (∀ {i j w_}, Hears p S0 ⟨v', i, j, w_⟩ X) ∧ (v'.ip = W (base + 3702) ∨
       (word T.v.st.mem = none_ → Stale v') ∧ ∀ w, word T.v.st.mem = w → w < 2 ^ 32 → On l (AtCall (p X.k).rd (p X.k).B (X.A ++ [⟨.recv, 0, 0, w⟩])) v') := by
   obtain ⟨R, ⟨z, b, m, N⟩, g5⟩ := Hr
   rcases h with ip | ip
   · obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.known (codeL_next Cd (by rw [ip]; exact cl D 32 rfl)); cases x'
-    exact ⟨rfl, rfl, rfl, fun {i j} => ⟨R, ⟨z, b, m, N⟩, g5⟩, .inl rfl⟩
+    exact ⟨rfl, rfl, rfl, fun {i j w_} => ⟨R, ⟨z, b, m, N⟩, g5⟩, .inl rfl⟩
   · obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.known (codeL_next Cd (by rw [ip]; exact cl D 27 rfl))
     have ri := rich H R
     have lk : exec ⟨T.v.rd, T.v.wr, any⟩ (W (base + 3705)) (.load .q false 0 ⟨some 5, none, 0⟩) T.v.st = some (T.v.st.put 0 (Machine.extend false (BitVec.ofNat (8 * 8) (rdN T.v.st.mem 8 (W M)))), W (base + 3705)) := by
       show (if may T.v.rd 8 ((⟨some 5, none, 0⟩ : Machine.Addr).at T.v.st) = true then some (T.v.st.put 0 (Machine.extend false (BitVec.ofNat (8 * 8) (rdN T.v.st.mem 8 ((⟨some 5, none, 0⟩ : Machine.Addr).at T.v.st)))), W (base + 3705)) else none) = _
       rw [at_reg g5, if_pos (ri.may_ (a := M) (by decide)).1]
     cases lk.symm.trans x'
-    exact ⟨rfl, rfl, rfl, fun {i j} => ⟨R, ⟨z, b, m, Solo.Hosted.Near.set N 0 _ (by decide)⟩, g5⟩, .inr ⟨fun wo => .inl ⟨rfl, ext_wd wo⟩, fun w wo lt => after_recv D H ri m N b wo lt⟩⟩
+    exact ⟨rfl, rfl, rfl, fun {i j w_} => ⟨R, ⟨z, b, m, Solo.Hosted.Near.set N 0 _ (by decide)⟩, g5⟩, .inr ⟨fun wo => .inl ⟨rfl, ext_wd wo⟩, fun w wo lt => after_recv D H ri m N b wo lt⟩⟩
 /-- no process ever calls `con_get` -/
 def NoGet (K : Nat) (p : Nat → Prog) : Prop := ∀ {k A r}, k < K → ¬ Poss p k (A ++ [⟨.get, 0, 0, r⟩])
 theorem nb_base : ∃ x : Word, x.toNat < 2 ^ 47 ∧ x.toNat / 2097152 = 2 ∧ x.toNat / 4096 = 1024 := ⟨W base, by decide, by decide, by decide⟩
@@ -350,7 +351,7 @@ theorem Fits.step (Y : Ready K p) (Ro : Roomy S0) (ng : NoGet K p) (F : Fits K p
       rcases p' with p' | ⟨_, p'⟩
       · exact quiet e B' (.soon bx H' ⟨ml.1, by rw [me]; exact ml.2.1, ml.2.2⟩ (.inr p') u' (by omega))
       · have w2 := p' w0 ml.2.1 ml.2.2
-        have := F.own R e (X' := X.did ⟨.recv, 0, 0, w0⟩) ⟨B'.k, B'.own, B'.codes, B'.first⟩ (.run (held := b.held q) ml.1 rfl (H' (i := 0) (j := 0)).rts w2 u' (by show _ ≤ cap X + 2; omega))
+        have := F.own R e (X' := X.did ⟨.recv, 0, 0, w0⟩) ⟨B'.k, B'.all, B'.own, B'.codes, B'.first⟩ (.run (held := b.held q) ml.1 rfl (H' (i := 0) (j := 0) (w_ := 16)).rts w2 u' (by show _ ≤ cap X + 2; omega))
         rw [upd_id hm] at this
         exact ⟨[], _, n, .hears c bx ml.2.2 hm (has_state w2), this, wi⟩
   | @call T e u t cs g w Mk =>
@@ -420,7 +421,7 @@ theorem Fits.step (Y : Ready K p) (Ro : Roomy S0) (ng : NoGet K p) (F : Fits K p
       obtain ⟨e0, r, _, e⟩ := g.call10 t cs g0
       have hl := Mk.held_self (by rw [g0]; decide)
       obtain ⟨Rt, ⟨y, b1, m8, N⟩, g5⟩ := Hr
-      have := F.own R e ⟨B.k, B.own, B.codes, B.first⟩ (.open_ bx ⟨rts_back Rt, ⟨y, b1, m8, Solo.Hosted.Near.set N 0 r (by decide)⟩, g5⟩ ml (.inr (.inl (ip2 ip))) (fun _ => ip2 ip) (by omega))
+      have := F.own R e ⟨B.k, B.all, B.own, B.codes, B.first⟩ (.open_ bx ⟨rts_back Rt, ⟨y, b1, m8, Solo.Hosted.Near.set N 0 r (by decide)⟩, g5⟩ ml (.inr (.inl (ip2 ip))) (fun _ => ip2 ip) (by omega))
       rw [set_id c, upd_id hm] at this
       exact ⟨[], C, n, .waits c bx, this, wi e0⟩
     | late bx Hr ml p _ nt l =>
@@ -428,16 +429,16 @@ theorem Fits.step (Y : Ready K p) (Ro : Roomy S0) (ng : NoGet K p) (F : Fits K p
       obtain ⟨e0, r, _, e⟩ := g.call10 t cs g0
       have hl := Mk.held_self (by rw [g0]; decide)
       obtain ⟨Rt, ⟨y, b1, m8, N⟩, g5⟩ := Hr
-      have := F.own R e ⟨B.k, B.own, B.codes, B.first⟩ (.soon bx ⟨rts_back Rt, ⟨y, b1, m8, Solo.Hosted.Near.set N 0 r (by decide)⟩, g5⟩ ml (.inl (ip2 ip)) (Mk.nap g0 nt) (by omega))
+      have := F.own R e ⟨B.k, B.all, B.own, B.codes, B.first⟩ (.soon bx ⟨rts_back Rt, ⟨y, b1, m8, Solo.Hosted.Near.set N 0 r (by decide)⟩, g5⟩ ml (.inl (ip2 ip)) (Mk.nap g0 nt) (by omega))
       rw [set_id c] at this
       exact ⟨[], C, _, .less c (by rw [bx]; nofun) hm, this, wi e0⟩
     | soon bx Hr ml p => exact absurd cs (Fresh.no_call D C0 p)
     | run z bx Rt w' _ l =>
       have ri := rich H Rt
       obtain ⟨y, f, b1, r8, Nr, h⟩ := Piped.On.at_call C0 cs w'
-      have did : ∀ {v : View} {c0 : Call}, b.net = a.net.put q (some ⟨v, T.at_, T.len⟩) → Rts v (P2 (org S0 X)) → Code v base (p X.k).l → (∀ a, v.ex a = T.v.ex a ∧ v.st.mem a = T.v.st.mem a) → On (p X.k).l (AtCall (p X.k).rd (p X.k).B (X.A ++ [c0])) v → b.up q → b.held q ≤ a.held q → Fits K p S0 q0 b (C.set q (some (X.did c0))) n := fun {v c0} e Rt _ me w u hl => by
-        have B' : Body K p q0 q ⟨v, T.at_, T.len⟩ X := B.keep Y fun a _ => me a
-        have := F.own R e (X' := X.did c0) ⟨B'.k, B'.own, B'.codes, B'.first⟩ (.run (held := b.held q) z rfl Rt w u (by show _ ≤ cap X + 2; omega))
+      have did : ∀ {v : View} {c0 : Call}, b.net = a.net.put q (some ⟨v, T.at_, T.len, T.only⟩) → Rts v (P2 (org S0 X)) → Code v base (p X.k).l → (∀ a, v.ex a = T.v.ex a ∧ v.st.mem a = T.v.st.mem a) → On (p X.k).l (AtCall (p X.k).rd (p X.k).B (X.A ++ [c0])) v → b.up q → b.held q ≤ a.held q → Fits K p S0 q0 b (C.set q (some (X.did c0))) n := fun {v c0} e Rt _ me w u hl => by
+        have B' : Body K p q0 q ⟨v, T.at_, T.len, T.only⟩ X := B.keep Y fun a _ => me a
+        have := F.own R e (X' := X.did c0) ⟨B'.k, B'.all, B'.own, B'.codes, B'.first⟩ (.run (held := b.held q) z rfl Rt w u (by show _ ≤ cap X + 2; omega))
         rwa [upd_id hm] at this
       cases f with
       | get =>
@@ -465,7 +466,7 @@ theorem Fits.step (Y : Ready K p) (Ro : Roomy S0) (ng : NoGet K p) (F : Fits K p
         rw [a5, a4] at e
         have up := (Mk.self (by rw [g0]; decide) (by rw [g0]; decide)).1
         have hl := Mk.held_self (by rw [g0]; decide)
-        have := F.own R (T' := ⟨T.v.back 0, M, 1⟩) (X' := { X with box := .open_ }) e ⟨B.k, B.own, B.codes, B.first⟩ (.open_ (held := b.held q) rfl ⟨rts_back Rt, ⟨y, b1, r8, Solo.Hosted.Near.set Nr 0 (0 : Word) (by decide)⟩, g5⟩ ⟨rfl, rfl, wo⟩ (.inr (.inr (ip2 ip))) (fun n => absurd up n) (by show _ ≤ cap X + 2; omega))
+        have := F.own R (T' := ⟨T.v.back 0, M, 1, T.only⟩) (X' := { X with box := .open_ }) e ⟨B.k, B.all, B.own, B.codes, B.first⟩ (.open_ (held := b.held q) rfl ⟨rts_back Rt, ⟨y, b1, r8, Solo.Hosted.Near.set Nr 0 (0 : Word) (by decide)⟩, g5⟩ ⟨rfl, rfl, wo⟩ (.inr (.inr (ip2 ip))) (fun n => absurd up n) (by show _ ≤ cap X + 2; omega))
         rw [upd_id hm] at this
         exact ⟨[], _, n, .opens c bx hm fun w l => (let ⟨_, r'⟩ := returns y (W w); ⟨_, H.call .recv b1 l r'⟩), this, wi e0⟩
       | send =>
@@ -483,7 +484,7 @@ theorem Fits.step (Y : Ready K p) (Ro : Roomy S0) (ng : NoGet K p) (F : Fits K p
           obtain ⟨Z', c', B, L⟩ := F.at_ t
           cases c'.symm.trans c
           exact (B.good L).win Y
-        obtain ⟨e0, ⟨Rr, ne, to, o, e⟩ | ⟨r, r0, l, no, e⟩⟩ := g.word t cs g0 z a5 a4 a3 (fun i l => (ri.m _ (by rw [OneCpu.W_nat (by omega)]; omega)).1) fun Rr to => by
+        obtain ⟨e0, ⟨Rr, ne, to, o, e⟩ | ⟨r, r0, l, no, e⟩⟩ := g.word t cs g0 z a5 a4 a3 (fun i l => (ri.m _ (by rw [OneCpu.W_nat (by omega)]; omega)).1) (fun _ to => let ⟨_, _, B, _⟩ := F.at_ to; B.all) fun Rr to => by
             obtain ⟨Z, c2, _⟩ := F.at_ to
             exact (win to c2).imp (fun h => h.1) fun h => h.2
         · -- it arrives
@@ -491,18 +492,18 @@ theorem Fits.step (Y : Ready K p) (Ro : Roomy S0) (ng : NoGet K p) (F : Fits K p
           have bo : Z.box = .open_ := (win to c2).resolve_left (fun h => by omega) |>.1
           have G3 := (B2.good L2).mailed (s := q) Y bo (v := T.v) (by rw [wo]; exact l4)
           rw [wo] at G3
-          have B3 : Body K p q0 (low (y.g 5)) ⟨got Rr.v T.v M M 1, q + 1, 0⟩ { Z with box := .full (low (y.g 4)) } := ⟨G3.k, G3.own, G3.codes, B2.first⟩
-          have ring := Mk.ring (low (y.g 5)) Rr ⟨got Rr.v T.v M M 1, q + 1, 0⟩ ne to (by rw [e]; exact put_same) (by show 0 ≠ Rr.len; omega)
+          have B3 : Body K p q0 (low (y.g 5)) ⟨got Rr.v T.v M M 1, q + 1, 0, Rr.only⟩ { Z with box := .full (low (y.g 4)) } := ⟨G3.k, G3.all, G3.own, G3.codes, B2.first⟩
+          have ring := Mk.ring (low (y.g 5)) Rr ⟨got Rr.v T.v M M 1, q + 1, 0, Rr.only⟩ ne to (by rw [e]; exact put_same) (by show 0 ≠ Rr.len; omega)
           have hl2 := Mk.held_others (low (y.g 5)) ne (by rw [to]; nofun)
-          have B1 : Body K p q0 q ⟨T.v.back 0, T.at_, T.len⟩ (X.did ⟨.send, low (y.g 5), low (y.g 4), 0⟩) := ⟨B.k, B.own, B.codes, B.first⟩
-          have L1 : Lag p S0 ⟨T.v.back 0, T.at_, T.len⟩ (X.did ⟨.send, low (y.g 5), low (y.g 4), 0⟩) (b.up q) (b.note q) (b.held q) (n q) := by rw [hm]; exact .run z rfl (rts_back Rt) (w2 0 (by decide)) up (by show _ ≤ cap X + 2; omega)
-          obtain ⟨m', m1, L3⟩ : ∃ m', m' ≤ 1 ∧ Lag p S0 ⟨got Rr.v T.v M M 1, q + 1, 0⟩ { Z with box := .full (low (y.g 4)) } (b.up (low (y.g 5))) (b.note (low (y.g 5))) (b.held (low (y.g 5))) m' := by
+          have B1 : Body K p q0 q ⟨T.v.back 0, T.at_, T.len, T.only⟩ (X.did ⟨.send, low (y.g 5), low (y.g 4), 0⟩) := ⟨B.k, B.all, B.own, B.codes, B.first⟩
+          have L1 : Lag p S0 ⟨T.v.back 0, T.at_, T.len, T.only⟩ (X.did ⟨.send, low (y.g 5), low (y.g 4), 0⟩) (b.up q) (b.note q) (b.held q) (n q) := by rw [hm]; exact .run z rfl (rts_back Rt) (w2 0 (by decide)) up (by show _ ≤ cap X + 2; omega)
+          obtain ⟨m', m1, L3⟩ : ∃ m', m' ≤ 1 ∧ Lag p S0 ⟨got Rr.v T.v M M 1, q + 1, 0, Rr.only⟩ { Z with box := .full (low (y.g 4)) } (b.up (low (y.g 5))) (b.note (low (y.g 5))) (b.held (low (y.g 5))) m' := by
             generalize n (low (y.g 5)) = k2 at L2
             cases L2 with
             | open_ _ Hr ml s no l2 =>
               obtain ⟨Rt2, ⟨y2, b2, m2, N2⟩, g52⟩ := Hr
-              have H2 : Hears p S0 ⟨got Rr.v T.v M M 1, q + 1, 0⟩ { Z with box := .full (low (y.g 4)) } := ⟨Rt2, ⟨y2, b2, m2, N2.other fun x e => if_neg (by omega)⟩, g52⟩
-              have ml2 : Mail ⟨got Rr.v T.v M M 1, q + 1, 0⟩ (.full (low (y.g 4))) := ⟨rfl, word_got.trans wo, l4⟩
+              have H2 : Hears p S0 ⟨got Rr.v T.v M M 1, q + 1, 0, Rr.only⟩ { Z with box := .full (low (y.g 4)) } := ⟨Rt2, ⟨y2, b2, m2, N2.other fun x e => if_neg (by omega)⟩, g52⟩
+              have ml2 : Mail ⟨got Rr.v T.v M M 1, q + 1, 0, Rr.only⟩ (.full (low (y.g 4))) := ⟨rfl, word_got.trans wo, l4⟩
               rcases s with s | s
               · have upd_ : a.up (low (y.g 5)) := Classical.byContradiction fun n => by
                   have ip := no n
@@ -559,13 +560,13 @@ theorem Fits.step (Y : Ready K p) (Ro : Roomy S0) (ng : NoGet K p) (F : Fits K p
           rw [← pg, ← a5] at NG
           have hi : b.net i ≠ none := by rw [e, put_same]; nofun
           have jK := shelf_k B.k sj
-          have B2 : Body K p q0 i ⟨newborn T.v (arg T.v 5) (arg T.v 4 / 4096), 0, 0⟩ ⟨j, false, [], .shut⟩ := ⟨NG.k, NG.own, NG.codes, nofun⟩
-          have L2 : Lag p S0 ⟨newborn T.v (arg T.v 5) (arg T.v 4 / 4096), 0, 0⟩ ⟨j, false, [], .shut⟩ (b.up i) (b.note i) (b.held i) 2 := by
+          have B2 : Body K p q0 i ⟨newborn T.v (arg T.v 5) (arg T.v 4 / 4096), 0, 0, 16⟩ ⟨j, false, [], .shut⟩ := ⟨NG.k, NG.all, NG.own, NG.codes, nofun⟩
+          have L2 : Lag p S0 ⟨newborn T.v (arg T.v 5) (arg T.v 4 / 4096), 0, 0, 16⟩ ⟨j, false, [], .shut⟩ (b.up i) (b.note i) (b.held i) 2 := by
             rw [a5]
             refine .mail rfl rfl rfl ⟨rfl, rfl, rfl⟩ ?_ (Mk.born i no hi) (Mk.held_born i no hi)
             · exact .one (cl (Y.dressed jK) 0 rfl) fun _ => ⟨_, rfl, (loops (Y.dressed jK)).1.into (by decide) trivial⟩
-          have B1 : Body K p q0 q ⟨T.v.back (W i), T.at_, T.len⟩ (X.did ⟨.start, low (y.g 5), 0, i⟩) := ⟨B.k, B.own, B.codes, B.first⟩
-          have L1 : Lag p S0 ⟨T.v.back (W i), T.at_, T.len⟩ (X.did ⟨.start, low (y.g 5), 0, i⟩) (b.up q) (b.note q) (b.held q) (n q) := by rw [hm]; exact .run z rfl (rts_back Rt) (w2 i (by omega)) up (by show _ ≤ cap X + 2; omega)
+          have B1 : Body K p q0 q ⟨T.v.back (W i), T.at_, T.len, T.only⟩ (X.did ⟨.start, low (y.g 5), 0, i⟩) := ⟨B.k, B.all, B.own, B.codes, B.first⟩
+          have L1 : Lag p S0 ⟨T.v.back (W i), T.at_, T.len, T.only⟩ (X.did ⟨.start, low (y.g 5), 0, i⟩) (b.up q) (b.note q) (b.held q) (n q) := by rw [hm]; exact .run z rfl (rts_back Rt) (w2 i (by omega)) up (by show _ ≤ cap X + 2; omega)
           exact ⟨[], _, _, .starts c bx hm sj cn i16 (has_state (w2 i (by omega))), F.two R iq e B1 L1 B2 L2, wi e0⟩
         · have w3 := w2 r.toNat r2
           rw [OneCpu.W_to] at w3
@@ -588,33 +589,33 @@ theorem Fits.step (Y : Ready K p) (Ro : Roomy S0) (ng : NoGet K p) (F : Fits K p
       | hear => exact absurd (Y.plain (f := .hear) B.k b1) (by decide)
 /-! ### Every process gets to a call by its own instructions -/
 /-- the way from a place to the next call, while it waits -/
-theorem Hears.toward (Y : Ready K p) (Ro : Roomy S0) {v : View} {i j : Nat} (B : Body K p q0 q ⟨v, i, j⟩ X) (Hr : Hears p S0 ⟨v, i, j⟩ X) (wo : word v.st.mem = none_ ∨ word v.st.mem < 2 ^ 32) (h : Place v) : Toward ⟨v, i, j⟩ := by
+theorem Hears.toward (Y : Ready K p) (Ro : Roomy S0) {v : View} {i j w_ : Nat} (B : Body K p q0 q ⟨v, i, j, w_⟩ X) (Hr : Hears p S0 ⟨v, i, j, w_⟩ X) (wo : word v.st.mem = none_ ∨ word v.st.mem < 2 ^ 32) (h : Place v) : Toward ⟨v, i, j, w_⟩ := by
   have D := Y.dressed B.k
   have H := Y.able B.k
   have nc : ∀ {v : View} {i m : Nat} {o : Op}, Code v base (p X.k).l → v.ip = W (base + i) → codeL (p X.k).l (W (base + i)) = some (o, W (base + m)) → ¬ v.calls := fun C ip c h => by
     have nx := codeL_next C (by rw [ip]; exact c)
     rw [View.calls_next h] at nx; cases nx
-  have ready : ∀ {v : View} {i j : Nat}, Code v base (p X.k).l → v.ip = W (base + 3717) → Toward ⟨v, i, j⟩ := fun C ip => .call (D.calls C ip (by decide +kernel) (by decide +kernel))
-  have at12 : ∀ {v : View} {i j : Nat}, Code v base (p X.k).l → v.ip = W (base + 3712) → Toward ⟨v, i, j⟩ := fun {v i j} C ip => .op (nc C ip (cl D 31 rfl)) fun v' g => by
+  have ready : ∀ {v : View} {i j w_ : Nat}, Code v base (p X.k).l → v.ip = W (base + 3717) → Toward ⟨v, i, j, w_⟩ := fun C ip => .call (D.calls C ip (by decide +kernel) (by decide +kernel))
+  have at12 : ∀ {v : View} {i j w_ : Nat}, Code v base (p X.k).l → v.ip = W (base + 3712) → Toward ⟨v, i, j, w_⟩ := fun {v i j w_} C ip => .op (nc C ip (cl D 31 rfl)) fun v' g => by
     obtain ⟨_, any, st, ip', x', rfl⟩ := g.known (codeL_next C (by rw [ip]; exact cl D 31 rfl)); cases x'
     exact ready C rfl
-  have at9 : ∀ {v : View} {i j : Nat}, Code v base (p X.k).l → v.ip = W (base + 3709) → Machine.Cond.e.holds v.st.fl = true → Toward ⟨v, i, j⟩ := fun {v i j} C ip f => .op (nc C ip (cl D 29 rfl)) fun v' g => by
+  have at9 : ∀ {v : View} {i j w_ : Nat}, Code v base (p X.k).l → v.ip = W (base + 3709) → Machine.Cond.e.holds v.st.fl = true → Toward ⟨v, i, j, w_⟩ := fun {v i j w_} C ip f => .op (nc C ip (cl D 29 rfl)) fun v' g => by
     obtain ⟨_, any, st, ip', x', rfl⟩ := g.known (codeL_next C (by rw [ip]; exact cl D 29 rfl)); cases x'
     exact at12 C (if_pos f)
-  have at5 : ∀ {v : View} {i j : Nat}, Code v base (p X.k).l → v.ip = W (base + 3705) → v.st.g 0 = W none_ → Toward ⟨v, i, j⟩ := fun {v i j} C ip g0 => .op (nc C ip (cl D 28 rfl)) fun v' g => by
+  have at5 : ∀ {v : View} {i j w_ : Nat}, Code v base (p X.k).l → v.ip = W (base + 3705) → v.st.g 0 = W none_ → Toward ⟨v, i, j, w_⟩ := fun {v i j w_} C ip g0 => .op (nc C ip (cl D 28 rfl)) fun v' g => by
     obtain ⟨_, any, st, ip', x', rfl⟩ := g.known (codeL_next C (by rw [ip]; exact cl D 28 rfl)); cases x'
     exact at9 C rfl (by
       show ((v.st.g 0).setWidth 64 == (W none_).setWidth 64) = true
       rw [g0]; exact beq_self_eq_true _)
-  have stale : ∀ {v : View} {i j : Nat}, Code v base (p X.k).l → Stale v → Toward ⟨v, i, j⟩ := fun C h => by
+  have stale : ∀ {v : View} {i j w_ : Nat}, Code v base (p X.k).l → Stale v → Toward ⟨v, i, j, w_⟩ := fun C h => by
     rcases h with ⟨ip, g0⟩ | ⟨ip, f⟩ | ip | ⟨ip, _⟩
     · exact at5 C ip g0
     · exact at9 C ip f
     · exact at12 C ip
     · exact ready C ip
   have code : ∀ {v v' : View}, Code v base (p X.k).l → v'.ex = v.ex → v'.st.mem = v.st.mem → Code v' base (p X.k).l := fun C a b j x e => by rw [a, b]; exact C j x e
-  have at2 : ∀ {v : View} {i j : Nat}, Code v base (p X.k).l → Hears p S0 ⟨v, i, j⟩ X → (word v.st.mem = none_ ∨ word v.st.mem < 2 ^ 32) → v.ip = W (base + 3702) → Toward ⟨v, i, j⟩ := fun {v i j} C Hr wo ip => .op (nc C ip (cl D 27 rfl)) fun v' g => by
-    obtain ⟨_, ex, me, H', p'⟩ := Fresh.op (T := ⟨v, i, j⟩) D H C (.inr ip) Hr g
+  have at2 : ∀ {v : View} {i j w_ : Nat}, Code v base (p X.k).l → Hears p S0 ⟨v, i, j, w_⟩ X → (word v.st.mem = none_ ∨ word v.st.mem < 2 ^ 32) → v.ip = W (base + 3702) → Toward ⟨v, i, j, w_⟩ := fun {v i j w_} C Hr wo ip => .op (nc C ip (cl D 27 rfl)) fun v' g => by
+    obtain ⟨_, ex, me, H', p'⟩ := Fresh.op (T := ⟨v, i, j, w_⟩) D H C (.inr ip) Hr g
     have C' := code C ex me
     rcases p' with ip' | ⟨w1, w2⟩
     · exfalso
@@ -628,7 +629,7 @@ theorem Hears.toward (Y : Ready K p) (Ro : Roomy S0) {v : View} {i j : Nat} (B :
       rw [OneCpu.W_nat (by omega), OneCpu.W_nat (by omega)] at this; omega
     · rcases wo with wo | wo
       · exact stale C' (w1 wo)
-      · exact Piped.On.toward (w2 _ rfl wo) rfl rfl rfl C' (fun j l => shelf_ro Ro.ro (X := X) (.inr (.inr (H' (i := i) (j := j)).rts)) (by
+      · exact Piped.On.toward (w2 _ rfl wo) rfl rfl rfl C' (fun j l => shelf_ro Ro.ro (X := X) (.inr (.inr (H' (i := i) (j := j) (w_ := 16)).rts)) (by
           have := D.len
           have hb : base = 4194304 := rfl
           rw [OneCpu.W_nat (by omega)]; omega)) fun C h => AtCall.calls D C h
@@ -636,7 +637,7 @@ theorem Hears.toward (Y : Ready K p) (Ro : Roomy S0) {v : View} {i j : Nat} (B :
   rcases h.split with h | ip | ip
   · exact stale C h
   · refine .op (nc C ip (cl D 32 rfl)) fun v' g => ?_
-    obtain ⟨_, ex, me, H', p'⟩ := Fresh.op (T := ⟨v, i, j⟩) D H C (.inl ip) Hr g
+    obtain ⟨_, ex, me, H', p'⟩ := Fresh.op (T := ⟨v, i, j, w_⟩) D H C (.inl ip) Hr g
     obtain ⟨_, any, st, ip', x', rfl⟩ := g.known (codeL_next C (by rw [ip]; exact cl D 32 rfl)); cases x'
     exact at2 (code C ex me) H' wo rfl
   · exact at2 C Hr wo ip
@@ -653,7 +654,7 @@ theorem Good.toward (Y : Ready K p) (Ro : Roomy S0) (G : Good K p S0 T X) : Towa
   | data _ _ _ R w => exact Piped.On.toward w rfl rfl rfl C (ro (.inr (.inl R))) fun C h => D.calls C h.1 (by decide +kernel) (by decide +kernel)
   | run _ _ R w => exact Piped.On.toward w rfl rfl rfl C (ro (.inr (.inr R))) fun C h => AtCall.calls D C h
   | @waits z R b m N g5 pl w =>
-    refine Hears.toward (q0 := 0) (q := 0) (X := X) Y Ro ⟨G.k, G.own, G.codes, fun _ => rfl⟩ ⟨R, ⟨z, b, m, N⟩, g5⟩ ?_ pl
+    refine Hears.toward (q0 := 0) (q := 0) (X := X) Y Ro ⟨G.k, G.all, G.own, G.codes, fun _ => rfl⟩ ⟨R, ⟨z, b, m, N⟩, g5⟩ ?_ pl
     generalize X.box = b at w
     cases b with
     | shut => exact w.elim
@@ -754,7 +755,7 @@ theorem Ready.seen {a : Moment} {q : Nat} (B : Starts K p S0) (t : a.net = alone
   refine ⟨fun x => ?_, (List.append_nil _).symm⟩
   by_cases e : x = q
   · subst e
-    refine .inr ⟨_, _, by rw [t]; exact if_pos rfl, if_pos rfl, ⟨Y.pos, if_pos Y.pos, fun y j s => ?_, fun _ => rfl⟩, .mail rfl rfl rfl ⟨rfl, rfl, rfl⟩ ?_ u h⟩
+    refine .inr ⟨_, _, by rw [t]; exact if_pos rfl, if_pos rfl, ⟨Y.pos, rfl, if_pos Y.pos, fun y j s => ?_, fun _ => rfl⟩, .mail rfl rfl rfl ⟨rfl, rfl, rfl⟩ ?_ u h⟩
     · have s : (if y < K then some y else none) = some j := s
       split at s <;> cases s
       rename_i l; exact B.code l

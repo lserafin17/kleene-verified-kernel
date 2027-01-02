@@ -39,23 +39,23 @@ structure Seen (X : X86.PMem) (img : Nat → Nat) (u : ULay) (b : Proc) (m : Tra
   words : ∀ i, i < 131463 → kword u b i = num m.h (0 + i)
   reached : Trap.Reached 0 X (Trap.image 0 img) m
   runs : m.c ≠ 0
-/-- **For every process**: it stays, awake if it was, with its memory, its window, its count and what pages cost it.  (Not: with its registers) -/
+/-- **For every process**: it stays, awake if it was, with its memory, its window, who may use it, its count and what pages cost it.  (Not: with its registers) -/
 def Same (u : ULay) (b b' : Proc) : Prop := ∀ x, Present u b x → Present u b' x ∧ (Up u b x → Up u b' x) ∧ (∀ va a, sight u b' x va a = sight u b x va a) ∧ winAt u b' x = winAt u b x ∧ winLen u b' x = winLen u b x ∧
-  count u b' x = count u b x ∧ ∀ va, va < 2 ^ 47 → lacks u b' x va = lacks u b x va
+  count u b' x = count u b x ∧ (∀ va, va < 2 ^ 47 → lacks u b' x va = lacks u b x va) ∧ allowed u b' x = allowed u b x
 theorem Same.trans {u : ULay} {b b1 b2 : Proc} (a : Same u b b1) (c : Same u b1 b2) : Same u b b2 := fun x l => by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := a x l
-  obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := c x a1
-  exact ⟨b1, b2 ∘ a2, fun va c => (b3 va c).trans (a3 va c), b4.trans a4, b5.trans a5, b6.trans a6, fun va h => (b7 va h).trans (a7 va h)⟩
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8⟩ := a x l
+  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8⟩ := c x a1
+  exact ⟨b1, b2 ∘ a2, fun va c => (b3 va c).trans (a3 va c), b4.trans a4, b5.trans a5, b6.trans a6, fun va h => (b7 va h).trans (a7 va h), b8.trans a8⟩
 section
 variable {cf : Config.CompilerConfig} {N : Nat} {img : Nat → Nat} {p : X86.Asm.program} {X : X86.PMem} {u : ULay} {y : PLay} {t0 t t1 t' : TFull} {n n' k' : Nat} {e : Event} {b b' : Proc} {m m' : Trap.Mach}
 theorem Seen.up (S : Seen X img u b m) {q : Nat} (h : q < 16) : Up u b q ↔ Trap.awake 0 m q := by
   unfold Up Trap.awake; rw [S.words _ (by omega), show 0 + (131125 + q) = 0 + 131125 + q by omega]
 theorem Seen.same (S : Seen X img u b m) (S' : Seen X img u b' m') (F : Trap.Frozen 0 m m') : Same u b b' := fun x pr => by
   have l := (S.shown.there x).1 pr
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := F x l
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8⟩ := F x l
   have h := l.1
   exact ⟨(S'.shown.there x).2 a1, fun w => (S'.up h).2 (a2 ((S.up h).1 w)), fun va a => (S'.shown.sees_ a1 va a).trans ((a3 va a).trans (S.shown.sees_ l va a).symm), (S'.shown.at_ h).trans (a4.trans (S.shown.at_ h).symm),
-    (S'.shown.len h).trans (a5.trans (S.shown.len h).symm), (S'.shown.num_ h).trans (a6.trans (S.shown.num_ h).symm), fun va hv => (S'.shown.cost_ a1 hv).trans ((a7 va).trans (S.shown.cost_ l hv).symm)⟩
+    (S'.shown.len h).trans (a5.trans (S.shown.len h).symm), (S'.shown.num_ h).trans (a6.trans (S.shown.num_ h).symm), fun va hv => (S'.shown.cost_ a1 hv).trans ((a7 va).trans (S.shown.cost_ l hv).symm), (S'.shown.may_ h).trans (a8.trans (S.shown.may_ h).symm)⟩
 theorem Mirror.seen {f : Word} {c : Cpu} (M : Mirror X u b f c) (F : Trap.Entry.Fine 0 X (Trap.image 0 img) c m) (h : b.prog = some f) : Seen X img u b m :=
   ⟨M.shown F h, fun i hi => (M.word hi).trans (by rw [F.shows.h]), F.reached, F.user.1 M.user⟩
 theorem means_quiet : Means u Quiet (fun _ _ => False) := fun _ _ _ _ h => h
@@ -107,7 +107,7 @@ theorem Begun.gets_turn (Bg : Begun cf N img p X u y t0) {x : Nat} : ∀ (d : Na
   | zero =>
     intro n t R h low big pr up le
     by_cases w : Who u t.x.p x
-    · exact ⟨0, t, R, Nat.le_refl _, h, w, fun x pr => ⟨pr, id, fun _ _ => rfl, rfl, rfl, rfl, fun _ _ => rfl⟩⟩
+    · exact ⟨0, t, R, Nat.le_refl _, h, w, fun x pr => ⟨pr, id, fun _ _ => rfl, rfl, rfl, rfl, fun _ _ => rfl, rfl⟩⟩
     · -- it is its turn, so it runs
       obtain ⟨m, S⟩ := Bg.seen R (by omega) h
       have l := (S.shown.there x).1 pr
@@ -116,7 +116,7 @@ theorem Begun.gets_turn (Bg : Begun cf N img p X u y t0) {x : Nat} : ∀ (d : Na
   | succ d ih =>
     intro n t R h low big pr up le
     by_cases w : Who u t.x.p x
-    · exact ⟨0, t, R, Nat.zero_le _, h, w, fun x pr => ⟨pr, id, fun _ _ => rfl, rfl, rfl, rfl, fun _ _ => rfl⟩⟩
+    · exact ⟨0, t, R, Nat.zero_le _, h, w, fun x pr => ⟨pr, id, fun _ _ => rfl, rfl, rfl, rfl, fun _ _ => rfl, rfl⟩⟩
     · obtain ⟨n1, t1, R1, l1, h1, low1, F1, c⟩ := Bg.beat R h low (by omega)
       have := c x pr up w
       obtain ⟨n2, t2, R2, l2, h2, w2, F2⟩ := ih R1 h1 low1 (by omega) (F1 x pr).1 ((F1 x pr).2.1 up) (by omega)
@@ -135,7 +135,7 @@ theorem cpu_regs {a b c d : Nat} (h : a < 2 ^ 64 ∧ b < 2 ^ 64 ∧ c < 2 ^ 64 �
 /-- **The program `x` puts numbers into its registers and calls the kernel**, but not for its end, or to read a character: `trap` runs once, in the state `m`, with these registers, and the next program finds what it leaves, `m'` -/
 theorem Begun.calls_with (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (h : t.x.p.prog.isSome) {x : Nat} (w : Who u t.x.p x) (a b c d : Nat) (hr : a < 2 ^ 64 ∧ b < 2 ^ 64 ∧ c < 2 ^ 64 ∧ d < 2 ^ 64) (n6 : a ≠ 6) (n8 : a ≠ 8) (big : n + 1 < 2 ^ 64) :
     ∃ n' t' m m', RunsT u t0 (n + n') t' ∧ n' ≤ 1 ∧ t'.x.p.prog.isSome ∧ t'.x.p.ip.toNat < 2 ^ 47 ∧ Seen X img u { t.x.p with st := { t.x.p.st with g := regs a b c d }, ip := 0, prog := some 514 } m ∧ Trap.Running 0 m x ∧ m.r 16 < 2 ^ 47 ∧ (∀ i, i < 16 → m.r i = Trap.regs4 a b c d i) ∧
-      Trap.Step 0 m (.trap 0) m' ∧ Seen X img u t'.x.p m' ∧ (∀ y, live 0 m.h y → live 0 m'.h y ∧ (a ≠ 10 → Trap.awake 0 m y → Trap.awake 0 m' y) ∧ ∀ va v, Trap.sees 0 m y va .exec = some v → Trap.sees 0 m' y va .exec = some v) := by
+      Trap.Step 0 m (.trap 0) m' ∧ Seen X img u t'.x.p m' ∧ (∀ y, live 0 m.h y → live 0 m'.h y ∧ (a ≠ 10 → Trap.awake 0 m y → Trap.awake 0 m' y) ∧ (∀ va v, Trap.sees 0 m y va .exec = some v → Trap.sees 0 m' y va .exec = some v) ∧ (a ≠ 14 → Trap.keeper 0 m'.h y = Trap.keeper 0 m.h y)) := by
   obtain ⟨t1, g, e1⟩ := computes h (regs a b c d) 0
   have R1 := runsT_prog R h g
   have h1 : t1.x.p.prog.isSome := by rw [e1]; rfl
@@ -151,11 +151,11 @@ theorem Begun.calls_with (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (
   have lm : m.r 16 < 2 ^ 47 := by rw [← S.shown.cpu (by decide)]; exact low
   have nq : ∀ y, ¬ Trap.Quits 0 y m (.trap 0) := fun y ⟨_, w, e, E⟩ => Trap.goes_on lm (show m.r 0 ≠ 6 by rw [rg 0 (by decide)]; exact n6) ((show w = 0 by injection e with e; exact e.symm) ▸ E)
   rw [e1] at S
-  refine ⟨n', t', m, m', Q.runs (runsT_prog R1 I.prog I.1), le, h', low', S, (S.shown.runs x).1 (e1 ▸ w1), lm, rg, st, S', fun y l => ⟨(Trap.ends_itself S.reached l st (nq y)).1, fun n10 w => ?_, fun va v s => (Trap.text_stays S.reached (.cons st (nq y) .nil) l s).2.2⟩⟩
+  refine ⟨n', t', m, m', Q.runs (runsT_prog R1 I.prog I.1), le, h', low', S, (S.shown.runs x).1 (e1 ▸ w1), lm, rg, st, S', fun y l => ⟨(Trap.ends_itself S.reached l st (nq y)).1, fun n10 w => ?_, fun va v s => (Trap.text_stays S.reached (.cons st (nq y) .nil) l s).2.2, fun n14 => (Trap.keeper_step S.reached l st (nq y)).2 fun _ h => n14 ((rg 0 (by decide)).symm.trans h.2.2.1)⟩⟩
   exact Trap.sleeps_itself S.reached l w st (nq y) fun h => n10 ((rg 0 (by decide)).symm.trans h.2.2.1)
 omit [End] in
 /-- putting numbers into registers changes nothing else -/
-theorem same_regs {g : Reg → Word} {ip : Word} {f : Option Word} : Same u b { b with st := { b.st with g := g }, ip := ip, prog := f } := fun x pr => ⟨pr, id, fun _ _ => rfl, rfl, rfl, rfl, fun _ _ => rfl⟩
+theorem same_regs {g : Reg → Word} {ip : Word} {f : Option Word} : Same u b { b with st := { b.st with g := g }, ip := ip, prog := f } := fun x pr => ⟨pr, id, fun _ _ => rfl, rfl, rfl, rfl, fun _ _ => rfl, rfl⟩
 omit [End] in
 theorem Same.regs {b1 : Proc} (F : Same u b b1) (g : Reg → Word) (ip : Word) (f : Option Word) : Same u b { b1 with st := { b1.st with g := g }, ip := ip, prog := f } := F.trans same_regs
 
@@ -197,7 +197,7 @@ omit [End] in
 theorem dist_lt (c x : Nat) : Trap.dist c x ≤ 15 := by unfold Trap.dist; omega
 /-- **A state with all the hypotheses of `Serves.mail_comes`**: the program `q` runs and is about to send one word, the first one of the image, to the process `c`, which has opened a window for it -/
 theorem Begun.message_ (Bg : Begun cf N img p X u y t0) : ∃ n t q c, RunsT u t0 n t ∧ n ≤ 60 ∧ t.x.p.prog.isSome ∧ Who u t.x.p q ∧ t.x.p.ip.toNat < 2 ^ 47 ∧ (t.x.p.st.g rax).toNat = 3 ∧ (t.x.p.st.g rdi).toNat = c ∧ (t.x.p.st.g rsi).toNat = 4194304 ∧ (t.x.p.st.g rdx).toNat = 1 ∧
-    c ≠ q ∧ Present u t.x.p c ∧ winAt u t.x.p c = 4096 ∧ winLen u t.x.p c = 1 ∧ sight u t.x.p q 4194304 = some (img 0) ∧ sight u t.x.p c 4096 = some 0 ∧ sight u t.x.p c 4096 .write ≠ none := by
+    c ≠ q ∧ Present u t.x.p c ∧ allowed u t.x.p c = 16 ∧ winAt u t.x.p c = 4096 ∧ winLen u t.x.p c = 1 ∧ sight u t.x.p q 4194304 = some (img 0) ∧ sight u t.x.p c 4096 = some 0 ∧ sight u t.x.p c 4096 .write ≠ none := by
   obtain ⟨n0, ta, q, R0, l0, h0, w0, up0, y0, only⟩ := Bg.first_
   -- the first program starts another one, with the page of its image
   obtain ⟨n1, tb, m1, m2, R1, l1, h1, low1, S1, r1, lw1, g1, st1, S2, k1⟩ := Bg.calls_with R0 h0 w0 0 0 4194304 0 (by decide) (by decide) (by decide) (by omega)
@@ -210,18 +210,20 @@ theorem Begun.message_ (Bg : Begun cf N img p X u y t0) : ∃ n t q c, RunsT u t
   obtain ⟨nl, lc, _, _, v, _, vw⟩ := Trap.call_starts S1.reached r1 lw1 st1 a0 lt
   have ne : Trap.reg 0 m2 q 0 ≠ q := fun e => nl (by rw [e]; exact r1.1)
   have wc := Trap.born_awake S1.reached nl st1 lc
-  obtain ⟨lq, uq, tq⟩ := k1 q r1.1
+  have kc := Trap.born_all S1.reached nl st1 lc
+  obtain ⟨lq, uq, tq, _⟩ := k1 q r1.1
   have uq := uq (by decide) ((S1.up r1.1.1).1 up0)
   have tq := tq _ _ y1
   rw [a5] at vw
-  generalize Trap.reg 0 m2 q 0 = c at lt few nl lc vw ne wc
+  generalize Trap.reg 0 m2 q 0 = c at lt few nl lc vw ne wc kc
   have o2 : Trap.sees 0 m2 c 4096 = none := by rw [vw, if_neg fun h => absurd h.1 (by decide)]
   have c2 : Trap.costs 0 m2 c 4096 ≤ 1 := Trap.costs_near S2.reached lc (va := 0) (a := .exec) (by decide) (by decide) (by rw [vw, if_pos ⟨rfl, nofun⟩]; nofun)
   -- the other one gets its turn, and asks for a page
   obtain ⟨n2, tc, R2, l2, h2, w2, F2⟩ := Bg.gets_turn 15 R1 h1 low1 (by omega) ((S2.shown.there c).2 lc) ((S2.up lt).2 wc) (dist_lt _ _)
   obtain ⟨n3, td, m3, m4, R3, l3, h3, low3, S3, r3, lw3, g3, st3, S4, k3⟩ := Bg.calls_with R2 h2 w2 1 4096 1 0 (by decide) (by decide) (by decide) (by omega)
   have F3 := F2.regs (regs 1 4096 1 0) 0 (some 514)
-  obtain ⟨_, _, b3, _, _, b6, b7⟩ := F3 c ((S2.shown.there c).2 lc)
+  obtain ⟨_, _, b3, _, _, b6, b7, b8⟩ := F3 c ((S2.shown.there c).2 lc)
+  rw [S3.shown.may_ lt, S2.shown.may_ lt, kc] at b8
   obtain ⟨q1, q2, q3, _⟩ := F3 q ((S2.shown.there q).2 lq)
   have o3 : Trap.sees 0 m3 c 4096 = none := by rw [← S3.shown.sees_ r3.1, b3, S2.shown.sees_ lc, o2]
   have f3 : Trap.frames 0 m3.h c + Trap.costs 0 m3 c 4096 ≤ 12 := by
@@ -237,18 +239,20 @@ theorem Begun.message_ (Bg : Begun cf N img p X u y t0) : ∃ n t q c, RunsT u t
   rw [a5, a4] at V4
   have z4 : Trap.sees 0 m4 c 4096 = some 0 := by rw [V4, if_pos rfl, if_neg (by decide)]
   have w4 : Trap.sees 0 m4 c 4096 .write ≠ none := by rw [V4, if_pos rfl, if_neg (by decide)]; nofun
-  obtain ⟨lc, uc, _⟩ := k3 c r3.1
+  obtain ⟨lc, uc, _, kc⟩ := k3 c r3.1
+  have kc := (kc (by decide)).trans b8
   have uc := uc (by decide) (Trap.runs_awake S3.reached r3)
   have hq := lq.1
   have lq3 := (S3.shown.there q).1 q1
-  obtain ⟨lq, uq', tq'⟩ := k3 q lq3
+  obtain ⟨lq, uq', tq', _⟩ := k3 q lq3
   have uq := uq' (by decide) ((S3.up hq).1 (q2 ((S2.up hq).2 uq)))
   have tq := tq' 4194304 (img 0) (by rw [← S3.shown.sees_ lq3, q3, S2.shown.sees_ (by assumption)]; exact tq)
   -- it gets its turn again, and opens a window in this page
   obtain ⟨n4, te, R4, l4, h4, w4', F4⟩ := Bg.gets_turn 15 R3 h3 low3 (by omega) ((S4.shown.there c).2 lc) ((S4.up lt).2 uc) (dist_lt _ _)
   obtain ⟨n5, tf, m5, m6, R5, l5, h5, low5, S5, r5, lw5, g5, st5, S6, k5⟩ := Bg.calls_with R4 h4 w4' 2 4096 1 0 (by decide) (by decide) (by decide) (by omega)
   have F5 := F4.regs (regs 2 4096 1 0) 0 (some 514)
-  obtain ⟨_, _, b3, _⟩ := F5 c ((S4.shown.there c).2 lc)
+  obtain ⟨_, _, b3, _, _, _, _, b8⟩ := F5 c ((S4.shown.there c).2 lc)
+  rw [S5.shown.may_ lt, S4.shown.may_ lt, kc] at b8
   obtain ⟨q1, q2, q3, _⟩ := F5 q ((S4.shown.there q).2 lq)
   have a0 : m5.r 0 = 2 := g5 0 (by decide)
   have a5 : m5.r 5 = 4096 := g5 5 (by decide)
@@ -259,8 +263,9 @@ theorem Begun.message_ (Bg : Begun cf N img p X u y t0) : ∃ n t q c, RunsT u t
   have z6 : Trap.sees 0 m6 c 4096 = some 0 := by rw [c4, ← S5.shown.sees_ r5.1, b3, S4.shown.sees_ lc, z4]
   have w6 : Trap.sees 0 m6 c 4096 .write ≠ none := by rw [c4, ← S5.shown.sees_ r5.1, b3, S4.shown.sees_ lc]; exact w4
   have lc6 := (k5 c r5.1).1
+  have kc := ((k5 c r5.1).2.2.2 (by decide)).trans b8
   have lq5 := (S5.shown.there q).1 q1
-  obtain ⟨lq6, uq', tq'⟩ := k5 q lq5
+  obtain ⟨lq6, uq', tq', _⟩ := k5 q lq5
   have uq6 := uq' (by decide) ((S5.up hq).1 (q2 ((S4.up hq).2 uq)))
   have tq6 := tq' 4194304 (img 0) (by rw [← S5.shown.sees_ lq5, q3, S4.shown.sees_ lq]; exact tq)
   -- the first one gets its turn, and is about to send
@@ -268,10 +273,10 @@ theorem Begun.message_ (Bg : Begun cf N img p X u y t0) : ∃ n t q c, RunsT u t
   have hr : 3 < 2 ^ 64 ∧ c < 2 ^ 64 ∧ 4194304 < 2 ^ 64 ∧ 1 < 2 ^ 64 := ⟨by decide, by omega, by decide, by decide⟩
   obtain ⟨th, g, eh⟩ := computes h6 (regs 3 c 4194304 1) 0
   have F7 : Same u tf.x.p th.x.p := by rw [eh]; exact F6.regs _ _ _
-  obtain ⟨d1, _, d3, d4, d5, _⟩ := F7 c ((S6.shown.there c).2 lc6)
+  obtain ⟨d1, _, d3, d4, d5, _, _, d8⟩ := F7 c ((S6.shown.there c).2 lc6)
   obtain ⟨_, _, e3, _⟩ := F7 q ((S6.shown.there q).2 lq6)
   refine ⟨_, th, q, c, runsT_prog R6 h6 g, by omega, by rw [eh]; rfl, by rw [eh]; exact w6', by rw [eh]; show (0 : Word).toNat < _; decide, cpu_regs hr eh (i := 0) (by decide), cpu_regs hr eh (i := 5) (by decide), cpu_regs hr eh (i := 4) (by decide), cpu_regs hr eh (i := 3) (by decide),
-    ne, d1, d4.trans ((S6.shown.at_ lt).trans wa), d5.trans ((S6.shown.len lt).trans wl), ?_, ?_, ?_⟩
+    ne, d1, d8.trans ((S6.shown.may_ lt).trans kc), d4.trans ((S6.shown.at_ lt).trans wa), d5.trans ((S6.shown.len lt).trans wl), ?_, ?_, ?_⟩
   · rw [e3, S6.shown.sees_ lq6]; exact X86.exec_read tq6
   · rw [d3, S6.shown.sees_ lc6, z6]
   · rw [d3, S6.shown.sees_ lc6]; exact w6
@@ -282,9 +287,9 @@ def Arrives (img : Nat → Nat) (u : ULay) (t0 : TFull) : Prop := ∃ n t q c n'
     ∀ M, Uses t'.old M → finds M (now t'.x.p) (root t'.x.p) 4096 .read = some (img 0)
 /-- **It does**: from the first instruction of compiled code on there is such a run -/
 theorem Begun.word_arrives (Bg : Begun cf N img p X u y t0) : Arrives img u t0 := by
-  obtain ⟨n, t, q, c, R, le, h, w, low, r0, r5, r4, r3, ne, pr, wa, wl, y, z, wr⟩ := Bg.message_
+  obtain ⟨n, t, q, c, R, le, h, w, low, r0, r5, r4, r3, ne, pr, ad, wa, wl, y, z, wr⟩ := Bg.message_
   have one : ∀ i, i < (t.x.p.st.g rdx).toNat → i = 0 := fun i hi => by omega
-  obtain ⟨n', k', t', P, le', h', w', f⟩ := Bg.serves.mail_comes Bg.comes R h w low r0 r5 ne pr (by omega) (by omega) (by omega) (by omega)
+  obtain ⟨n', k', t', P, le', h', w', f⟩ := Bg.serves.mail_comes Bg.comes R h w low r0 r5 ne pr (.inl ad) (by omega) (by omega) (by omega) (by omega)
     (fun i hi => by rw [one i hi, r4, y]; nofun) (fun i hi => by rw [one i hi, wa]; exact wr) (by omega)
   refine ⟨n, t, q, c, n', k', t', R, h, w, r0, r5, r4, r3, ne, pr, z, P, by omega, h', w', fun M U => ?_⟩
   have := f 0 (by omega) M U

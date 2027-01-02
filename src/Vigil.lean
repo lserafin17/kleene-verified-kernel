@@ -119,6 +119,8 @@ inductive Vigil (p : Nat → Prog) (S0 : View) (T : Task) (X : Guest) (up note :
 /-- **A process that is such a program**, with its bytes, and its window closed -/
 structure Ward (kn : Nat → Bool) (p : Nat → Prog) (S0 : View) (T : Task) (X : Guest) (up note : Prop) (held b n : Nat) : Prop where
   k : kn X.k = true
+  /-- everybody may use its window: it never asks for anything else (service 14) -/
+  all : T.only = 16
   who : T.sender = X.by_
   few : X.by_ ≤ 16
   part : X.whole = false
@@ -128,7 +130,7 @@ structure Ward (kn : Nat → Bool) (p : Nat → Prog) (S0 : View) (T : Task) (X 
   vigil : Vigil p S0 T X up note held b n
 variable {T T' : Task} {X : Guest} {u nt u' nt' : Prop} {h h' b b' n : Nat}
 theorem Ward.good (V : Ward kn p S0 T X u nt h b n) : Good kn p S0 T X := by
-  refine ⟨V.k, V.who, V.few, by unfold page; rw [V.part]; rfl, V.codes, ?_⟩
+  refine ⟨V.k, V.all, V.who, V.few, by unfold page; rw [V.part]; rfl, V.codes, ?_⟩
   cases V.vigil with
   | mail a R w => exact .mail V.shut a V.box R w
   | data a R w => exact .data V.shut a V.box R w
@@ -136,7 +138,7 @@ theorem Ward.good (V : Ward kn p S0 T X u nt h b n) : Good kn p S0 T X := by
   | doze R w => exact .run V.shut V.box R (w.imp fun _ h => .here h.1)
 /-- **What others do**: they can't put it to sleep or take its frames, and a new bit wakes it, or is noted -/
 theorem Ward.still (V : Ward kn p S0 T X u nt h b n) (hu : u → u') (hn : nt → nt') (hh : h' ≤ h) (bell : b' ≠ b → u' ∧ (u → nt')) : Ward kn p S0 T X u' nt' h' b' n := by
-  refine ⟨V.k, V.who, V.few, V.part, V.codes, V.shut, V.box, ?_⟩
+  refine ⟨V.k, V.all, V.who, V.few, V.part, V.codes, V.shut, V.box, ?_⟩
   cases V.vigil with
   | mail a R w up l => exact .mail a R w (hu up) (by omega)
   | data a R w up l => exact .data a R w (hu up) (by omega)
@@ -166,7 +168,7 @@ theorem Ward.lag (V : Ward kn p S0 T X u nt h b n) : n ≤ 2 ∧ (n ≠ 0 → X.
 /-- **At its first moment**: a process that begins with its page, awake, with at most 5 frames -/
 theorem Ward.first (Y : Stock kn p) {j : Nat} (k : kn j = true) {m : Nat → BitVec 8} (e : ∀ i x, (p j).l[i]? = some x → (m i).toNat = x) (up : u) (l : h ≤ 5) : Ward kn p S0 (child base m) (fresh j false) u nt h b 2 := by
   have G := Good.born (S0 := S0) Y k e
-  refine ⟨G.k, G.who, G.few, rfl, G.codes, rfl, rfl, ?_⟩
+  refine ⟨G.k, G.all, G.who, G.few, rfl, G.codes, rfl, rfl, ?_⟩
   exact .mail rfl ⟨rfl, rfl, rfl⟩ (.one (cl (Y.dressed k) 0 rfl) fun _ => ⟨_, rfl, (loops (Y.dressed k)).1.into (by decide) trivial⟩) up l
 end
 
@@ -216,7 +218,7 @@ theorem Ward.op (Y : Stock kn p) (ro : ∀ a, S0.wr a = false) (t : a.net q = so
   have go_ : ∀ {st : St} {ip : Word}, (Rts T.v (org S0 X) ∨ Rts T.v (P1 (org S0 X)) ∨ Rts T.v (P2 (org S0 X))) → (∀ a, T.v.wr a = false → st.mem a = T.v.st.mem a) → Codes kn p X { T.v with st := st, ip := ip } :=
     fun R k => Codes.keep Y V.k V.codes fun a l => ⟨rfl, k a (page_ro ro R l)⟩
   have mk : ∀ {st : St} {ip : Word}, Codes kn p X { T.v with st := st, ip := ip } → Vigil p S0 { T with v := { T.v with st := st, ip := ip } } X (b.up q) (b.note q) (b.held q) (b.who q) n → Ward kn p S0 { T with v := { T.v with st := st, ip := ip } } X (b.up q) (b.note q) (b.held q) (b.who q) n :=
-    fun c v => ⟨V.k, V.who, V.few, V.part, c, V.shut, V.box, v⟩
+    fun c v => ⟨V.k, V.all, V.who, V.few, V.part, c, V.shut, V.box, v⟩
   cases V.vigil with
   | mail A0 R w _ l =>
     rcases way_opn t C0 w g with h | ⟨_, _, st, ip, e, k, w2⟩
@@ -261,8 +263,8 @@ theorem Ward.calls (Y : Stock kn p) (only : ∀ {k}, kn k = true → Bellboy (p 
       ∃ i o C' T' X' n', NStep kn (Poss p) C a.who q i o C' b.who ∧ Matches kn p S0 b.net C' ∧ b.net q = some T' ∧ C' q = some (.known X') ∧ X'.k = X.k ∧ Ward kn p S0 T' X' (b.up q) (b.note q) (b.held q) (b.who q) n' ∧
         (X' = X ∧ b.who q = a.who q ∧ n = n' + 1 ∨ X' = X ∧ a.who q = 0 ∧ (∃ z, (p X.k).B X.A (z, W Fn.hear.adr)) ∨ n = 0 ∧ n' = 0 ∧ ∃ c, X'.A = X.A ++ [c] ∧ (c.fn = .hear ∧ c.r = a.who q ∨ c.fn ≠ .hear ∧ ∀ i, (a.who q).testBit i = true → (b.who q).testBit i = true)) :=
     fun {T' n'} e w V' k => ⟨[], [], C.set q (some (.known X)), T', X, n', ⟨.own c .stay, by rw [w]; exact .other c set_same (.inl rfl)⟩, by rw [e]; exact m.put (.known V'.good), by rw [e]; exact put_same, set_same, rfl, V', k.elim (fun k => .inl ⟨rfl, by rw [w], k⟩) fun k => .inr (.inl ⟨rfl, k⟩)⟩
-  have mk : ∀ {v : View} {n'}, Codes kn p X v → Vigil p S0 ⟨v, T.at_, T.len⟩ X (b.up q) (b.note q) (b.held q) (b.who q) n' → Ward kn p S0 ⟨v, T.at_, T.len⟩ X (b.up q) (b.note q) (b.held q) (b.who q) n' :=
-    fun c v => ⟨V.k, V.who, V.few, V.part, c, V.shut, V.box, v⟩
+  have mk : ∀ {v : View} {n'}, Codes kn p X v → Vigil p S0 ⟨v, T.at_, T.len, T.only⟩ X (b.up q) (b.note q) (b.held q) (b.who q) n' → Ward kn p S0 ⟨v, T.at_, T.len, T.only⟩ X (b.up q) (b.note q) (b.held q) (b.who q) n' :=
+    fun c v => ⟨V.k, V.all, V.who, V.few, V.part, c, V.shut, V.box, v⟩
   cases V.vigil with
   | mail A0 R w up l =>
     have h := Piped.On.at_call C0 cs w
@@ -314,8 +316,8 @@ theorem Ward.calls (Y : Stock kn p) (only : ∀ {k}, kn k = true → Bellboy (p 
     obtain ⟨⟨y, f, B1, r8, Nr, h⟩, n10⟩ := Piped.On.at_call C0 cs w
     dsimp only at n10 Nr
     have ri := rich H R
-    have did : ∀ {v : View} {c : Call}, Rts v (P2 (org S0 X)) → Codes kn p X v → On (p X.k).l (Asks (p X.k).rd (p X.k).B (X.A ++ [c])) v → b.up q → Ward kn p S0 ⟨v, T.at_, T.len⟩ (X.did c) (b.up q) (b.note q) (b.held q) (b.who q) 0 :=
-      fun R C w u => ⟨V.k, V.who, V.few, V.part, C, V.shut, rfl, .run R w (.inl u)⟩
+    have did : ∀ {v : View} {c : Call}, Rts v (P2 (org S0 X)) → Codes kn p X v → On (p X.k).l (Asks (p X.k).rd (p X.k).B (X.A ++ [c])) v → b.up q → Ward kn p S0 ⟨v, T.at_, T.len, T.only⟩ (X.did c) (b.up q) (b.note q) (b.held q) (b.who q) 0 :=
+      fun R C w u => ⟨V.k, V.all, V.who, V.few, V.part, C, V.shut, rfl, .run R w (.inl u)⟩
     have st : ∀ {v : View} {c : Call}, On (p X.k).l (Asks (p X.k).rd (p X.k).B (X.A ++ [c])) v → Poss p X.k (X.A ++ [c]) := fun w => has_state (w.imp fun _ h => .here h.1)
     rcases O B1 with rfl | rfl | rfl
     · -- it writes
@@ -340,7 +342,7 @@ theorem Ward.calls (Y : Stock kn p) (only : ∀ {k}, kn k = true → Bellboy (p 
       cases hd with
       | @knocks T1 R1 t' _ _ to e =>
         cases t.symm.trans t'
-        have e : b.net = a.net.put q (some ⟨T.v.back (W 0), T.at_, T.len⟩) := e
+        have e : b.net = a.net.put q (some ⟨T.v.back (W 0), T.at_, T.len, T.only⟩) := e
         refine ⟨_, _, _, _, _, 0, ⟨.own c (.knocks V.box (low_lt (y.g 5)) (.inl rfl) (st (w' 0 (.inl rfl)))), ?_⟩, by rw [e]; exact m.put (.known (V' 0 (.inl rfl)).good), by rw [e]; exact put_same, set_same, rfl, V' 0 (.inl rfl), .inr (.inr ⟨rfl, rfl, _, rfl, .inr ⟨by nofun, fun i h => ?_⟩⟩)⟩
         · rw [hb, a5]; rw [a5] at to
           exact .knocks c (fun h => by rw [h, to] at it; cases it) rfl
@@ -350,7 +352,7 @@ theorem Ward.calls (Y : Stock kn p) (only : ∀ {k}, kn k = true → Bellboy (p 
           · exact h
       | @knocks_not T1 t' _ _ to e =>
         cases t.symm.trans t'
-        have e : b.net = a.net.put q (some ⟨T.v.back (W 4), T.at_, T.len⟩) := e
+        have e : b.net = a.net.put q (some ⟨T.v.back (W 4), T.at_, T.len, T.only⟩) := e
         refine ⟨_, _, _, _, _, 0, ⟨.own c (.knocks V.box (low_lt (y.g 5)) (.inr rfl) (st (w' 4 (.inr rfl)))), ?_⟩, by rw [e]; exact m.put (.known (V' 4 (.inr rfl)).good), by rw [e]; exact put_same, set_same, rfl, V' 4 (.inr rfl), .inr (.inr ⟨rfl, rfl, _, rfl, .inr ⟨by nofun, fun i h => by rw [hb]; exact h⟩⟩)⟩
         rw [a5] at to; rw [hb]
         refine .knocks_not c ?_ rfl
@@ -369,7 +371,7 @@ theorem Ward.calls (Y : Stock kn p) (only : ∀ {k}, kn k = true → Bellboy (p 
       cases hd with
       | @asks T1 t' _ _ e =>
         cases t.symm.trans t'
-        have e : b.net = a.net.put q (some ⟨T.v.back (W (a.who q)), T.at_, T.len⟩) := e
+        have e : b.net = a.net.put q (some ⟨T.v.back (W (a.who q)), T.at_, T.len, T.only⟩) := e
         have bq : b.who q = 0 := by rw [hb]; exact note_same
         by_cases n0 : a.who q = 0
         · rw [n0] at e

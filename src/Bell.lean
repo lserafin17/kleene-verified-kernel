@@ -118,9 +118,9 @@ def CallAt (l : List Nat) (y : St × Word) : Prop := ∃ k, y.2 = W (base + k) �
 /-- **The next call isn't the question for sleep**: on its way there, or there -/
 def Bright (l : List Nat) (v : View) : Prop := On l (NoNap (CallAt l)) v
 /-- **The process `q` is awake, or its next call isn't the question for sleep**.  That is always true of the first program, since it asks for a character after it has slept -/
-def Lit (l : List Nat) (q : Nat) (a : Moment) : Prop := ∀ v p n, a.net q = some ⟨v, p, n⟩ → a.up q ∨ Bright l v
+def Lit (l : List Nat) (q : Nat) (a : Moment) : Prop := ∀ v p n o, a.net q = some ⟨v, p, n, o⟩ → a.up q ∨ Bright l v
 /-- **The process `q` won't sleep before it has asked for a character**: it is awake; and the kernel has noted that something has happened, or its next call isn't the question for sleep -/
-def Alert (l : List Nat) (q : Nat) (a : Moment) : Prop := a.up q ∧ ∀ v p n, a.net q = some ⟨v, p, n⟩ → a.note q ∨ Bright l v
+def Alert (l : List Nat) (q : Nat) (a : Moment) : Prop := a.up q ∧ ∀ v p n o, a.net q = some ⟨v, p, n, o⟩ → a.note q ∨ Bright l v
 section
 variable {l1 l2 : List Nat} {rd1 wr1 rd2 wr2 : Word → Bool} {B1 B2 : List Ask → St × Word → Prop} {s0 : View} {q k : Nat} {v : View} {T : Task} {A : List Ask} {a b : Moment} {d : Deed} {R0 W0 : List Nat}
 theorem CallAt.calls {l : List Nat} (h : CallAt l (v.st, v.ip)) (C : Code v base l) : v.calls := by
@@ -142,8 +142,8 @@ theorem Pipe.bright_a {c : Nat} (w : On l1 (NoNap (AtA rd1 B1 c A)) v) : Bright 
   · exact ⟨56, ip, X.a.has _ _ (by decide +kernel), X.a.has _ _ (by decide +kernel)⟩
   · exact ⟨3699, ip, X.a.has _ _ (by decide +kernel), X.a.has _ _ (by decide +kernel)⟩, h.2⟩
 /-- **After each call but the question for a character the first program's next call isn't the question for sleep** -/
-theorem Pipe.after_call {o : Option Nat} {e : List Io} (F : First l1 l2 rd1 B1 s0 v o A) (C : Code v base l1) (tq : a.net q = some ⟨v, 0, 0⟩) (cs : v.calls) (g : Step a.net q e b.net) (peer : ∀ c, o = some c → c < 16 ∧ c ≠ q ∧ ∃ R, a.net c = some R) :
-    v.st.g 0 ≠ 6 ∧ (v.st.g 0 = 8 ∨ ∃ v', b.net q = some ⟨v', 0, 0⟩ ∧ Bright l1 v') := by
+theorem Pipe.after_call {o : Option Nat} {e : List Io} (F : First l1 l2 rd1 B1 s0 v o A) (C : Code v base l1) (tq : a.net q = some ⟨v, 0, 0, 16⟩) (cs : v.calls) (g : Step a.net q e b.net) (peer : ∀ c, o = some c → c < 16 ∧ c ≠ q ∧ ∃ R, a.net c = some R) :
+    v.st.g 0 ≠ 6 ∧ (v.st.g 0 = 8 ∨ ∃ v', b.net q = some ⟨v', 0, 0, 16⟩ ∧ Bright l1 v') := by
   cases F with
   | mail R w =>
     have h := On.at_call C cs w
@@ -199,14 +199,14 @@ theorem Pipe.after_call {o : Option Nat} {e : List Io} (F : First l1 l2 rd1 B1 s
         rw [if_pos (Classical.byContradiction fun f => r0 ((test0 r).2.1 (by simpa [St.get, View.back, St.put] using not_true f)))]
         exact to_send X.a (p2_rich X.ha R) b1 m ((Solo.Hosted.Near.set N 0 r (by decide)).fl _) g4 kd wo)
       obtain ⟨rfl, ⟨j, r, l1', ans, e⟩ | ⟨r, r0, e⟩⟩ := g.call3 tq cs g0 (R := T') (by show arg v 5 ≠ q; rw [a5]; exact ne) (by show a.net (arg v 5) = _; rw [a5]; exact to)
-      · refine ⟨v.back r, by rw [e, put_ne (by rw [show arg (Task.mk v 0 0).v 5 = c from a5]; exact Ne.symm ne)]; exact put_same, ?_⟩
+      · refine ⟨v.back r, by rw [e, put_ne (by rw [show arg (Task.mk v 0 0 16).v 5 = c from a5]; exact Ne.symm ne)]; exact put_same, ?_⟩
         rcases ans with ⟨rfl, _⟩ | ⟨r0, _⟩
         · exact X.bright_a (X.a6 R kd b1 m N ip)
         · exact again r r0
       · exact ⟨v.back r, by rw [e]; exact put_same, again r r0⟩
 omit X in
 /-- where the first program is, whether there are two or not -/
-theorem Tells.first (h : Tells l1 l2 rd1 rd2 B1 B2 s0 q R0 W0 a) : ∃ v o A, a.net q = some ⟨v, 0, 0⟩ ∧ Code v base l1 ∧ First l1 l2 rd1 B1 s0 v o A ∧ ∀ c, o = some c → c < 16 ∧ c ≠ q ∧ ∃ R, a.net c = some R := by
+theorem Tells.first (h : Tells l1 l2 rd1 rd2 B1 B2 s0 q R0 W0 a) : ∃ v o A, a.net q = some ⟨v, 0, 0, 16⟩ ∧ Code v base l1 ∧ First l1 l2 rd1 B1 s0 v o A ∧ ∀ c, o = some c → c < 16 ∧ c ≠ q ∧ ∃ R, a.net c = some R := by
   cases h with
   | @one v m h =>
     cases h with
@@ -222,8 +222,8 @@ theorem Tells.first (h : Tells l1 l2 rd1 rd2 B1 B2 s0 q R0 W0 a) : ∃ v o A, a.
 theorem Tells.lit {y : Nat} (h : Tells l1 l2 rd1 rd2 B1 B2 s0 q R0 W0 a) (c : Change y a b d) (i : Lit l1 q a) : Lit l1 q b := by
   obtain ⟨v, o, A, tq, C, F, pe⟩ := Tells.first h
   have hq : a.net q ≠ none := by rw [tq]; nofun
-  have l := i v 0 0 tq
-  intro v' p n tb
+  have l := i v 0 0 16 tq
+  intro v' p n o_ tb
   by_cases e : y = q
   · subst e
     cases c with
@@ -234,7 +234,7 @@ theorem Tells.lit {y : Nat} (h : Tells l1 l2 rd1 rd2 B1 B2 s0 q R0 W0 a) (c : Ch
       obtain ⟨n6, e8 | ⟨v2, e2, B⟩⟩ := X.after_call F C tq cs g pe
       · exact .inl (Mk.self n6 (by show v.st.g 0 ≠ 10; rw [e8]; decide)).1
       · cases tb.symm.trans e2; exact .inr B
-  · have same : b.net q = some ⟨v, 0, 0⟩ := by
+  · have same : b.net q = some ⟨v, 0, 0, 16⟩ := by
       cases c with
       | op _ _ _ g => exact g.spares e tq rfl
       | device _ e => rw [e]; exact tq
@@ -247,12 +247,12 @@ theorem Tells.lit {y : Nat} (h : Tells l1 l2 rd1 rd2 B1 B2 s0 q R0 W0 a) (c : Ch
     cases tb.symm.trans same
     exact l.imp up id
 /-- the next call of the process `q` isn't the question for sleep -/
-def _root_.Many.Moment.Wide (l : List Nat) (q : Nat) (a : Moment) : Prop := ∀ v p n, a.net q = some ⟨v, p, n⟩ → Bright l v
+def _root_.Many.Moment.Wide (l : List Nat) (q : Nat) (a : Moment) : Prop := ∀ v p n o, a.net q = some ⟨v, p, n, o⟩ → Bright l v
 /-- this is so until that call -/
 theorem Tells.wide (S : Starts l1 l2 s0) {y : Nat} (h : Tells l1 l2 rd1 rd2 B1 B2 s0 q R0 W0 a) (c : Change y a b d) (i : a.Wide l1 q) (no : y = q → d ≠ .call) : b.Wide l1 q := by
   obtain ⟨v, o, A, tq, C, F, pe⟩ := Tells.first h
-  have B := i v 0 0 tq
-  intro v' p n tb
+  have B := i v 0 0 16 tq
+  intro v' p n o_ tb
   by_cases e : y = q
   · subst e
     cases c with
@@ -261,11 +261,11 @@ theorem Tells.wide (S : Starts l1 l2 s0) {y : Nat} (h : Tells l1 l2 rd1 rd2 B1 B
       have ro : ∀ j, j < l1.length → v.wr (W (base + j)) = false := fun j hj => code_ro X.a.len S.ro (by cases F with | mail R => exact .inl R | child R => exact .inr (.inl R) | data R => exact .inr (.inl R) | run R => exact .inr (.inr R)) hj
       rcases way_op tq C ro B g with h | ⟨_, st, ip, e, C', w'⟩
       · exact absurd (h.1.calls C) nc
-      · have : b.net y = some ⟨{ v with st := st, ip := ip }, 0, 0⟩ := by rw [e]; exact put_same
+      · have : b.net y = some ⟨{ v with st := st, ip := ip }, 0, 0, 16⟩ := by rw [e]; exact put_same
         cases tb.symm.trans this; exact w'
     | device u e h1 h2 => rw [e] at tb; cases tq.symm.trans tb; exact B
     | call => exact absurd rfl (no rfl)
-  · have same : b.net q = some ⟨v, 0, 0⟩ := by
+  · have same : b.net q = some ⟨v, 0, 0, 16⟩ := by
       cases c with
       | op _ _ _ g => exact g.spares e tq rfl
       | device _ e => rw [e]; exact tq
@@ -276,23 +276,23 @@ theorem Tells.alert (S : Starts l1 l2 s0) {y : Nat} (h : Tells l1 l2 rd1 rd2 B1 
   obtain ⟨v, o, A, tq, C, F, pe⟩ := Tells.first h
   have hq : a.net q ≠ none := by rw [tq]; nofun
   obtain ⟨up, l⟩ := i
-  have l := l v 0 0 tq
+  have l := l v 0 0 16 tq
   by_cases e : y = q
   · subst e
     cases c with
     | @op T' u t' nc g h1 h2 w =>
-      refine ⟨h1 y hq u, fun v' p n tb => l.imp (h2 y hq).1 fun B => ?_⟩
-      exact Tells.wide X S h (.op u t' nc g h1 h2 w) (fun v2 p2 n2 t2 => by cases tq.symm.trans t2; exact B) (fun _ => nofun) v' p n tb
-    | device u e h1 h2 => exact ⟨h1 y hq u, fun v' p n tb => by rw [e] at tb; cases tq.symm.trans tb; exact l.imp (h2 y hq).1 id⟩
+      refine ⟨h1 y hq u, fun v' p n o_ tb => l.imp (h2 y hq).1 fun B => ?_⟩
+      exact Tells.wide X S h (.op u t' nc g h1 h2 w) (fun v2 p2 n2 _ t2 => by cases tq.symm.trans t2; exact B) (fun _ => nofun) v' p n o_ tb
+    | device u e h1 h2 => exact ⟨h1 y hq u, fun v' p n o_ tb => by rw [e] at tb; cases tq.symm.trans tb; exact l.imp (h2 y hq).1 id⟩
     | @call T' e u t' cs g w Mk =>
       cases tq.symm.trans t'
       obtain ⟨n6, e8 | ⟨v2, e2, B⟩⟩ := X.after_call F C tq cs g pe
       · exact absurd e8 (no rfl rfl _ tq)
-      refine ⟨?_, fun v' p n tb => by cases tb.symm.trans e2; exact .inr B⟩
+      refine ⟨?_, fun v' p n o_ tb => by cases tb.symm.trans e2; exact .inr B⟩
       by_cases ten : v.st.g 0 = 10
       · exact Mk.nap ten (l.resolve_right fun B => B.at_call C cs ten)
       · exact (Mk.self n6 ten).1
-  · have same : b.net q = some ⟨v, 0, 0⟩ := by
+  · have same : b.net q = some ⟨v, 0, 0, 16⟩ := by
       cases c with
       | op _ _ _ g => exact g.spares e tq rfl
       | device _ e => rw [e]; exact tq
@@ -302,13 +302,13 @@ theorem Tells.alert (S : Starts l1 l2 s0) {y : Nat} (h : Tells l1 l2 rd1 rd2 B1 
       | op _ _ _ _ h1 h2 => exact ⟨h1 q hq, (h2 q hq).1⟩
       | device _ _ h1 h2 => exact ⟨h1 q hq, (h2 q hq).1⟩
       | call _ _ _ _ _ Mk => exact Mk.others q (Ne.symm e) hq
-    exact ⟨un.1 up, fun v' p n tb => by cases tb.symm.trans same; exact l.imp un.2 id⟩
+    exact ⟨un.1 up, fun v' p n o_ tb => by cases tb.symm.trans same; exact l.imp un.2 id⟩
 omit X in
 /-- as long as it is alert, somebody is awake after each turn -/
 theorem Tells.goes {y : Nat} (h : Tells l1 l2 rd1 rd2 B1 B2 s0 q R0 W0 a) (i : Alert l1 q a) (r : ∃ T, a.net y = some T ∧ (d = .call → T.v.calls)) : Goes y a d := by
   obtain ⟨v, o, A, tq, C, F, pe⟩ := Tells.first h
   obtain ⟨up, l⟩ := i
-  have l := l v 0 0 tq
+  have l := l v 0 0 16 tq
   by_cases e : y = q
   · subst e
     by_cases c : d = .call
@@ -341,20 +341,20 @@ theorem Tells.rests (Y1 : Says F1 B1) (Y2 : Says F2 B2) (h : Tells l1 l2 rd1 rd2
     split at t0
     · cases t0
       cases h with
-      | mail _ _ C _ w => rw [show (Task.mk v 0 0).v.st.g 0 = 1 from (On.at_call C cs w).2.1] at g0; exact absurd g0 (by decide)
-      | child _ _ C _ w => rw [show (Task.mk v 0 0).v.st.g 0 = 0 from (On.at_call C cs w).2.1] at g0; exact absurd g0 (by decide)
+      | mail _ _ C _ w => rw [show (Task.mk v 0 0 16).v.st.g 0 = 1 from (On.at_call C cs w).2.1] at g0; exact absurd g0 (by decide)
+      | child _ _ C _ w => rw [show (Task.mk v 0 0 16).v.st.g 0 = 0 from (On.at_call C cs w).2.1] at g0; exact absurd g0 (by decide)
     · cases t0
   | @two k v T A1 A2 x m n ne lt f =>
-    have tq : a.net q = some ⟨v, 0, 0⟩ := by rw [f.net]; exact pair_q
+    have tq : a.net q = some ⟨v, 0, 0, 16⟩ := by rw [f.net]; exact pair_q
     have tk : a.net k = some T := by rw [f.net]; exact pair_c ne
-    have f' : Two l1 l2 rd1 rd2 B1 B2 s0 q k (gots A1) R0 W0 v T A1 A2 x m n a := ⟨f.net, f.pre1, f.code, f.pre2, f.pass, f.reads, f.writes, List.prefix_rfl⟩
+    have f' : Two l1 l2 rd1 rd2 B1 B2 s0 q k (gots A1) R0 W0 v T A1 A2 x m n a := ⟨f.net, f.pre1, f.code, f.pre2, f.pass, f.reads, f.writes, List.prefix_rfl, f.all⟩
     have fin : (∃ z, B1 A1 (z, W getA)) → T.len = 1 → ∃ i, read a.wire = R0 ++ i ∧ Out F1 F2 i W0 a := fun ⟨z, b⟩ o => ⟨_, f.reads, f'.out_open Y1 Y2 o (by rw [Y1.whole b]; exact Nat.le_refl _)⟩
     by_cases e : y = q
     · subst e
       cases tq.symm.trans t0
       have o : T.len = 1 := (f.pre2.len.resolve_left fun h => no k ne (by rw [tk]; nofun) (f.pre2.up h.1)).1
       cases f.pre1 with
-      | data C _ w => rw [show (Task.mk v 0 0).v.st.g 0 = 1 from (On.at_call C cs w).2.1] at g0; exact absurd g0 (by decide)
+      | data C _ w => rw [show (Task.mk v 0 0 16).v.st.g 0 = 1 from (On.at_call C cs w).2.1] at g0; exact absurd g0 (by decide)
       | run F =>
         rcases (F.on.at_call F.code cs).2 with ⟨z, b, _⟩ | ⟨_, _, _, _, _, g3, _⟩
         · exact fin ⟨z, b⟩ o
@@ -384,7 +384,7 @@ inductive Last (l1 l2 : List Nat) (rd1 rd2 : Word → Bool) (B1 B2 : List Ask �
   | two {k : Nat} {v : View} {T : Task} {A1 A2 : List Ask} {x : List Nat} {m n : Nat} : k ≠ q → k < 16 → Two l1 l2 rd1 rd2 B1 B2 s0 q k r R0 W0 v T A1 A2 x m n a → gots A1 = r → (F1 r).length ≤ (puts A1).length → (m = 1 ∧ 3 ≤ c ∨ m = 0 ∧ (2 ≤ c ∨ 1 ≤ c ∧ a.Wide l1 q)) →
       Last l1 l2 rd1 rd2 B1 B2 s0 q F1 r R0 W0 c a
 omit X in
-theorem Two.tells {T : Task} {A1 A2 : List Ask} {x : List Nat} {m n : Nat} (f : Two l1 l2 rd1 rd2 B1 B2 s0 q k r R0 W0 v T A1 A2 x m n a) (ne : k ≠ q) (lt : k < 16) : Tells l1 l2 rd1 rd2 B1 B2 s0 q R0 W0 a := .two ne lt ⟨f.net, f.pre1, f.code, f.pre2, f.pass, f.reads, f.writes, List.nil_prefix⟩
+theorem Two.tells {T : Task} {A1 A2 : List Ask} {x : List Nat} {m n : Nat} (f : Two l1 l2 rd1 rd2 B1 B2 s0 q k r R0 W0 v T A1 A2 x m n a) (ne : k ≠ q) (lt : k < 16) : Tells l1 l2 rd1 rd2 B1 B2 s0 q R0 W0 a := .two ne lt ⟨f.net, f.pre1, f.code, f.pre2, f.pass, f.reads, f.writes, List.nil_prefix, f.all⟩
 omit X in
 theorem Last.tells (h : Last l1 l2 rd1 rd2 B1 B2 s0 q F1 r R0 W0 c a) : Tells l1 l2 rd1 rd2 B1 B2 s0 q R0 W0 a := by
   cases h with
@@ -426,7 +426,7 @@ theorem Last.calls (S : Starts l1 l2 s0) (Ro : Room s0) (Y1 : Says F1 B1) (h : L
   have rr := h.reads
   have wide : b.Wide l1 q := by
     obtain ⟨v, o, A, tq, C, F, pe⟩ := Tells.first te
-    intro v' p n tb
+    intro v' p n o_ tb
     cases ch with
     | @call T' e u t' cs g w Mk =>
       cases tq.symm.trans t'
@@ -449,7 +449,7 @@ theorem Last.calls (S : Starts l1 l2 s0) (Ro : Room s0) (Y1 : Says F1 B1) (h : L
       · exact .inr ⟨by omega, wide⟩
       · -- it can only ask for a character, since there is nothing left to send
         exfalso
-        have tq : a.net q = some ⟨v, 0, 0⟩ := by rw [f.net]; exact pair_q
+        have tq : a.net q = some ⟨v, 0, 0, 16⟩ := by rw [f.net]; exact pair_q
         have p1 := f.pre1
         cases p1 with
         | run F =>
@@ -458,7 +458,7 @@ theorem Last.calls (S : Starts l1 l2 s0) (Ro : Room s0) (Y1 : Says F1 B1) (h : L
             cases tq.symm.trans t'
             obtain ⟨kd, ⟨_, _, _, _, ⟨_, g0⟩ | ⟨_, g0⟩⟩ | ⟨z, b1, mz, N, ip, _⟩⟩ := F.on.at_call F.code cs
             · exact n8 _ tq g0
-            · exact (w v 0 0 tq).at_call F.code cs g0
+            · exact (w v 0 0 16 tq).at_call F.code cs g0
             · obtain ⟨_, b'⟩ := has_a (X.a6 F.rts kd b1 mz N ip).weak
               have := (Y1.part b').length_le
               rw [puts_app, gots_app, List.length_append, show gots [Ask.put ((z.g 5).toNat % 2 ^ 32)] = [] from rfl, List.append_nil, e] at this
@@ -486,7 +486,7 @@ theorem Tells.far_of (Y1 : Says F1 B1) (Y2 : Says F2 B2) (h : Tells l1 l2 rd1 rd
       | data => decide
       | run F => cases F <;> decide
     have has : r <+: gots A1 := by rw [f.reads] at pr; exact (List.prefix_append_right_inj _).1 pr
-    exact ⟨puts A2, puts A1, f.writes, (f.pre2.has Y2).trans (Y2.mono p2), .two ne lt ⟨f.net, f.pre1, f.code, f.pre2, f.pass, f.reads, f.writes, has⟩ (by omega)⟩
+    exact ⟨puts A2, puts A1, f.writes, (f.pre2.has Y2).trans (Y2.mono p2), .two ne lt ⟨f.net, f.pre1, f.code, f.pre2, f.pass, f.reads, f.writes, has, f.all⟩ (by omega)⟩
 omit X in
 /-- when all that has been read is out, the first program has sent all: for that the second one has to write something for each character (`st`) -/
 theorem Tells.last (Y1 : Says F1 B1) (Y2 : Says F2 B2) (st : ∀ {u v}, u <+: v → (F2 v).length ≤ (F2 u).length → v.length ≤ u.length) (h : Tells l1 l2 rd1 rd2 B1 B2 s0 q R0 W0 a) (e : read a.wire = R0 ++ r) (o : Out F1 F2 r W0 a) :
@@ -503,7 +503,7 @@ theorem Tells.last (Y1 : Says F1 B1) (Y2 : Says F2 B2) (st : ∀ {u v}, u <+: v 
     have g : gots A1 = r := by rw [f.reads] at e; exact List.append_cancel_left e
     have m1 : m ≤ 1 := by cases f.pre1 <;> decide
     obtain rfl : w = puts A2 := by rw [f.writes] at ew; exact (List.append_cancel_left ew).symm
-    refine .two ne lt ⟨f.net, f.pre1, f.code, f.pre2, f.pass, f.reads, f.writes, by rw [g]; exact List.prefix_rfl⟩ g ?_ (by omega)
+    refine .two ne lt ⟨f.net, f.pre1, f.code, f.pre2, f.pass, f.reads, f.writes, by rw [g]; exact List.prefix_rfl, f.all⟩ g ?_ (by omega)
     have p2 : gots A2 <+: puts A1 := by rw [f.pass]; exact List.prefix_append _ _
     have a1 := f.pre1.has Y1
     rw [g] at a1
@@ -558,9 +558,9 @@ theorem Pipe.fetches (S : Starts l1 l2 s0) (Ro : Room s0) (Y1 : Says F1 B1) (Y2 
     cases ch with
     | device _ e _ _ wi =>
       obtain ⟨v, o, A, tq, _⟩ := Tells.first te
-      have tq1 : (s j1).net q = some ⟨v, 0, 0⟩ := by rw [e]; exact tq
+      have tq1 : (s j1).net q = some ⟨v, 0, 0, 16⟩ := by rw [e]; exact tq
       obtain ⟨b1, b2⟩ := Li.wakes ring N1 q (by rw [tq]; nofun) (by rw [tq1]; nofun)
-      exact ⟨te1, ⟨b1, fun v' p n tb => by cases tb.symm.trans tq1; exact (li v 0 0 tq).imp b2 id⟩, w0.trans (Li.typed (Nat.le_of_lt l1') (by omega)), by rw [wi]; exact un0⟩
+      exact ⟨te1, ⟨b1, fun v' p n o_ tb => by cases tb.symm.trans tq1; exact (li v 0 0 16 tq).imp b2 id⟩, w0.trans (Li.typed (Nat.le_of_lt l1') (by omega)), by rw [wi]; exact un0⟩
   -- the later one of this and `a`
   obtain ⟨i1, ai, ri, ti, A⟩ : ∃ i, a ≤ i ∧ (∃ x, run i x) ∧ t i ≤ B ∧ (After l1 l2 rd1 rd2 B1 B2 s0 q R0 W0 s ty wt i ∨ wt.length ≤ (read (s i).wire).length) := by
     by_cases h : a ≤ j1

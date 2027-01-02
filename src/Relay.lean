@@ -155,15 +155,15 @@ inductive K (T : Task) : Nat → List Nat → Prop
   | c74 {l} : Own T.v → Waits T l → T.v.st.g 0 = 10 → K T 74 l
   | c76 {l} : Own T.v → Waits T l → K T 76 l
 /-- two processes: `q` with the first program, whose window is always closed, and `c` -/
-def pair (q : Nat) (v : View) (c : Nat) (T : Task) : Net := fun x => if x = q then some ⟨v, 0, 0⟩ else if x = c then some T else none
+def pair (q : Nat) (v : View) (c : Nat) (T : Task) : Net := fun x => if x = q then some ⟨v, 0, 0, 16⟩ else if x = c then some T else none
 /-- **The invariant** -/
 inductive Inv (q : Nat) (es : List Io) : Net → Prop
   | one {v k} : Code v PB pb → (∀ j x, cb[j]? = some x → (v.st.mem (W (4198400 + j))).toNat = x) → v.ip = W (PB + k) → P v none k [] → read es = [] → written es = [] → Inv q es (alone q v)
   | two {v k c T n lp lc} : c ≠ q → Code v PB pb → v.ip = W (PB + k) → P v (some c) k lp → Code T.v CB cb → T.v.ip = W (CB + n) → K T n lc → read es = written es ++ lc ++ lp → Inv q es (pair q v c T)
 
 /-! ## Part 3. Small facts -/
-theorem alone_put {q : Nat} {v v' : View} : (alone q v).put q (some ⟨v', 0, 0⟩) = alone q v' := funext fun x => by unfold Net.put alone; split <;> rfl
-theorem pair_first {q : Nat} {v v' : View} {c : Nat} {T : Task} : (pair q v c T).put q (some ⟨v', 0, 0⟩) = pair q v' c T := funext fun x => by unfold Net.put pair; split <;> rfl
+theorem alone_put {q : Nat} {v v' : View} : (alone q v).put q (some ⟨v', 0, 0, 16⟩) = alone q v' := funext fun x => by unfold Net.put alone; split <;> rfl
+theorem pair_first {q : Nat} {v v' : View} {c : Nat} {T : Task} : (pair q v c T).put q (some ⟨v', 0, 0, 16⟩) = pair q v' c T := funext fun x => by unfold Net.put pair; split <;> rfl
 theorem pair_second {q : Nat} {v : View} {c : Nat} {T T' : Task} (ne : c ≠ q) : (pair q v c T).put c (some T') = pair q v c T' := funext fun x => by
   unfold Net.put pair
   by_cases h : x = c
@@ -174,7 +174,7 @@ theorem alone_second {q : Nat} {v : View} {c : Nat} {T : Task} (ne : c ≠ q) : 
   by_cases h : x = c
   · subst h; rw [if_pos rfl, if_neg ne, if_pos rfl]
   · rw [if_neg h, if_neg h]
-theorem pair_q {q : Nat} {v : View} {c : Nat} {T : Task} : pair q v c T q = some ⟨v, 0, 0⟩ := if_pos rfl
+theorem pair_q {q : Nat} {v : View} {c : Nat} {T : Task} : pair q v c T q = some ⟨v, 0, 0, 16⟩ := if_pos rfl
 theorem pair_c {q : Nat} {v : View} {c : Nat} {T : Task} (ne : c ≠ q) : pair q v c T c = some T := (if_neg ne).trans (if_pos rfl)
 theorem ip_add {b a : Nat} : W (b + a) + 2 = W (b + (a + 2)) := OneCpu.W_add _ 2
 /-- eight bytes that have been stored, as a number again -/
@@ -255,7 +255,7 @@ theorem K.letter {T : Task} {n s j : Nat} {l : List Nat} {m : Nat → BitVec 8} 
   | c74 O h a => exact z h O fun l' w' => .c74 O w' a
   | c76 O h => exact z h O fun l' w' => .c76 O w'
   | _ => omega
-theorem K.mail {T : Task} {n s : Nat} {l : List Nat} (h : K T n l) (o : 1 ≤ T.len) : l = [] ∧ T.at_ = D ∧ Has T.v ∧ ∀ v, word v < 256 → K ⟨got T.v v D D 1, s + 1, 0⟩ n [word v] := by
+theorem K.mail {T : Task} {n s : Nat} {l : List Nat} (h : K T n l) (o : 1 ≤ T.len) : l = [] ∧ T.at_ = D ∧ Has T.v ∧ ∀ v, word v < 256 → K ⟨got T.v v D D 1, s + 1, 0, T.only⟩ n [word v] := by
   obtain ⟨a, b, _, H, k⟩ := h.letter (s := s) (j := 1) (m := fun _ => 0) o o
   refine ⟨a, b, H, fun v g => ?_⟩
   have := (h.letter (s := s) (j := 1) (m := bytes v D) o o).2.2.2.2 [word v] (.inr (.inl (by rw [← got_deliver, b]; exact ⟨rfl, by rw [word_got]; exact g, by rw [word_got]⟩)))
@@ -272,8 +272,8 @@ theorem code_deliver {R : Task} {s j b : Nat} {m : Nat → BitVec 8} {l : List N
 section
 variable {q c k n : Nat} {v : View} {T : Task} {e : List Io} {T' : Option Task} {lp lc : List Nat}
 /-- a step of the first program by itself, before it has started the second one -/
-theorem P.alone (C : Code v PB pb) (ip : v.ip = W (PB + k)) (h : P v none k lp) (o : Self q ⟨v, 0, 0⟩ e T') : e = [] ∧ ∃ v' k', T' = some ⟨v', 0, 0⟩ ∧ Code v' PB pb ∧ v'.st.mem = v.st.mem ∧ v'.ip = W (PB + k') ∧ P v' none k' [] := by
-  have go : ∀ {v' : View} {k}, Code v' PB pb → v'.st.mem = v.st.mem → v'.ip = W (PB + k) → P v' none k [] → ([] : List Io) = [] ∧ ∃ v1 k1, some (Task.mk v' 0 0) = some ⟨v1, 0, 0⟩ ∧ Code v1 PB pb ∧ v1.st.mem = v.st.mem ∧ v1.ip = W (PB + k1) ∧ P v1 none k1 [] := fun a m b c => ⟨rfl, _, _, rfl, a, m, b, c⟩
+theorem P.alone (C : Code v PB pb) (ip : v.ip = W (PB + k)) (h : P v none k lp) (o : Self q ⟨v, 0, 0, 16⟩ e T') : e = [] ∧ ∃ v' k', T' = some ⟨v', 0, 0, 16⟩ ∧ Code v' PB pb ∧ v'.st.mem = v.st.mem ∧ v'.ip = W (PB + k') ∧ P v' none k' [] := by
+  have go : ∀ {v' : View} {k}, Code v' PB pb → v'.st.mem = v.st.mem → v'.ip = W (PB + k) → P v' none k [] → ([] : List Io) = [] ∧ ∃ v1 k1, some (Task.mk v' 0 0 16) = some ⟨v1, 0, 0, 16⟩ ∧ Code v1 PB pb ∧ v1.st.mem = v.st.mem ∧ v1.ip = W (PB + k1) ∧ P v1 none k1 [] := fun a m b c => ⟨rfl, _, _, rfl, a, m, b, c⟩
   have two : v.ip + 2 = W (PB + (k + 2)) := by rw [ip]; exact ip_add
   cases h with
   | a0 =>
@@ -295,10 +295,10 @@ theorem P.alone (C : Code v PB pb) (ip : v.ip = W (PB + k)) (h : P v none k lp) 
     obtain ⟨rfl, any, st, ip', x, rfl⟩ := o.op (pnext C 4 rfl ip); cases x
     exact go C rfl (if_pos h) .a0
 /-- ... and after that; `lp`: what it has read, but hasn't sent yet -/
-theorem P.own (ne : c ≠ q) (C : Code v PB pb) (ip : v.ip = W (PB + k)) (h : P v (some c) k lp) (o : Self q ⟨v, 0, 0⟩ e T') :
-    ∃ v' k' lp', T' = some ⟨v', 0, 0⟩ ∧ Code v' PB pb ∧ v'.ip = W (PB + k') ∧ P v' (some c) k' lp' ∧ written e = [] ∧ lp' = lp ++ read e := by
+theorem P.own (ne : c ≠ q) (C : Code v PB pb) (ip : v.ip = W (PB + k)) (h : P v (some c) k lp) (o : Self q ⟨v, 0, 0, 16⟩ e T') :
+    ∃ v' k' lp', T' = some ⟨v', 0, 0, 16⟩ ∧ Code v' PB pb ∧ v'.ip = W (PB + k') ∧ P v' (some c) k' lp' ∧ written e = [] ∧ lp' = lp ++ read e := by
   have go : ∀ {v' : View} {k l}, Code v' PB pb → v'.ip = W (PB + k) → P v' (some c) k l → l = lp →
-      ∃ v1 k1 l1, some (Task.mk v' 0 0) = some ⟨v1, 0, 0⟩ ∧ Code v1 PB pb ∧ v1.ip = W (PB + k1) ∧ P v1 (some c) k1 l1 ∧ written [] = [] ∧ l1 = lp ++ read [] := fun a b d e => ⟨_, _, _, rfl, a, b, d, rfl, by rw [e]; exact (List.append_nil _).symm⟩
+      ∃ v1 k1 l1, some (Task.mk v' 0 0 16) = some ⟨v1, 0, 0, 16⟩ ∧ Code v1 PB pb ∧ v1.ip = W (PB + k1) ∧ P v1 (some c) k1 l1 ∧ written [] = [] ∧ l1 = lp ++ read [] := fun a b d e => ⟨_, _, _, rfl, a, b, d, rfl, by rw [e]; exact (List.append_nil _).symm⟩
   have two : v.ip + 2 = W (PB + (k + 2)) := by rw [ip]; exact ip_add
   cases h with
   | b17 h0 lt =>
@@ -322,7 +322,7 @@ theorem P.own (ne : c ≠ q) (C : Code v PB pb) (ip : v.ip = W (PB + k)) (h : P 
   | b41 h1 lt h0 h5 h4 =>
     have a5 : arg v 5 = D := by unfold arg; rw [h5]; rfl
     obtain ⟨rfl, rfl | ⟨a, a0, rfl⟩⟩ := o.call1 (C.calls ip rfl rfl) h0
-    · rw [show arg (Task.mk v 0 0).v 5 = D from a5, show ((Task.mk v 0 0).v.st.g 4 != 0) = true by rw [show (Task.mk v 0 0).v.st.g 4 = 1 from h4]; decide]
+    · rw [show arg (Task.mk v 0 0 16).v 5 = D from a5, show ((Task.mk v 0 0 16).v.st.g 4 != 0) = true by rw [show (Task.mk v 0 0 16).v.st.g 4 = 1 from h4]; decide]
       exact go (code_page (v := v.back 0) C (by decide)) two (.b43 h1 lt fun _ => page_has) rfl
     · exact go C two (.b43 h1 lt fun h => absurd h a0) rfl
   | b43 h1 lt h =>
@@ -462,7 +462,7 @@ theorem K.own (C2 : Code T.v CB cb) (ip2 : T.v.ip = W (CB + n)) (h2 : K T n lc) 
     have a4 : arg T.v 4 = 1 := by unfold arg; rw [h4]; rfl
     obtain ⟨rfl, rfl⟩ := o.call2 (C2.calls ip2 rfl rfl) h0 (by rw [a5]; decide) (by rw [a5]; decide) (by rw [a4]; decide)
     rw [a5, a4]
-    exact go (T' := ⟨T.v.back 0, D, 1⟩) C2 two (.c48 O (.inl ⟨rfl, rfl, w, rfl⟩)) rfl
+    exact go (T' := ⟨T.v.back 0, D, 1, T.only⟩) C2 two (.c48 O (.inl ⟨rfl, rfl, w, rfl⟩)) rfl
   | c48 O w =>
     -- it looks at its word
     obtain ⟨H, h1, hc⟩ := O
@@ -615,7 +615,7 @@ structure Ghost where
   sent : List Nat
   wrote : List Nat
 /-- what is true of the first process, whatever the second one does -/
-def First (q : Nat) (γ : Ghost) (o : Option Task) : Prop := ∃ v k l, o = some ⟨v, 0, 0⟩ ∧ Code v PB pb ∧ v.ip = W (PB + k) ∧ P v γ.child k l ∧ γ.got = γ.sent ++ l ∧ γ.child ≠ some q ∧
+def First (q : Nat) (γ : Ghost) (o : Option Task) : Prop := ∃ v k l, o = some ⟨v, 0, 0, 16⟩ ∧ Code v PB pb ∧ v.ip = W (PB + k) ∧ P v γ.child k l ∧ γ.got = γ.sent ++ l ∧ γ.child ≠ some q ∧
   (γ.child = none → (∀ j x, cb[j]? = some x → (v.st.mem (W (4198400 + j))).toNat = x) ∧ γ.sent = [] ∧ γ.wrote = [])
 /-- ... and of the second one, whatever the first one does -/
 def Second (γ : Ghost) (o : Option Task) : Prop := ∃ T n l, o = some T ∧ Code T.v CB cb ∧ T.v.ip = W (CB + n) ∧ K T n l ∧ γ.sent = γ.wrote ++ l
@@ -655,13 +655,13 @@ theorem first_keeps : (pact q).Keeps n q where
       refine ⟨⟨some c, got ++ read e, sent, wrote⟩, ⟨by rw [read_app, w.1], by rw [written_app, w.2, w1, List.append_nil]⟩, ⟨rfl, rfl, .inl ⟨rfl, rfl⟩⟩, (if_pos rfl).mpr ⟨v', k', lp', rfl, C', ip', h', ?_, ne, nofun⟩⟩
       show got ++ read e = sent ++ lp'
       rw [e1, ← List.append_assoc]; exact congrArg (· ++ read e) g
-  sends := fun {γ l T R j a} w i c r ne _ iR a1 a2 a3 a4 a5 a6 a7 => by
+  sends := fun {γ l T R j a} w i c r ne _ iR a1 a2 a3 a4 _ a5 a6 a7 => by
     obtain ⟨v, k, lp, t, C, ip, h, g, nq, al⟩ : First q γ (some T) := (if_pos rfl).mp i
     cases t
     obtain ⟨c', e, rfl, h1, lt, H, l1, h4, h5, h3, rfl⟩ := h.sends C ip c r
-    have e5 : arg (Task.mk v 0 0).v 5 = c' := by show arg v 5 = c'; unfold arg; rw [h5]; exact lt16 lt
-    have e4 : arg (Task.mk v 0 0).v 4 = D := by show arg v 4 = D; unfold arg; rw [h4]; rfl
-    have e3 : arg (Task.mk v 0 0).v 3 = 1 := by show arg v 3 = 1; unfold arg; rw [h3]; rfl
+    have e5 : arg (Task.mk v 0 0 16).v 5 = c' := by show arg v 5 = c'; unfold arg; rw [h5]; exact lt16 lt
+    have e4 : arg (Task.mk v 0 0 16).v 4 = D := by show arg v 4 = D; unfold arg; rw [h4]; rfl
+    have e3 : arg (Task.mk v 0 0 16).v 3 = 1 := by show arg v 3 = 1; unfold arg; rw [h3]; rfl
     rw [e5] at iR ne ⊢
     rw [e3] at a4 a6; rw [e4] at a6 ⊢
     -- the other one is the second program: its window is where its word is
@@ -690,14 +690,14 @@ theorem first_keeps : (pact q).Keeps n q where
     cases t
     obtain ⟨e, rfl, h5, h4, rfl⟩ := h.starts C ip c r
     obtain ⟨I, s0, w0⟩ := al e
-    have e5 : arg (Task.mk v 0 0).v 5 = CB := by show arg v 5 = CB; unfold arg; rw [h5]; rfl
-    have e4 : arg (Task.mk v 0 0).v 4 = 4198400 := by show arg v 4 = _; unfold arg; rw [h4]; rfl
+    have e5 : arg (Task.mk v 0 0 16).v 5 = CB := by show arg v 5 = CB; unfold arg; rw [h5]; rfl
+    have e4 : arg (Task.mk v 0 0 16).v 4 = 4198400 := by show arg v 4 = _; unfold arg; rw [h4]; rfl
     rw [e5, e4]
     exact ⟨{ γ with child := some i' }, ⟨w.1, w.2⟩, ⟨rfl, e, s0, w0, rfl, rfl, I⟩, (if_pos rfl).mpr ⟨v.back (W i'), 17, [], rfl, C, by show v.ip + 2 = _; rw [ip]; exact ip_add, .b17 rfl i16, g, fun h => ne (Option.some.inj h), nofun⟩⟩
   stranger := fun {γ l T} w i nk => by
     obtain ⟨v, k, lp, t, C, ip, h, _⟩ : First q γ (some T) := (if_pos rfl).mp i
     cases t; exact absurd (h.known C ip) nk
-  receives := fun ne _ M _ _ _ _ => absurd M.1 ne
+  receives := fun ne _ M _ _ _ _ _ => absurd M.1 ne
   begins := fun ne _ M _ => absurd M.1 ne
   rests := fun {p γ γ' o} ne _ M i => by
     have i : First q γ o := (if_pos rfl).mp i
@@ -745,7 +745,7 @@ theorem second_keeps (xq : x ≠ q) : (pact q).Keeps n x where
     · obtain ⟨T, n, lc, t, C, ip, h, _⟩ := i
       cases t; exact absurd (h.known C ip) nk
     · cases i
-  receives := fun {p γ γ' j m R} ne _ M i _ jl wr => by
+  receives := fun {p γ γ' j m R} ne _ M i _ _ jl wr => by
     obtain ⟨_, e, rfl, v, l1, rfl, rfl⟩ := M
     obtain ⟨T, n, lc, t, C, ip, h, g⟩ : Second γ (some R) := (if_pos e).mp ((if_neg xq).mp i)
     cases t
@@ -909,15 +909,15 @@ def lonely (c : Nat) : Pact Unit where
 /-- **any program at all keeps this pact**, known or not -/
 theorem stranger_keeps {c x n : Nat} (ne : x ≠ c) : (lonely c).Keeps n x where
   own := fun _ _ _ => ⟨(), trivial, trivial, fun h => absurd h ne⟩
-  sends := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ => ⟨(), trivial, trivial, fun h => absurd h ne⟩
+  sends := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => ⟨(), trivial, trivial, fun h => absurd h ne⟩
   refused := fun _ _ _ _ _ _ _ => ⟨(), trivial, trivial, fun h => absurd h ne⟩
   starts := fun _ _ _ _ _ _ _ _ _ => ⟨(), trivial, trivial, fun h => absurd h ne⟩
   stranger := fun _ _ _ =>
     { alone := fun _ => ⟨(), trivial, trivial, fun h => absurd h ne⟩
       speaks := fun _ _ => ⟨(), trivial, trivial, fun h => absurd h ne⟩
-      sends := fun _ _ _ _ _ _ _ _ => ⟨(), trivial, trivial, fun h => absurd h ne⟩
+      sends := fun _ _ _ _ _ _ _ _ _ => ⟨(), trivial, trivial, fun h => absurd h ne⟩
       starts := fun _ _ _ _ _ _ => ⟨(), trivial, trivial, fun h => absurd h ne⟩ }
-  receives := fun _ _ _ _ _ _ _ h => absurd h ne
+  receives := fun _ _ _ _ _ _ _ _ h => absurd h ne
   begins := fun _ _ _ _ h => absurd h ne
   rests := fun _ _ _ _ h => absurd h ne
 /-- **... and so does the second program**, whatever it is sent, and by whom -/
@@ -939,7 +939,7 @@ theorem serving_keeps {c n : Nat} : (lonely c).Keeps n c where
   stranger := fun _ i nk => by
     obtain ⟨T, t, k, l, C, ip, h⟩ := i rfl
     cases t; exact absurd (h.known C ip) nk
-  receives := fun {p γ γ' j m R} _ _ _ i l0 jl _ _ => by
+  receives := fun {p γ γ' j m R} _ _ _ i _ l0 jl _ _ => by
     obtain ⟨T, t, k, l, C, ip, h⟩ := i rfl
     cases t
     obtain ⟨_, a, _, _, w⟩ := h.letter (m := m) l0 jl
@@ -964,7 +964,7 @@ def At1 (c : Nat) (v : View) (k : Nat) : Prop := Code v PB pb ∧ v.ip = W (PB +
 /-- the second program at its instruction `k`, when it has its page -/
 def At2 (v : View) (k : Nat) : Prop := Code v CB cb ∧ v.ip = W (CB + k) ∧ Own v
 /-- **both wait**: the first one for a character, the second one for a message -/
-def Ready (c : Nat) (v : View) (T : Task) : Prop := At1 c v 48 ∧ At2 T.v 48 ∧ T.len = 1 ∧ T.at_ = D ∧ word T.v = 256
+def Ready (c : Nat) (v : View) (T : Task) : Prop := At1 c v 48 ∧ At2 T.v 48 ∧ T.len = 1 ∧ T.at_ = D ∧ word T.v = 256 ∧ T.only = 16
 theorem same {v v' : View} {b : Nat} {l : List Nat} (C : Code v b l) (h : v'.st.mem = v.st.mem) (e : v'.ex = v.ex) : Code v' b l := fun j y g => by rw [h, e]; exact C j y g
 def noflags : Flags := ⟨false, false, false, false⟩
 /-- an instruction, as a step -/
@@ -975,7 +975,7 @@ theorem doesP {v v0 v1 : View} {es : List Io} (s : Solo.Steps v0 es v) (C : Code
 theorem doesK {v v0 v1 : View} {es : List Io} (s : Solo.Steps v0 es v) (C : Code v1 CB cb) (i : Nat) {k n : Nat} {o : Op} {st : St} {ip' : Word} (h : ct[i]? = some (k, o, n)) (m : v.st.mem = v1.st.mem) (x : v.ex = v1.ex) (ip : v.ip = W (CB + k)) (e : exec ⟨v.rd, v.wr, noflags⟩ (W (CB + n)) o v.st = some (st, ip')) :
     Solo.Steps v0 es { v with st := st, ip := ip' } := does s (cnext (same C m x) i h ip) e
 /-- the steps of one process, among all -/
-theorem lift {N : Net} {q a n : Nat} {v v' : View} {es : List Io} (s : Solo.Steps v es v') : N q = some ⟨v, a, n⟩ → Steps N es (N.put q (some ⟨v', a, n⟩)) := by
+theorem lift {N : Net} {q a n : Nat} {r : Nat} {v v' : View} {es : List Io} (s : Solo.Steps v es v') : N q = some ⟨v, a, n, r⟩ → Steps N es (N.put q (some ⟨v', a, n, r⟩)) := by
   induction s with
   | nil => intro h; rw [put_self h]; exact .nil
   | @snoc l v1 e v2 _ g ih =>
@@ -1038,18 +1038,18 @@ theorem writes (h : At2 v 48) (w : word v = x) (lx : x < 256) : ∃ v', Solo.Ste
   have e5 : ∀ {v'}, Solo.Steps v ([] ++ [Io.out ((W x).toNat % 256)]) v' → Solo.Steps v [.out x] v' := fun h => by rw [small lx, Nat.mod_eq_of_lt lx] at h; exact h
   exact ⟨_, e5 s6, same C rfl rfl, rfl, H, h1, hc⟩
 /-- it opens its window, and waits -/
-theorem opens (ne : c ≠ q) {T : Task} (z : T.len = 0) (h : At2 T.v 30) : ∃ T', Steps (pair q v c T) [] (pair q v c T') ∧ At2 T'.v 48 ∧ T'.len = 1 ∧ T'.at_ = D ∧ word T'.v = 256 := by
+theorem opens (ne : c ≠ q) {T : Task} (z : T.len = 0) (h : At2 T.v 30) : ∃ T', Steps (pair q v c T) [] (pair q v c T') ∧ At2 T'.v 48 ∧ T'.len = 1 ∧ T'.at_ = D ∧ word T'.v = 256 ∧ T'.only = T.only := by
   obtain ⟨v1, s1, ⟨C, ip, O⟩, w, h0, h5, h4⟩ := opening h
   have a5 : arg v1 5 = D := by unfold arg; rw [h5]; rfl
   have a4 : arg v1 4 = 1 := by unfold arg; rw [h4]; rfl
-  have l1 := lift s1 (N := pair q v c T) (q := c) (a := T.at_) (n := T.len) (pair_c ne)
+  have l1 := lift s1 (N := pair q v c T) (q := c) (a := T.at_) (n := T.len) (r := T.only) (pair_c ne)
   rw [pair_second ne] at l1
-  have o := Step.opens (N := pair q v c ⟨v1, T.at_, T.len⟩) (q := c) (pair_c ne) (C.calls ip rfl rfl) h0 (by show arg v1 5 < _; rw [a5]; decide) (by show arg v1 5 % 8 = 0; rw [a5]; decide) (by show arg v1 4 ≤ _; rw [a4]; decide)
-  rw [pair_second ne, show arg (Task.mk v1 T.at_ T.len).v 5 = D from a5, show arg (Task.mk v1 T.at_ T.len).v 4 = 1 from a4] at o
-  exact ⟨_, l1.snoc o, ⟨C, by show v1.ip + 2 = _; rw [ip]; exact ip_add, O⟩, rfl, rfl, w⟩
+  have o := Step.opens (N := pair q v c ⟨v1, T.at_, T.len, T.only⟩) (q := c) (pair_c ne) (C.calls ip rfl rfl) h0 (by show arg v1 5 < _; rw [a5]; decide) (by show arg v1 5 % 8 = 0; rw [a5]; decide) (by show arg v1 4 ≤ _; rw [a4]; decide)
+  rw [pair_second ne, show arg (Task.mk v1 T.at_ T.len T.only).v 5 = D from a5, show arg (Task.mk v1 T.at_ T.len T.only).v 4 = 1 from a4] at o
+  exact ⟨_, l1.snoc o, ⟨C, by show v1.ip + 2 = _; rw [ip]; exact ip_add, O⟩, rfl, rfl, w, rfl⟩
 /-- **A character goes through**: when both wait, and `x` is typed, there are steps in which it is read, sent and written, and both wait again -/
 theorem Ready.carry (R : Ready c v T) (ne : c ≠ q) (lx : x < 256) (lt : c < 16) : ∃ v' T', Ready c v' T' ∧ Steps (pair q v c T) [.inp x, .out x] (pair q v' c T') := by
-  obtain ⟨A, ⟨C2, ip2, O⟩, n1, a1, w⟩ := R
+  obtain ⟨A, ⟨C2, ip2, O⟩, n1, a1, w, al⟩ := R
   obtain ⟨v1, s1, B, wx, h4, h5, h3, h0⟩ := reads A lx lt
   have a5 : arg v1 5 = c := by unfold arg; rw [h5]; exact lt16 lt
   have a4 : arg v1 4 = D := by unfold arg; rw [h4]; rfl
@@ -1057,18 +1057,18 @@ theorem Ready.carry (R : Ready c v T) (ne : c ≠ q) (lx : x < 256) (lt : c < 16
   have l1 := lift s1 (N := pair q v c T) (q := q) pair_q
   rw [pair_first] at l1
   have bytes : ∀ {p : Word → Bool}, may p 8 (W D) = true → ∀ i, i < 8 → p (W (D + i)) = true := fun h i l => by have := Solo.may_at h i l; rwa [OneCpu.W_add] at this
-  have o := Step.sends (N := pair q v1 c T) (q := q) (T := ⟨v1, 0, 0⟩) (R := T) (j := 1) (a := 0) pair_q (B.1.calls B.2.1 rfl rfl) h0 (by show arg v1 5 ≠ q; rw [a5]; exact ne) (by show pair q v1 c T (arg v1 5) = _; rw [a5]; exact pair_c ne)
-    (by show arg v1 4 < _; rw [a4]; decide) (by show arg v1 4 % 8 = 0; rw [a4]; decide) (by show 0 < arg v1 3; rw [a3]; decide) (by show arg v1 3 ≤ _; rw [a3, n1]; exact Nat.le_refl _) (by decide) (.inl ⟨rfl, by show 1 = arg v1 3; rw [a3]⟩)
+  have o := Step.sends (N := pair q v1 c T) (q := q) (T := ⟨v1, 0, 0, 16⟩) (R := T) (j := 1) (a := 0) pair_q (B.1.calls B.2.1 rfl rfl) h0 (by show arg v1 5 ≠ q; rw [a5]; exact ne) (by show pair q v1 c T (arg v1 5) = _; rw [a5]; exact pair_c ne)
+    (by show arg v1 4 < _; rw [a4]; decide) (by show arg v1 4 % 8 = 0; rw [a4]; decide) (by show 0 < arg v1 3; rw [a3]; decide) (by show arg v1 3 ≤ _; rw [a3, n1]; exact Nat.le_refl _) (Task.bars_all al q) (by decide) (.inl ⟨rfl, by show 1 = arg v1 3; rw [a3]⟩)
     (fun i hi => ⟨by show v1.rd (W (arg v1 4 + i)) = true; rw [a4]; exact bytes B.2.2.2.1 i hi, by rw [a1]; exact bytes O.1.2 i hi⟩)
-  rw [pair_first, show arg (Task.mk v1 0 0).v 5 = c from a5, pair_second ne, show arg (Task.mk v1 0 0).v 4 = D from a4, a1] at o
+  rw [pair_first, show arg (Task.mk v1 0 0 16).v 5 = c from a5, pair_second ne, show arg (Task.mk v1 0 0 16).v 4 = D from a4, a1] at o
   obtain ⟨v2, s2, B2⟩ := sent B
-  have l2 := lift s2 (N := pair q (v1.back 0) c ⟨got T.v v1 D D 1, q + 1, 0⟩) (q := q) pair_q
+  have l2 := lift s2 (N := pair q (v1.back 0) c ⟨got T.v v1 D D 1, q + 1, 0, T.only⟩) (q := q) pair_q
   rw [pair_first] at l2
   obtain ⟨v3, s3, B3⟩ := writes (v := got T.v v1 D D 1) ⟨code_got C2 (by decide), ip2, O⟩ (word_got.trans wx) lx
-  have l3 := lift s3 (N := pair q v2 c ⟨got T.v v1 D D 1, q + 1, 0⟩) (q := c) (pair_c ne)
+  have l3 := lift s3 (N := pair q v2 c ⟨got T.v v1 D D 1, q + 1, 0, T.only⟩) (q := c) (pair_c ne)
   rw [pair_second ne] at l3
-  obtain ⟨T4, l4, a, b, d, e⟩ := opens (q := q) (v := v2) ne (T := ⟨v3, q + 1, 0⟩) rfl B3
-  exact ⟨v2, T4, ⟨B2, a, b, d, e⟩, (((l1.snoc o).trans l2).trans l3).trans l4⟩
+  obtain ⟨T4, l4, a, b, d, e, e'⟩ := opens (q := q) (v := v2) ne (T := ⟨v3, q + 1, 0, T.only⟩) rfl B3
+  exact ⟨v2, T4, ⟨B2, a, b, d, e, e'.trans al⟩, (((l1.snoc o).trans l2).trans l3).trans l4⟩
 /-- the first program gets its page -/
 theorem prepares (C : Code v PB pb) (ip : v.ip = W (PB + 17)) (h0 : v.st.g 0 = W c) (lt : c < 16) (no : ∀ a : Word, a.toNat / 4096 = D / 4096 → v.rd a = false) : ∃ v', Solo.Steps v [] v' ∧ At1 c v' 48 := by
   have s1 := doesP .nil C 3 rfl rfl rfl ip rfl
@@ -1101,7 +1101,7 @@ theorem prepares2 (C : Code v CB cb) (ip : v.ip = W (CB + 0)) (no : ∀ a : Word
 /-- **Both get ready** -/
 theorem readies (C : Code v PB pb) (I : ∀ j x, cb[j]? = some x → (v.st.mem (W (4198400 + j))).toNat = x) (ip : v.ip = W PB) (r1 : ∀ a : Word, a.toNat / 4096 = 1025 → v.rd a = true) (no : ∀ a : Word, a.toNat / 4096 = D / 4096 → v.rd a = false) (ne : c ≠ q) (lt : c < 16) :
     ∃ v' T', Ready c v' T' ∧ Steps (alone q v) [] (pair q v' c T') := by
-  have t : ∀ {v : View}, alone q v q = some ⟨v, 0, 0⟩ := fun {v} => if_pos rfl
+  have t : ∀ {v : View}, alone q v q = some ⟨v, 0, 0, 16⟩ := fun {v} => if_pos rfl
   obtain ⟨v3, s3, C3, ip3, g5, g4, g0, m, rd⟩ : ∃ v3, Solo.Steps v [] v3 ∧ Code v3 PB pb ∧ v3.ip = W (PB + 15) ∧ v3.st.g 5 = 5242880 ∧ v3.st.g 4 = 4198400 ∧ v3.st.g 0 = 0 ∧ v3.st.mem = v.st.mem ∧ v3.rd = v.rd := by
     have s1 := doesP .nil C 0 rfl rfl rfl (ip : v.ip = W (PB + 0)) rfl
     have s2 := doesP s1 C 1 rfl rfl rfl rfl rfl
@@ -1111,10 +1111,10 @@ theorem readies (C : Code v PB pb) (I : ∀ j x, cb[j]? = some x → (v.st.mem (
   have a4 : arg v3 4 = 4198400 := by unfold arg; rw [g4]; rfl
   have l1 := lift s3 (N := alone q v) t
   rw [alone_put] at l1
-  have o := l1.snoc (.starts (T := ⟨v3, 0, 0⟩) (i := c) t (C3.calls ip3 rfl rfl) g0 lt (if_neg ne) (by show arg v3 5 < _; rw [a5]; decide) fun a h => by
+  have o := l1.snoc (.starts (T := ⟨v3, 0, 0, 16⟩) (i := c) t (C3.calls ip3 rfl rfl) g0 lt (if_neg ne) (by show arg v3 5 < _; rw [a5]; decide) fun a h => by
     have h : a.toNat / 4096 = arg v3 4 / 4096 := h
     rw [a4] at h; show v3.rd a = true; rw [rd]; exact r1 a h)
-  rw [alone_put, alone_second ne, show arg (Task.mk v3 0 0).v 5 = CB from a5, show arg (Task.mk v3 0 0).v 4 = 4198400 from a4] at o
+  rw [alone_put, alone_second ne, show arg (Task.mk v3 0 0 16).v 5 = CB from a5, show arg (Task.mk v3 0 0 16).v 4 = 4198400 from a4] at o
   obtain ⟨v1, p1, A⟩ := prepares (v := v3.back (W c)) (c := c) C3 (by show v3.ip + 2 = _; rw [ip3]; exact ip_add) (by simp [Solo.View.back, St.put]) lt (fun a h => by show v3.rd a = false; rw [rd]; exact no a h)
   have l2 := o.trans (lift p1 pair_q)
   rw [pair_first] at l2
@@ -1129,8 +1129,8 @@ theorem readies (C : Code v PB pb) (I : ∀ j x, cb[j]? = some x → (v.st.mem (
   obtain ⟨v2, p2, B⟩ := prepares2 C2 rfl fun a h => decide_eq_false fun g => by rw [h] at g; exact absurd g (by decide)
   have l3 := l2.trans (lift p2 (pair_c ne))
   rw [pair_second ne] at l3
-  obtain ⟨T3, l4, a, b, d, e⟩ := opens (q := q) (v := v1) ne (T := ⟨v2, 0, 0⟩) rfl B
-  exact ⟨v1, T3, ⟨A, a, b, d, e⟩, l3.trans l4⟩
+  obtain ⟨T3, l4, a, b, d, e, e'⟩ := opens (q := q) (v := v1) ne (T := ⟨v2, 0, 0, 16⟩) rfl B
+  exact ⟨v1, T3, ⟨A, a, b, d, e, e'⟩, l3.trans l4⟩
 /-- what happens when the characters `xs` are typed, one after the other -/
 def echo (xs : List Nat) : List Io := xs.flatMap fun x => [.inp x, .out x]
 theorem Ready.carries (ne : c ≠ q) (lt : c < 16) : ∀ (xs : List Nat) {v T}, (∀ x ∈ xs, x < 256) → Ready c v T → ∃ v' T', Ready c v' T' ∧ Steps (pair q v c T) (echo xs) (pair q v' c T')

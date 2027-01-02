@@ -526,7 +526,7 @@ include S
 section
 variable {q c : Nat} {v : View} {T : Task} {es e : List Io} {N' : Net} {A1 A2 : List Ask} {x : List Nat}
 theorem Inv.lone (C : Code v base l1) (h : First l1 l2 rd1 B1 s0 v none []) (r1 : read es = []) (r2 : written es = []) (g : Step (alone q v) q e N') : Inv l1 l2 rd1 rd2 B1 B2 s0 q (es ++ e) N' := by
-  have t : alone q v q = some ⟨v, 0, 0⟩ := if_pos rfl
+  have t : alone q v q = some ⟨v, 0, 0, 16⟩ := if_pos rfl
   have go : ∀ {v' : View}, Code v' base l1 → First l1 l2 rd1 B1 s0 v' none [] → Inv l1 l2 rd1 rd2 B1 B2 s0 q (es ++ []) (alone q v') := fun a b => by rw [List.append_nil]; exact .one a b r1 r2
   cases h with
   | mail R w =>
@@ -559,7 +559,7 @@ theorem Inv.lone (C : Code v base l1) (h : First l1 l2 rd1 B1 s0 v none []) (r1 
     · rw [alone_put]; exact go C' (.child R w')
 omit S in
 /-- the word that the second program finds when a message comes in -/
-theorem Second.mailed {y : Nat} (h : Second l2 rd2 B2 s0 T A2 x) (o : 1 ≤ T.len) (C2 : Code T.v base l2) (b : word v.st.mem < 256) : x = [] ∧ T.at_ = M ∧ (∀ j, j < 8 → T.v.wr (W (M + j)) = true) ∧ Code (got T.v v M M 1) base l2 ∧ Second l2 rd2 B2 s0 ⟨got T.v v M M 1, y + 1, 0⟩ A2 [word v.st.mem] := by
+theorem Second.mailed {y : Nat} (h : Second l2 rd2 B2 s0 T A2 x) (o : 1 ≤ T.len) (C2 : Code T.v base l2) (b : word v.st.mem < 256) : x = [] ∧ T.at_ = M ∧ (∀ j, j < 8 → T.v.wr (W (M + j)) = true) ∧ Code (got T.v v M M 1) base l2 ∧ Second l2 rd2 B2 s0 ⟨got T.v v M M 1, y + 1, 0, T.only⟩ A2 [word v.st.mem] := by
   have hd : dat / 4096 = 1040 := rfl
   have hM : M = 4325376 := rfl
   cases h with
@@ -575,7 +575,7 @@ theorem Second.mailed {y : Nat} (h : Second l2 rd2 B2 s0 T A2 x) (o : 1 ≤ T.le
     · omega
 theorem Inv.first (ne : c ≠ q) (lt : c < 16) (C : Code v base l1) (h : First l1 l2 rd1 B1 s0 v (some c) A1) (C2 : Code T.v base l2) (h2 : Second l2 rd2 B2 s0 T A2 x) (r1 : read es = gots A1) (r2 : written es = puts A2) (r3 : puts A1 = gots A2 ++ x) (g : Step (pair q v c T) q e N') :
     Inv l1 l2 rd1 rd2 B1 B2 s0 q (es ++ e) N' := by
-  have t : pair q v c T q = some ⟨v, 0, 0⟩ := pair_q
+  have t : pair q v c T q = some ⟨v, 0, 0, 16⟩ := pair_q
   have go : ∀ {v' : View}, Code v' base l1 → First l1 l2 rd1 B1 s0 v' (some c) A1 → Inv l1 l2 rd1 rd2 B1 B2 s0 q (es ++ []) (pair q v' c T) := fun a b => by rw [List.append_nil]; exact .two ne lt a b C2 h2 r1 r2 r3
   cases h with
   | data R w =>
@@ -624,7 +624,7 @@ theorem Inv.first (ne : c ≠ q) (lt : c < 16) (C : Code v base l1) (h : First l
       have a5 : arg v 5 = c := arg_W g5 (by omega)
       have a4 : arg v 4 = M := arg_W g4 (by decide)
       have a3 : arg v 3 = 1 := by unfold arg; rw [g3]; rfl
-      obtain ⟨rfl, ⟨j, a, l1', ans, rfl⟩ | ⟨a, a0, rfl⟩⟩ := g.call3 t (X.a.calls C ip (by decide +kernel) (by decide +kernel)) g0 (T := ⟨v, 0, 0⟩) (R := T) (by show arg v 5 ≠ q; rw [a5]; exact ne) (by show pair q v c T (arg v 5) = _; rw [a5]; exact pair_c ne)
+      obtain ⟨rfl, ⟨j, a, l1', ans, rfl⟩ | ⟨a, a0, rfl⟩⟩ := g.call3 t (X.a.calls C ip (by decide +kernel) (by decide +kernel)) g0 (T := ⟨v, 0, 0, 16⟩) (R := T) (by show arg v 5 ≠ q; rw [a5]; exact ne) (by show pair q v c T (arg v 5) = _; rw [a5]; exact pair_c ne)
       · have l1' : arg v 3 ≤ T.len := l1'
         have ans : a = 0 ∧ j = arg v 3 ∨ a ≠ 0 ∧ j < arg v 3 ∧ (v.rd (W (arg v 4 + 8 * j)) = false ∨ T.v.wr (W (T.at_ + 8 * j)) = false) := ans
         rw [a3] at l1' ans; rw [a4] at ans
@@ -638,7 +638,7 @@ theorem Inv.first (ne : c ≠ q) (lt : c < 16) (C : Code v base l1) (h : First l
             rcases h with h | h
             · exact absurd ((ri.m (W M) (by decide)).1.symm.trans h) (by decide)
             · exact absurd ((w2 0 (by decide)).symm.trans h) (by decide)
-        rw [pair_first, show arg (Task.mk v 0 0).v 5 = c from a5, pair_second ne, show arg (Task.mk v 0 0).v 4 = M from a4, ta, List.append_nil]
+        rw [pair_first, show arg (Task.mk v 0 0 16).v 5 = c from a5, pair_second ne, show arg (Task.mk v 0 0 16).v 4 = M from a4, ta, List.append_nil]
         refine .two ne lt (v := v.back 0) (A1 := A1 ++ [.put ((z.g 5).toNat % 2 ^ 32)]) C (.run (rts_back R) (X.a6 R k b m N ip).weak) C3 h3 ?_ r2 ?_
         · rw [r1, gots_app]; exact (List.append_nil _).symm
         · rw [puts_app, r3, List.append_nil, wo]
@@ -665,9 +665,9 @@ theorem Inv.second (ne : c ≠ q) (lt : c < 16) (C : Code v base l1) (h : First 
     · have c_ := X.b.calls C2 h.1 (by decide +kernel) (by decide +kernel)
       obtain ⟨rfl, ⟨_, rfl⟩ | ⟨a, a0, rfl⟩⟩ := g.call1 t c_ h.2.1
       · rw [pair_second ne, page_is h (by decide)]
-        exact go (T' := ⟨(T.v.back 0).page (M / 4096) true, _, _⟩) (code_page (v := T.v.back 0) X.b.len C2 (by decide)) (.data z (rts_page (rts_back R)) (X.b1 h))
+        exact go (T' := ⟨(T.v.back 0).page (M / 4096) true, _, _, _⟩) (code_page (v := T.v.back 0) X.b.len C2 (by decide)) (.data z (rts_page (rts_back R)) (X.b1 h))
       · rw [pair_second ne]
-        refine go (T' := ⟨T.v.back a, _, _⟩) C2 (.mail z (rts_back R) ?_)
+        refine go (T' := ⟨T.v.back a, _, _, _⟩) C2 (.mail z (rts_back R) ?_)
         show Ways _ _ _ _ (_, T.v.ip + 2)
         rw [ip2 h.1]
         exact (dressed_b X.b).1.again (by decide) trivial (by rw [show (T.v.back a).st.g 0 = a from BitVec.setWidth_eq a]; exact a0)
@@ -677,9 +677,9 @@ theorem Inv.second (ne : c ≠ q) (lt : c < 16) (C : Code v base l1) (h : First 
     · have c_ := X.b.calls C2 h.1 (by decide +kernel) (by decide +kernel)
       obtain ⟨rfl, ⟨_, rfl⟩ | ⟨a, a0, rfl⟩⟩ := g.call1 t c_ h.2.1
       · rw [pair_second ne, page_is h (by decide)]
-        exact go (T' := ⟨(T.v.back 0).page (dat / 4096) true, _, _⟩) (code_page (v := T.v.back 0) X.b.len C2 (by decide)) (.run z (rts_page (rts_back R)) (X.b2 R h))
+        exact go (T' := ⟨(T.v.back 0).page (dat / 4096) true, _, _, _⟩) (code_page (v := T.v.back 0) X.b.len C2 (by decide)) (.run z (rts_page (rts_back R)) (X.b2 R h))
       · rw [pair_second ne]
-        refine go (T' := ⟨T.v.back a, _, _⟩) C2 (.data z (rts_back R) ?_)
+        refine go (T' := ⟨T.v.back a, _, _, _⟩) C2 (.data z (rts_back R) ?_)
         show Ways _ _ _ _ (_, T.v.ip + 2)
         rw [ip2 h.1]
         exact (dressed_b X.b).2.again (by decide) trivial (by rw [show (T.v.back a).st.g 0 = a from BitVec.setWidth_eq a]; exact a0)
@@ -693,12 +693,12 @@ theorem Inv.second (ne : c ≠ q) (lt : c < 16) (C : Code v base l1) (h : First 
       have a4 : arg T.v 4 = 1 := by unfold arg; rw [g4]; rfl
       obtain ⟨rfl, rfl⟩ := g.call2 t (X.b.calls C2 ip (by decide +kernel) (by decide +kernel)) g0 (by rw [a5]; decide) (by rw [a5]; decide) (by rw [a4]; decide)
       rw [pair_second ne, a5, a4]
-      exact go (T' := ⟨T.v.back 0, M, 1⟩) C2 (.hears (rts_back R) b m (Solo.Hosted.Near.set N 0 (0 : Word) (by decide)) g5 (.inl (ip2 ip)) (.inl ⟨rfl, rfl, wo, rfl⟩))
+      exact go (T' := ⟨T.v.back 0, M, 1, _⟩) C2 (.hears (rts_back R) b m (Solo.Hosted.Near.set N 0 (0 : Word) (by decide)) g5 (.inl (ip2 ip)) (.inl ⟨rfl, rfl, wo, rfl⟩))
     · -- it writes a character
       dsimp only at N ip g0 g5
       obtain ⟨rfl, rfl⟩ := g.call7 t (X.b.calls C2 ip (by decide +kernel) (by decide +kernel)) g0
       rw [pair_second ne]
-      refine .two ne lt C h (T := ⟨T.v.back 0, _, _⟩) (A2 := A2 ++ [.put ((y.g 5).toNat % 2 ^ 32)]) (x := []) C2 (.run z (rts_back R) (X.b4 R b m N ip)) ?_ ?_ ?_
+      refine .two ne lt C h (T := ⟨T.v.back 0, _, _, _⟩) (A2 := A2 ++ [.put ((y.g 5).toNat % 2 ^ 32)]) (x := []) C2 (.run z (rts_back R) (X.b4 R b m N ip)) ?_ ?_ ?_
       · rw [read_app, r1]; exact List.append_nil _
       · rw [written_app, r2, puts_app]
         refine congrArg (puts A2 ++ ·) ?_
@@ -717,7 +717,7 @@ theorem Inv.second (ne : c ≠ q) (lt : c < 16) (C : Code v base l1) (h : First 
       · exact go C2 (.hears R b m (Solo.Hosted.Near.set N 0 _ (by decide)) g5 (.inr (.inl ⟨rfl, ext_wd wo⟩)) (.inl ⟨a, a', wo, rfl⟩))
       · -- a character has come
         rw [List.append_nil]
-        refine .two ne lt C h (T := ⟨looked T.v, _, _⟩) (A2 := A2 ++ [.got (word T.v.st.mem)]) (x := []) C2 (.run z R (X.b5 R b m N wo)) r1 ?_ ?_
+        refine .two ne lt C h (T := ⟨looked T.v, _, _, _⟩) (A2 := A2 ++ [.got (word T.v.st.mem)]) (x := []) C2 (.run z R (X.b5 R b m N wo)) r1 ?_ ?_
         · rw [r2, puts_app]; exact (List.append_nil _).symm
         · rw [r3, gots_app, List.append_nil]; rfl
     · obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.op t (codeL_next C2 (by rw [ip]; exact cb X.b 22 rfl)); cases x'
@@ -731,7 +731,7 @@ theorem Inv.second (ne : c ≠ q) (lt : c < 16) (C : Code v base l1) (h : First 
       exact go C2 (.hears R b m (Solo.Hosted.Near.set N 0 _ (by decide)) g5 (.inr (.inr (.inr (.inr (.inl ⟨rfl, rfl⟩))))) w)
     · obtain ⟨rfl, a, _, rfl⟩ := g.call10 t (X.b.calls C2 ip (by decide +kernel) (by decide +kernel)) g0
       rw [pair_second ne]
-      exact go (T' := ⟨T.v.back a, _, _⟩) C2 (.hears (rts_back R) b m (Solo.Hosted.Near.set N 0 a (by decide)) g5 (.inr (.inr (.inr (.inr (.inr (ip2 ip)))))) w)
+      exact go (T' := ⟨T.v.back a, _, _, _⟩) C2 (.hears (rts_back R) b m (Solo.Hosted.Near.set N 0 a (by decide)) g5 (.inr (.inr (.inr (.inr (.inr (ip2 ip)))))) w)
     · obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.op t (codeL_next C2 (by rw [ip]; exact cb X.b 26 rfl)); cases x'
       rw [pair_second ne]
       exact go C2 (.hears R b m N g5 (.inl rfl) w)
@@ -917,10 +917,10 @@ structure Hears2 (l2 : List Nat) (rd2 : Word → Bool) (B2 : List Ask → St × 
   z : ∃ z, B2 A (z, W getA) ∧ may rd2 8 (z.g Machine.rsp) = true ∧ Near T.v.st z
   g5 : T.v.st.g 5 = W M
   ip : T.v.ip = W (base + 3663)
-  open_ : T.len = 1 ∧ T.at_ = M ∧ word T.v.st.mem = 256
+  open_ : T.len = 1 ∧ T.at_ = M ∧ word T.v.st.mem = 256 ∧ T.only = 16
 omit S in
 /-- **The second program gets back to its question for a character**, by itself, and writes on its way what there is to write; `most2`: at most so many characters after these inputs -/
-theorem Pipe.drain (ne : c ≠ q) {most2 : List Nat → Nat} (few : ∀ {T z}, B2 T z → (puts T).length ≤ most2 (gots T)) : ∀ (k : Nat) {T : Task} {A : List Ask}, T.len = 0 → Code T.v base l2 → Rts T.v (P2 (nb s0)) → On l2 (AtB rd2 B2 A) T.v → most2 (gots A) - (puts A).length < k →
+theorem Pipe.drain (ne : c ≠ q) {most2 : List Nat → Nat} (few : ∀ {T z}, B2 T z → (puts T).length ≤ most2 (gots T)) : ∀ (k : Nat) {T : Task} {A : List Ask}, T.len = 0 ∧ T.only = 16 → Code T.v base l2 → Rts T.v (P2 (nb s0)) → On l2 (AtB rd2 B2 A) T.v → most2 (gots A) - (puts A).length < k →
     ∃ es T' A', Steps (pair q v c T) es (pair q v c T') ∧ read es = [] ∧ gots A' = gots A ∧ Hears2 l2 rd2 B2 s0 T' A' := fun k => by
   induction k with
   | zero => exact fun _ _ _ _ h => absurd h (Nat.not_lt_zero _)
@@ -933,11 +933,11 @@ theorem Pipe.drain (ne : c ≠ q) {most2 : List Nat → Nat} (few : ∀ {T z}, B
     · dsimp only at N ip g0 g5 g4 wo
       have a5 : arg v1 5 = M := arg_W g5 (by decide)
       have a4 : arg v1 4 = 1 := by unfold arg; rw [g4]; rfl
-      have o := Step.opens (N := pair q v c ⟨v1, T.at_, T.len⟩) (q := c) (pair_c ne) (X.b.calls C1 ip (by decide +kernel) (by decide +kernel)) g0 (by show arg v1 5 < _; rw [a5]; decide) (by show arg v1 5 % 8 = 0; rw [a5]; decide) (by show arg v1 4 ≤ _; rw [a4]; decide)
-      rw [pair_second ne, show arg (Task.mk v1 T.at_ T.len).v 5 = M from a5, show arg (Task.mk v1 T.at_ T.len).v 4 = 1 from a4] at o
-      exact ⟨_, ⟨v1.back 0, M, 1⟩, A, s1.snoc o, rfl, rfl, C1, R1, ⟨y, b, m, N.set 0 (0 : Word) (by decide)⟩, g5, ip2 ip, rfl, rfl, wo⟩
+      have o := Step.opens (N := pair q v c ⟨v1, T.at_, T.len, T.only⟩) (q := c) (pair_c ne) (X.b.calls C1 ip (by decide +kernel) (by decide +kernel)) g0 (by show arg v1 5 < _; rw [a5]; decide) (by show arg v1 5 % 8 = 0; rw [a5]; decide) (by show arg v1 4 ≤ _; rw [a4]; decide)
+      rw [pair_second ne, show arg (Task.mk v1 T.at_ T.len T.only).v 5 = M from a5, show arg (Task.mk v1 T.at_ T.len T.only).v 4 = 1 from a4] at o
+      exact ⟨_, ⟨v1.back 0, M, 1, T.only⟩, A, s1.snoc o, rfl, rfl, C1, R1, ⟨y, b, m, N.set 0 (0 : Word) (by decide)⟩, g5, ip2 ip, rfl, rfl, wo, z.2⟩
     · dsimp only at N ip g0 g5
-      have o := Step.own (N := pair q v c ⟨v1, T.at_, T.len⟩) (q := c) (pair_c ne) (.out (X.b.calls C1 ip (by decide +kernel) (by decide +kernel)) g0)
+      have o := Step.own (N := pair q v c ⟨v1, T.at_, T.len, T.only⟩) (q := c) (pair_c ne) (.out (X.b.calls C1 ip (by decide +kernel) (by decide +kernel)) g0)
       rw [pair_second ne] at o
       have w' := X.b4 R1 b m N ip
       obtain ⟨_, b'⟩ := has_b w'
@@ -945,7 +945,7 @@ theorem Pipe.drain (ne : c ≠ q) {most2 : List Nat → Nat} (few : ∀ {T z}, B
       rw [puts_app, gots_app, List.length_append] at f
       have f : (puts A).length + 1 ≤ most2 (gots A ++ []) := f
       rw [List.append_nil] at f
-      obtain ⟨es, T', A', s2, r, e, H⟩ := ih (T := ⟨v1.back 0, T.at_, T.len⟩) z C1 R1 w' (by rw [puts_app, gots_app, List.length_append]; show most2 (gots A ++ []) - ((puts A).length + 1) < k; rw [List.append_nil]; omega)
+      obtain ⟨es, T', A', s2, r, e, H⟩ := ih (T := ⟨v1.back 0, T.at_, T.len, T.only⟩) z C1 R1 w' (by rw [puts_app, gots_app, List.length_append]; show most2 (gots A ++ []) - ((puts A).length + 1) < k; rw [List.append_nil]; omega)
       refine ⟨_, T', A', (s1.snoc o).trans s2, by rw [read_app, r]; rfl, by rw [e, gots_app]; exact List.append_nil _, H⟩
 omit S in
 /-- **A character goes through the pipe**: the first program sends it, the second one gets it, and both are on their way again -/
@@ -955,22 +955,22 @@ theorem Pipe.pass (ne : c ≠ q) (lt : c < 16) {most2 : List Nat → Nat} (few :
   have a5 : arg v 5 = c := arg_W g5 (by omega)
   have a4 : arg v 4 = M := arg_W g4 (by decide)
   have a3 : arg v 3 = 1 := by unfold arg; rw [g3]; rfl
-  obtain ⟨n1, a1, w1⟩ := H.open_
+  obtain ⟨n1, a1, w1, al⟩ := H.open_
   obtain ⟨y, b2, m2, N2⟩ := H.z
   have small : word v.st.mem < 256 := by rw [wo]; omega
   have bytes : ∀ {p : Word → Bool}, may p 8 (W M) = true → ∀ i, i < 8 → p (W (M + i)) = true := fun h i l => by have := Solo.may_at h i l; rwa [OneCpu.W_add] at this
-  have o := Step.sends (N := pair q v c T) (q := q) (T := ⟨v, 0, 0⟩) (R := T) (j := 1) (a := 0) pair_q (X.a.calls C ip (by decide +kernel) (by decide +kernel)) g0 (by show arg v 5 ≠ q; rw [a5]; exact ne) (by show pair q v c T (arg v 5) = _; rw [a5]; exact pair_c ne)
-    (by show arg v 4 < _; rw [a4]; decide) (by show arg v 4 % 8 = 0; rw [a4]; decide) (by show 0 < arg v 3; rw [a3]; decide) (by show arg v 3 ≤ _; rw [a3, n1]; exact Nat.le_refl _) (by decide) (.inl ⟨rfl, by show 1 = arg v 3; rw [a3]⟩)
+  have o := Step.sends (N := pair q v c T) (q := q) (T := ⟨v, 0, 0, 16⟩) (R := T) (j := 1) (a := 0) pair_q (X.a.calls C ip (by decide +kernel) (by decide +kernel)) g0 (by show arg v 5 ≠ q; rw [a5]; exact ne) (by show pair q v c T (arg v 5) = _; rw [a5]; exact pair_c ne)
+    (by show arg v 4 < _; rw [a4]; decide) (by show arg v 4 % 8 = 0; rw [a4]; decide) (by show 0 < arg v 3; rw [a3]; decide) (by show arg v 3 ≤ _; rw [a3, n1]; exact Nat.le_refl _) (Task.bars_all al q) (by decide) (.inl ⟨rfl, by show 1 = arg v 3; rw [a3]⟩)
     (fun i hi => ⟨by show v.rd (W (arg v 4 + i)) = true; rw [a4]; exact bytes ((p2_rich X.ha R).may_ (a := M) (by decide)).1 i hi, by rw [a1]; exact bytes ((p2_rich X.hb H.rts).may_ (a := M) (by decide)).2 i hi⟩)
-  rw [pair_first, show arg (Task.mk v 0 0).v 5 = c from a5, pair_second ne, show arg (Task.mk v 0 0).v 4 = M from a4, a1] at o
+  rw [pair_first, show arg (Task.mk v 0 0 16).v 5 = c from a5, pair_second ne, show arg (Task.mk v 0 0 16).v 4 = M from a4, a1] at o
   -- the second one looks at its word
   obtain ⟨_, _, _, C3, h3⟩ := Second.mailed X (y := q) (v := v) (.hears H.rts b2 m2 N2 H.g5 (.inl H.ip) (.inl ⟨n1, a1, w1, rfl⟩)) (by omega) H.code small
   have R3 : Rts (got T.v v M M 1) (P2 (nb s0)) := H.rts
   have N3 : Near (got T.v v M M 1).st y := N2.other fun x e => if_neg (by have hM : M = 4325376 := rfl; have hd : dat / 4096 = 1040 := rfl; omega)
-  have l := Step.own (N := pair q (v.back 0) c ⟨got T.v v M M 1, q + 1, 0⟩) (q := c) (pair_c ne) (.op (any := T.v.st.fl) (codeL_next C3 (by rw [show (got T.v v M M 1).ip = _ from H.ip]; exact cb X.b 21 rfl)) (X.looks R3 H.g5 _))
+  have l := Step.own (N := pair q (v.back 0) c ⟨got T.v v M M 1, q + 1, 0, T.only⟩) (q := c) (pair_c ne) (.op (any := T.v.st.fl) (codeL_next C3 (by rw [show (got T.v v M M 1).ip = _ from H.ip]; exact cb X.b 21 rfl)) (X.looks R3 H.g5 _))
   rw [pair_second ne] at l
   have w' := X.b5 R3 b2 m2 N3 (by rw [word_got]; exact small)
-  obtain ⟨es, T', A', s2, r, _, H'⟩ := X.drain (v := v.back 0) ne few _ (T := ⟨looked (got T.v v M M 1), q + 1, 0⟩) rfl C3 R3 w' (Nat.lt_succ_self _)
+  obtain ⟨es, T', A', s2, r, _, H'⟩ := X.drain (v := v.back 0) ne few _ (T := ⟨looked (got T.v v M M 1), q + 1, 0, T.only⟩) ⟨rfl, al⟩ C3 R3 w' (Nat.lt_succ_self _)
   refine ⟨_, T', A', ((Steps.nil.snoc o).snoc l).trans s2, by rw [read_app, r]; rfl, ⟨C, R, (X.a6 R k b m N ip).weak⟩, H'⟩
 /-- **The first program gets to its next question for a character**, and the second one waits again: if it can't write for ever without reading -/
 theorem Pipe.to_ask (ne : c ≠ q) (lt : c < 16) {most1 most2 : List Nat → Nat} (few1 : ∀ {T z}, B1 T z → (puts T).length ≤ most1 (gots T)) (few2 : ∀ {T z}, B2 T z → (puts T).length ≤ most2 (gots T)) : ∀ (k : Nat) {v : View} {T : Task} {A1 A2 : List Ask}, Runs1 l1 rd1 B1 s0 c v A1 → Hears2 l2 rd2 B2 s0 T A2 → most1 (gots A1) - (puts A1).length < k →
@@ -980,7 +980,7 @@ theorem Pipe.to_ask (ne : c ≠ q) (lt : c < 16) {most1 most2 : List Nat → Nat
   | succ k ih =>
     intro v T A1 A2 P H l
     have ro : ∀ {v : View}, Rts v (P2 s0) → ∀ j, j < l1.length → v.wr (W (base + j)) = false := fun R j h => code_ro X.a.len S.ro (.inr (.inr R)) h
-    obtain ⟨v1, s1, h, R1, C1⟩ := go_there (N := pair q v c T) (q := q) (T := ⟨v, 0, 0⟩) pair_q P.code (ro P.rts) P.on
+    obtain ⟨v1, s1, h, R1, C1⟩ := go_there (N := pair q v c T) (q := q) (T := ⟨v, 0, 0, 16⟩) pair_q P.code (ro P.rts) P.on
     rw [pair_first] at s1
     have R1 := R1.trans P.rts
     obtain ⟨kd, h⟩ := h
@@ -988,9 +988,9 @@ theorem Pipe.to_ask (ne : c ≠ q) (lt : c < 16) {most1 most2 : List Nat → Nat
     · exact ⟨_, v1, T, A1, A2, s1, rfl, ⟨C1, R1, ⟨kd, .inl ⟨z, b, m, N, .inl ⟨ip, g0⟩⟩⟩, ip, g0⟩, H⟩
     · -- it sleeps first
       dsimp only at kd N ip g0
-      have o := Step.own (N := pair q v1 c T) (q := q) (T := ⟨v1, 0, 0⟩) pair_q (.sleep (a := 0) (X.a.calls C1 ip (by decide +kernel) (by decide +kernel)) g0 (by decide))
+      have o := Step.own (N := pair q v1 c T) (q := q) (T := ⟨v1, 0, 0, 16⟩) pair_q (.sleep (a := 0) (X.a.calls C1 ip (by decide +kernel) (by decide +kernel)) g0 (by decide))
       rw [pair_first] at o
-      obtain ⟨v2, s2, ⟨h, ip', g0'⟩, R2, C2⟩ := go_there (N := pair q (v1.back 0) c T) (q := q) (T := ⟨v1.back 0, 0, 0⟩) pair_q C1 (ro (v := v1.back 0) R1) (X.a5 kd b m N ip 0)
+      obtain ⟨v2, s2, ⟨h, ip', g0'⟩, R2, C2⟩ := go_there (N := pair q (v1.back 0) c T) (q := q) (T := ⟨v1.back 0, 0, 0, 16⟩) pair_q C1 (ro (v := v1.back 0) R1) (X.a5 kd b m N ip 0)
       rw [pair_first] at s2
       exact ⟨_, v2, T, A1, A2, (s1.snoc o).trans s2, rfl, ⟨C2, R2.trans R1, h, ip', g0'⟩, H⟩
     · dsimp only at kd N ip g0 g5 g4 g3 wo
@@ -1008,32 +1008,32 @@ theorem Pipe.readies (ne : c ≠ q) (lt : c < 16) {most2 : List Nat → Nat} (fe
   have hM : M / 4096 = 1056 := rfl
   have hd : dat / 4096 = 1040 := rfl
   have hb : base / 4096 = 1024 := rfl
-  have t : ∀ {v : View}, alone q v q = some ⟨v, 0, 0⟩ := fun {v} => if_pos rfl
+  have t : ∀ {v : View}, alone q v q = some ⟨v, 0, 0, 16⟩ := fun {v} => if_pos rfl
   -- the first page
-  obtain ⟨v1, s1, h1, R1, C1⟩ := go_there (N := alone q s0) (q := q) (T := ⟨s0, 0, 0⟩) (Q := AskP 3584 M (Img l2)) t S.code (fun j _ => S.ro _) (by unfold On; dsimp only; rw [S.ip]; exact .one (ca X.a 0 rfl) fun _ => ⟨_, rfl, (dressed_a X.a).1.into (by decide) S.img⟩)
+  obtain ⟨v1, s1, h1, R1, C1⟩ := go_there (N := alone q s0) (q := q) (T := ⟨s0, 0, 0, 16⟩) (Q := AskP 3584 M (Img l2)) t S.code (fun j _ => S.ro _) (by unfold On; dsimp only; rw [S.ip]; exact .one (ca X.a 0 rfl) fun _ => ⟨_, rfl, (dressed_a X.a).1.into (by decide) S.img⟩)
   rw [alone_put] at s1
-  have o1 := s1.snoc (.own (T := ⟨v1, 0, 0⟩) t (.page (X.a.calls C1 h1.1 (by decide +kernel) (by decide +kernel)) h1.2.1 (by rw [show v1.st.g 5 = _ from h1.2.2.1]; decide) fun a h => by rw [show v1.rd = _ from R1.1]; exact no a (.inl (h.trans (by rw [show v1.st.g 5 = _ from h1.2.2.1]; decide)))))
+  have o1 := s1.snoc (.own (T := ⟨v1, 0, 0, 16⟩) t (.page (X.a.calls C1 h1.1 (by decide +kernel) (by decide +kernel)) h1.2.1 (by rw [show v1.st.g 5 = _ from h1.2.2.1]; decide) fun a h => by rw [show v1.rd = _ from R1.1]; exact no a (.inl (h.trans (by rw [show v1.st.g 5 = _ from h1.2.2.1]; decide)))))
   rw [alone_put] at o1
   have e1 := page_is h1 (by decide); unfold arg at e1
   dsimp only at o1
   rw [e1] at o1
   -- the second program
   have R1' : Rts ((v1.back 0).page (M / 4096) true) (P1 s0) := rts_page (rts_back R1)
-  obtain ⟨v2, s2, h2, R2, C2⟩ := go_there (N := alone q _) (q := q) (T := ⟨(v1.back 0).page (M / 4096) true, 0, 0⟩) t (code_page (v := v1.back 0) X.a.len C1 (by decide)) (fun j h => code_ro X.a.len S.ro (.inr (.inl R1')) h) (X.a1 h1)
+  obtain ⟨v2, s2, h2, R2, C2⟩ := go_there (N := alone q _) (q := q) (T := ⟨(v1.back 0).page (M / 4096) true, 0, 0, 16⟩) t (code_page (v := v1.back 0) X.a.len C1 (by decide)) (fun j h => code_ro X.a.len S.ro (.inr (.inl R1')) h) (X.a1 h1)
   rw [alone_put] at s2
   have R2 := R2.trans R1'
   have a5 : arg v2 5 = base := arg_W h2.2.2.1 (by decide)
   have a4 : arg v2 4 = 4198400 := arg_W h2.2.2.2.1 (by decide)
-  have o2 := (o1.trans s2).snoc (.starts (T := ⟨v2, 0, 0⟩) (i := c) t (X.a.calls C2 h2.1 (by decide +kernel) (by decide +kernel)) h2.2.1 lt (if_neg ne) (by show arg v2 5 < _; rw [a5]; decide) fun a h => by
+  have o2 := (o1.trans s2).snoc (.starts (T := ⟨v2, 0, 0, 16⟩) (i := c) t (X.a.calls C2 h2.1 (by decide +kernel) (by decide +kernel)) h2.2.1 lt (if_neg ne) (by show arg v2 5 < _; rw [a5]; decide) fun a h => by
     have h : a.toNat / 4096 = arg v2 4 / 4096 := h
     rw [a4] at h; show v2.rd a = true; rw [R2.1]; exact (if_neg (by omega)).trans (r1 a (by omega)))
-  rw [alone_put, alone_second ne, show arg (Task.mk v2 0 0).v 5 = base from a5, show arg (Task.mk v2 0 0).v 4 = 4198400 from a4] at o2
+  rw [alone_put, alone_second ne, show arg (Task.mk v2 0 0 16).v 5 = base from a5, show arg (Task.mk v2 0 0 16).v 4 = 4198400 from a4] at o2
   obtain ⟨D0, w0⟩ := X.b0 h2
   -- the other page of the first one
-  obtain ⟨v3, s3, h3, R3, C3⟩ := go_there (N := pair q (v2.back (W c)) c _) (q := q) (T := ⟨v2.back (W c), 0, 0⟩) pair_q C2 (fun j h => code_ro X.a.len S.ro (.inr (.inl (rts_back R2))) h) (X.a2 R2 h2 lt)
+  obtain ⟨v3, s3, h3, R3, C3⟩ := go_there (N := pair q (v2.back (W c)) c _) (q := q) (T := ⟨v2.back (W c), 0, 0, 16⟩) pair_q C2 (fun j h => code_ro X.a.len S.ro (.inr (.inl (rts_back R2))) h) (X.a2 R2 h2 lt)
   rw [pair_first] at s3
   have R3 : Rts v3 (P1 s0) := R3.trans R2
-  have o3 := (o2.trans s3).snoc (.own (T := ⟨v3, 0, 0⟩) pair_q (.page (X.a.calls C3 h3.1 (by decide +kernel) (by decide +kernel)) h3.2.1 (by rw [show v3.st.g 5 = _ from h3.2.2.1]; decide) fun a h => by
+  have o3 := (o2.trans s3).snoc (.own (T := ⟨v3, 0, 0, 16⟩) pair_q (.page (X.a.calls C3 h3.1 (by decide +kernel) (by decide +kernel)) h3.2.1 (by rw [show v3.st.g 5 = _ from h3.2.2.1]; decide) fun a h => by
     have e : a.toNat / 4096 = dat / 4096 := h.trans (by rw [show v3.st.g 5 = _ from h3.2.2.1]; decide)
     rw [show v3.rd = _ from R3.1]; exact (if_neg (by omega)).trans (no a (.inr e))))
   rw [pair_first] at o3
@@ -1042,10 +1042,10 @@ theorem Pipe.readies (ne : c ≠ q) (lt : c < 16) {most2 : List Nat → Nat} (fe
   rw [e3] at o3
   -- the two pages of the second one
   have rob : ∀ {v : View}, Rts v (nb s0) ∨ Rts v (P1 (nb s0)) ∨ Rts v (P2 (nb s0)) → ∀ j, j < l2.length → v.wr (W (base + j)) = false := fun R j h => code_ro X.b.len (fun _ => rfl) R h
-  obtain ⟨u1, p1, k1, Q1, D1⟩ := go_there (N := pair q _ c ⟨newborn v2 base 1025, 0, 0⟩) (q := c) (T := ⟨newborn v2 base 1025, 0, 0⟩) (pair_c ne) D0 (rob (.inl ⟨rfl, rfl, rfl⟩)) w0
+  obtain ⟨u1, p1, k1, Q1, D1⟩ := go_there (N := pair q _ c ⟨newborn v2 base 1025, 0, 0, 16⟩) (q := c) (T := ⟨newborn v2 base 1025, 0, 0, 16⟩) (pair_c ne) D0 (rob (.inl ⟨rfl, rfl, rfl⟩)) w0
   rw [pair_second ne] at p1
   have Q1 : Rts u1 (nb s0) := Q1
-  have o4 := (o3.trans p1).snoc (.own (T := ⟨u1, 0, 0⟩) (pair_c ne) (.page (X.b.calls D1 k1.1 (by decide +kernel) (by decide +kernel)) k1.2.1 (by rw [show u1.st.g 5 = _ from k1.2.2.1]; decide) fun a h => by
+  have o4 := (o3.trans p1).snoc (.own (T := ⟨u1, 0, 0, 16⟩) (pair_c ne) (.page (X.b.calls D1 k1.1 (by decide +kernel) (by decide +kernel)) k1.2.1 (by rw [show u1.st.g 5 = _ from k1.2.2.1]; decide) fun a h => by
     have e : a.toNat / 4096 = M / 4096 := h.trans (by rw [show u1.st.g 5 = _ from k1.2.2.1]; decide)
     rw [show u1.rd = _ from Q1.1]; exact decide_eq_false (by omega)))
   rw [pair_second ne] at o4
@@ -1053,17 +1053,17 @@ theorem Pipe.readies (ne : c ≠ q) (lt : c < 16) {most2 : List Nat → Nat} (fe
   dsimp only at o4
   rw [e4] at o4
   have Q1' : Rts ((u1.back 0).page (M / 4096) true) (P1 (nb s0)) := rts_page (rts_back Q1)
-  obtain ⟨u2, p2, k2, Q2, D2⟩ := go_there (N := pair q _ c ⟨(u1.back 0).page (M / 4096) true, 0, 0⟩) (q := c) (T := ⟨(u1.back 0).page (M / 4096) true, 0, 0⟩) (pair_c ne) (code_page (v := u1.back 0) X.b.len D1 (by decide)) (rob (.inr (.inl Q1'))) (X.b1 k1)
+  obtain ⟨u2, p2, k2, Q2, D2⟩ := go_there (N := pair q _ c ⟨(u1.back 0).page (M / 4096) true, 0, 0, 16⟩) (q := c) (T := ⟨(u1.back 0).page (M / 4096) true, 0, 0, 16⟩) (pair_c ne) (code_page (v := u1.back 0) X.b.len D1 (by decide)) (rob (.inr (.inl Q1'))) (X.b1 k1)
   rw [pair_second ne] at p2
   have Q2 := Q2.trans Q1'
-  have o5 := (o4.trans p2).snoc (.own (T := ⟨u2, 0, 0⟩) (pair_c ne) (.page (X.b.calls D2 k2.1 (by decide +kernel) (by decide +kernel)) k2.2.1 (by rw [show u2.st.g 5 = _ from k2.2.2.1]; decide) fun a h => by
+  have o5 := (o4.trans p2).snoc (.own (T := ⟨u2, 0, 0, 16⟩) (pair_c ne) (.page (X.b.calls D2 k2.1 (by decide +kernel) (by decide +kernel)) k2.2.1 (by rw [show u2.st.g 5 = _ from k2.2.2.1]; decide) fun a h => by
     have e : a.toNat / 4096 = dat / 4096 := h.trans (by rw [show u2.st.g 5 = _ from k2.2.2.1]; decide)
     rw [show u2.rd = _ from Q2.1]; exact (if_neg (by omega)).trans (decide_eq_false (by omega))))
   rw [pair_second ne] at o5
   have e5 := page_is k2 (by decide); unfold arg at e5
   dsimp only at o5
   rw [e5] at o5
-  obtain ⟨es, T', A', s6, r, _, H⟩ := X.drain (v := (v3.back 0).page (dat / 4096) true) ne few2 _ (T := ⟨(u2.back 0).page (dat / 4096) true, 0, 0⟩) rfl (code_page (v := u2.back 0) X.b.len D2 (by decide)) (rts_page (rts_back Q2)) (X.b2 Q2 k2) (Nat.lt_succ_self _)
+  obtain ⟨es, T', A', s6, r, _, H⟩ := X.drain (v := (v3.back 0).page (dat / 4096) true) ne few2 _ (T := ⟨(u2.back 0).page (dat / 4096) true, 0, 0, 16⟩) ⟨rfl, rfl⟩ (code_page (v := u2.back 0) X.b.len D2 (by decide)) (rts_page (rts_back Q2)) (X.b2 Q2 k2) (Nat.lt_succ_self _)
   exact ⟨_, _, T', A', o5.trans s6, by rw [read_app, r]; rfl, ⟨code_page (v := v3.back 0) X.a.len C3 (by decide), rts_page (rts_back R3), (X.a3 R3 h3).weak⟩, H⟩
 /-- **Whatever is typed can go through the pipe**: there are steps in which exactly this text is read, and after them both programs wait; `c`: the number that the second process gets -/
 theorem Pipe.can (ne : c ≠ q) (lt : c < 16) {most1 most2 : List Nat → Nat} (few1 : ∀ {T z}, B1 T z → (puts T).length ≤ most1 (gots T)) (few2 : ∀ {T z}, B2 T z → (puts T).length ≤ most2 (gots T)) (r1 : ∀ a : Word, a.toNat / 4096 = 1025 → s0.rd a = true)
@@ -1077,7 +1077,7 @@ theorem Pipe.can (ne : c ≠ q) (lt : c < 16) {most1 most2 : List Nat → Nat} (
     · obtain ⟨es, v, T, A1, A2, s, r, P, H⟩ := ih fun y m => h y (List.mem_append_left _ m)
       have lx := h x (List.mem_append_right _ List.mem_cons_self)
       have ex : (W x).toNat = x := OneCpu.W_nat (by omega)
-      have o := Step.own (N := pair q v c T) (q := q) (T := ⟨v, 0, 0⟩) pair_q (.inp (W x) (X.a.calls P.code P.ip (by decide +kernel) (by decide +kernel)) P.g0)
+      have o := Step.own (N := pair q v c T) (q := q) (T := ⟨v, 0, 0, 16⟩) pair_q (.inp (W x) (X.a.calls P.code P.ip (by decide +kernel) (by decide +kernel)) P.g0)
       rw [pair_first] at o
       obtain ⟨kd, hh⟩ := P.at_
       rcases hh with ⟨z, b, m, N, _⟩ | ⟨_, _, _, _, _, g0, _⟩
@@ -1088,7 +1088,7 @@ theorem Pipe.can (ne : c ≠ q) (lt : c < 16) {most1 most2 : List Nat → Nat} (
         exact congrArg _ (List.filterMap_cons_some (if_pos lx))
       · have g8 := P.g0; dsimp only at g0; rw [g8] at g0; exact absurd g0 (by decide)
   obtain ⟨es, v, T, A1, A2, s, r, P, H⟩ := key
-  exact ⟨es, _, s, r, ⟨v, 0, 0⟩, c, T, pair_q, X.a.calls P.code P.ip (by decide +kernel) (by decide +kernel), P.g0, ne, pair_c ne, by rw [H.open_.1]; exact Nat.le_refl _⟩
+  exact ⟨es, _, s, r, ⟨v, 0, 0, 16⟩, c, T, pair_q, X.a.calls P.code P.ip (by decide +kernel) (by decide +kernel), P.g0, ne, pair_c ne, by rw [H.open_.1]; exact Nat.le_refl _⟩
 end
 end
 end

@@ -62,7 +62,7 @@ def spots(e, opt):
         T.append(f"(0x{a:x}, [1117240])" if k == "v" else f"(0x{a:x}, [])" if k == "x" else place(a, e.lengths(a, c)))
     assert all(max(e.lengths(y[f], n)) < 16 for f, n in (("ustub_0", 79), ("port_0", 32)))
     # the start-up code: `lea own_top(%rip), %rsp` in front of the `call` of the kernel
-    call = [a for a in e.addr if e.ins[a].startswith("call") and e.ins[a].endswith("<f67>")]; assert len(call) == 1
+    call = [a for a in e.addr if e.ins[a].startswith("call") and e.ins[a].endswith("<f68>")]; assert len(call) == 1
     lea = max(a for a in e.addr if a < call[0]); assert norm(e, e.ins[lea], [0, 0]) == f"leaq [;;;{y['own_top']}] %rsp", e.ins[lea]
     lo, hi, it, ks = y["own_low"], y["own_top"], y["stack_top"], y["KSP"]
     top = (max(hi, it, ks + 8) + 15) // 16 * 16; low = min(lo, it - 96, ks)
@@ -175,9 +175,9 @@ def compare():
         ok = e.low and struct.unpack_from("<Q", e.d, n4 + 16)[0] == p0 and y["boot_pml4"] == V + 0xffc000 and t[511] == 4094 * 4096 + 35 and t[1024 + 510] == 4093 * 4096 + 35 and all(t[512 + i] == kpage(i) for i in range(512)) and not any(t[1:511]) and not any(t[1024:1024 + 510]) and t[1024 + 511] == 0
         bad += not ok; print(f"optimized: {opt}; {b} instructions of the start-up code compared; addresses for the loader, and page tables: {ok}")
         # what is in the file between the first function of compiled code and the last one, and not in the list
-        fs = [y for f, y in e.sym.items() if re.match(r"f\d+$", f) and y in got and f not in ("f69", "f70", "f71", "f72")]
+        fs = [y for f, y in e.sym.items() if re.match(r"f\d+$", f) and y in got and f not in ("f70", "f71", "f72", "f73")]
         rest = [a for a in e.addr if min(fs) <= a < max(fs) and a not in got]
-        k = e.sym["f68"]; img = open("image.bin", "rb").read()
+        k = e.sym["f69"]; img = open("image.bin", "rb").read()
         same = e.bytes(k, 1051704) == bytes(1051704) and e.bytes(k + 1051704, 65536) == img
         bad += len(rest) + (not same) + (k != KV + 16777184)
         print(f"optimized: {opt}; {n} instructions compared, {seen[0]} constants read from memory in the file, {seen[1]} times testb for testl; {len(rest)} instructions in between that the list doesn't have; the structure is zeros and the image: {same}")

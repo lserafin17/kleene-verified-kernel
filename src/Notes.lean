@@ -188,7 +188,7 @@ theorem NAct.fit (F : B.Fit N) (f : N.Few 16) (g : NAct N B q e N' B') : B'.Fit 
     cases t : N x with
     | none => rfl
     | some T =>
-      rcases g.1.others (Ne.symm ne) t with o | ⟨_, _, _, _, o⟩ <;> (rw [h] at o; cases o)
+      rcases g.1.others (Ne.symm ne) t with o | ⟨_, _, _, _, _, o⟩ <;> (rw [h] at o; cases o)
   have rest : ∀ x, x ≠ q → B' x < 2 ^ 16 ∧ (N' x = none → B' x = 0) := fun x ne => by
     rcases g.others ne with o | ⟨p, o⟩
     · rw [o]; exact ⟨(F x).1, fun h => (F x).2 (gone x ne h)⟩
@@ -241,7 +241,7 @@ set_option hygiene false in
 local macro "only_" t:ident : tactic => `(tactic| (exfalso; have r0 := r; cases $(t).symm.trans ‹N q = some _›; first
   | exact absurd (r.symm.trans ‹_ = _›) (by decide)
   | (rename_i h _; rw [View.calls_next c] at h; cases h)
-  | (have h := ‹13 < arg T.v 0›; unfold arg at h; rw [r] at h; exact absurd h (by decide))))
+  | (have h := ‹14 < arg T.v 0›; unfold arg at h; rw [r] at h; exact absurd h (by decide))))
 theorem Step.call12 (g : Step N q e N') (t : N q = some T) (c : T.v.calls) (r : T.v.st.g 0 = 12) : ∃ a : Word, N' = N.put q (some { T with v := T.v.back a }) := by
   cases g with
   | own t' s => cases s <;> only_ t

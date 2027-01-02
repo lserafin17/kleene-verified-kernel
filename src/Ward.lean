@@ -63,7 +63,7 @@ theorem NBy.there (h : NBy x N B e N' B') (ne : x ≠ q) (t : N q ≠ none) : N'
   | nil => exact t
   | snoc _ g ih =>
     obtain ⟨T, t⟩ := Option.ne_none_iff_exists'.1 ih
-    rcases g.1.others ne t with h | ⟨_, _, _, _, h⟩ <;> rw [h] <;> nofun
+    rcases g.1.others ne t with h | ⟨_, _, _, _, _, h⟩ <;> rw [h] <;> nofun
 /-- no bit in its notes is taken away by anybody else -/
 theorem NBy.keeps (h : NBy x N B e N' B') (ne : x ≠ q) {c : Nat} (b : (B q).testBit c = true) : (B' q).testBit c = true := by
   induction h with

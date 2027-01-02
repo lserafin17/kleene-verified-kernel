@@ -63,11 +63,11 @@ inductive Back (l2 : List Nat) (rd2 : Word → Bool) (B2 : List Ask → St × Wo
 section
 variable {l1 l2 : List Nat} {rd1 wr1 rd2 wr2 : Word → Bool} {B1 B2 : List Ask → St × Word → Prop} {s0 : View} {q k : Nat} {v : View} {T : Task} {A A1 A2 : List Ask} {x : List Nat} {a b : Moment} {d : Deed}
 /-- on its way to a system call it gets there, by its own instructions -/
-theorem On.toward {l : List Nat} {Q : St × Word → Prop} {rd wr : Word → Bool} {z : St × Word} (w : Ways rd wr (codeL l) Q z) : ∀ {v : View} {p n : Nat}, v.rd = rd → v.wr = wr → (v.st, v.ip) = z → Code v base l → (∀ j, j < l.length → v.wr (W (base + j)) = false) → (∀ {v' : View}, Code v' base l → Q (v'.st, v'.ip) → v'.calls) → Toward ⟨v, p, n⟩ := by
+theorem On.toward {l : List Nat} {Q : St × Word → Prop} {rd wr : Word → Bool} {z : St × Word} (w : Ways rd wr (codeL l) Q z) : ∀ {v : View} {p n w_ : Nat}, v.rd = rd → v.wr = wr → (v.st, v.ip) = z → Code v base l → (∀ j, j < l.length → v.wr (W (base + j)) = false) → (∀ {v' : View}, Code v' base l → Q (v'.st, v'.ip) → v'.calls) → Toward ⟨v, p, n, w_⟩ := by
   induction w with
-  | here h => intro v p n _ _ e C _ c; subst e; exact .call (c C h)
+  | here h => intro v p n _ _ _ e C _ c; subst e; exact .call (c C h)
   | step y _ ih =>
-    intro v p n hr hw e C ro c
+    intro v p n _ hr hw e C ro c
     subst e hr hw
     obtain ⟨y, g⟩ := y
     cases g with
@@ -92,7 +92,7 @@ theorem On.at_call {l : List Nat} {Q : St × Word → Prop} (C : Code v base l) 
     | go c' _ => have := codeL_next C c'; rw [View.calls_next cs] at this; cases this
 /-- a message that is refused: why -/
 theorem _root_.Many.Step.refused {N N' : Net} {e : List Io} {R : Task} {r : Word} (g : Step N q e N') (t : N q = some T) (c : T.v.calls) (g0 : T.v.st.g 0 = 3) (ne : arg T.v 5 ≠ q) (to : N (arg T.v 5) = some R) (r0 : r ≠ 0) (en : N' = N.put q (some { T with v := T.v.back r })) :
-    2 ^ 47 ≤ arg T.v 4 ∨ arg T.v 4 % 8 ≠ 0 ∨ arg T.v 3 = 0 ∨ R.len < arg T.v 3 := by
+    2 ^ 47 ≤ arg T.v 4 ∨ arg T.v 4 % 8 ≠ 0 ∨ arg T.v 3 = 0 ∨ R.len < arg T.v 3 ∨ R.bars q := by
   have no : ∀ {n : Word}, T.v.st.g 0 = n → n ≠ 3 → False := fun e h => h (e.symm.trans g0)
   cases g with
   | sends t' _ _ _ to' _ _ pos le =>
@@ -128,6 +128,8 @@ theorem _root_.Many.Step.refused {N N' : Net} {e : List Io} {R : Task} {r : Word
   | starts t' _ h => cases t.symm.trans t'; exact (no h (by decide)).elim
   | starts_not t' _ h => cases t.symm.trans t'; exact (no h (by decide)).elim
   | asks t' _ h => cases t.symm.trans t'; exact (no h (by decide)).elim
+  | admits t' _ h => cases t.symm.trans t'; exact (no h (by decide)).elim
+  | admits_not t' _ h => cases t.symm.trans t'; exact (no h (by decide)).elim
   | quits t' _ h => cases t.symm.trans t'; exact (no h (by decide)).elim
 variable (X : Pipe l1 l2 rd1 wr1 rd2 wr2 B1 B2)
 include X
@@ -136,11 +138,11 @@ theorem Pipe.calls_a {c : Nat} (C : Code v base l1) (h : AtA rd1 B1 c A (v.st, v
 theorem Pipe.calls_b (C : Code v base l2) (h : AtB rd2 B2 A (v.st, v.ip)) : v.calls := by
   rcases h with ⟨_, _, _, _, ip, _⟩ | ⟨_, _, _, _, ip, _⟩ <;> exact X.b.calls C ip (by decide +kernel) (by decide +kernel)
 /-- **What a step of the first program does**, if the second one is `T`: it gets on, and what it has read has come over the wire; or its next call sends a character into a window -/
-theorem Front.step (S : Starts l1 l2 s0) (F : Front l1 rd1 B1 s0 q k v A a) (ne : k ≠ q) (lt : k < 16) (t : a.net = pair q v k T) (c : Change q a b d) :
+theorem Front.step (S : Starts l1 l2 s0) (F : Front l1 rd1 B1 s0 q k v A a) (ne : k ≠ q) (lt : k < 16) (al : T.only = 16) (t : a.net = pair q v k T) (c : Change q a b d) :
     (∃ v' A', Front l1 rd1 B1 s0 q k v' A' b ∧ b.net = pair q v' k T ∧ puts A' = puts A ∧ read b.wire = read a.wire ++ (gots A').drop (gots A).length ∧ gots A <+: gots A' ∧ written b.wire = written a.wire ∧ (a.up k → b.up k) ∧ (a.note k → b.note k) ∧ (d = .call → T.len = 0 ∨ ∃ z, B1 A (z, W getA))) ∨
     d = .call ∧ ∃ z j, ∃ r : Word, B1 A (z, W putA) ∧ may rd1 8 (z.g Machine.rsp) = true ∧ Near v.st z ∧ v.ip = W (base + 3699) ∧ kid v.st.mem = k ∧ word v.st.mem = (z.g 5).toNat % 256 ∧
-      1 ≤ T.len ∧ (r = 0 ∧ j = 1 ∨ r ≠ 0 ∧ j < 1 ∧ T.v.wr (W (T.at_ + 8 * j)) = false) ∧ b.net = pair q (v.back r) k ⟨got T.v v M T.at_ j, q + 1, 0⟩ ∧ b.wire = a.wire ∧ b.up q ∧ b.up k ∧ (a.up k → b.note k) := by
-  have tq : a.net q = some ⟨v, 0, 0⟩ := by rw [t]; exact pair_q
+      1 ≤ T.len ∧ (r = 0 ∧ j = 1 ∨ r ≠ 0 ∧ j < 1 ∧ T.v.wr (W (T.at_ + 8 * j)) = false) ∧ b.net = pair q (v.back r) k ⟨got T.v v M T.at_ j, q + 1, 0, T.only⟩ ∧ b.wire = a.wire ∧ b.up q ∧ b.up k ∧ (a.up k → b.note k) := by
+  have tq : a.net q = some ⟨v, 0, 0, 16⟩ := by rw [t]; exact pair_q
   have tk : a.net k = some T := by rw [t]; exact pair_c ne
   have hk : a.net k ≠ none := by rw [tk]; nofun
   have ri := p2_rich X.ha F.rts
@@ -162,7 +164,7 @@ theorem Front.step (S : Starts l1 l2 s0) (F : Front l1 rd1 B1 s0 q k v A a) (ne 
     obtain ⟨kd, ⟨z, b1, m, N, ⟨ip, g0⟩ | ⟨ip, g0⟩⟩ | ⟨z, b1, m, N, ip, g0, g5, g4, g3, wo⟩⟩ := F.on.at_call F.code cs
     · -- a character comes in, or not
       dsimp only at kd N ip g0
-      have up := (Mk.self (by rw [show (Task.mk v 0 0).v.st.g 0 = _ from g0]; decide) (by rw [show (Task.mk v 0 0).v.st.g 0 = _ from g0]; decide)).1
+      have up := (Mk.self (by rw [show (Task.mk v 0 0 16).v.st.g 0 = _ from g0]; decide) (by rw [show (Task.mk v 0 0 16).v.st.g 0 = _ from g0]; decide)).1
       obtain ⟨y, rfl, e⟩ := g.call8 tq cs g0
       rw [t, pair_first] at e
       have N' : Near ((v.back 0).st.put 5 y) z := (Solo.Hosted.Near.set N 0 (0 : Word) (by decide)).set 5 y (by decide)
@@ -193,7 +195,7 @@ theorem Front.step (S : Starts l1 l2 s0) (F : Front l1 rd1 B1 s0 q k v A a) (ne 
       · rw [w, wr.2]; exact List.append_nil _
     · -- it sends
       dsimp only at kd N ip g0 g5 g4 g3 wo
-      have up := (Mk.self (by rw [show (Task.mk v 0 0).v.st.g 0 = _ from g0]; decide) (by rw [show (Task.mk v 0 0).v.st.g 0 = _ from g0]; decide)).1
+      have up := (Mk.self (by rw [show (Task.mk v 0 0 16).v.st.g 0 = _ from g0]; decide) (by rw [show (Task.mk v 0 0 16).v.st.g 0 = _ from g0]; decide)).1
       have a5 : arg v 5 = k := arg_W g5 (by omega)
       have a4 : arg v 4 = M := arg_W g4 (by decide)
       have a3 : arg v 3 = 1 := by unfold arg; rw [g3]; rfl
@@ -201,7 +203,7 @@ theorem Front.step (S : Starts l1 l2 s0) (F : Front l1 rd1 B1 s0 q k v A a) (ne 
       · have l1' : arg v 3 ≤ T.len := l1'
         have ans : r = 0 ∧ j = arg v 3 ∨ r ≠ 0 ∧ j < arg v 3 ∧ (v.rd (W (arg v 4 + 8 * j)) = false ∨ T.v.wr (W (T.at_ + 8 * j)) = false) := ans
         rw [a3] at l1' ans; rw [a4] at ans
-        rw [t, pair_first, show arg (Task.mk v 0 0).v 5 = k from a5, pair_second ne, show arg (Task.mk v 0 0).v 4 = M from a4] at e
+        rw [t, pair_first, show arg (Task.mk v 0 0 16).v 5 = k from a5, pair_second ne, show arg (Task.mk v 0 0 16).v 4 = M from a4] at e
         have ring := Mk.ring k T _ ne tk (by rw [e]; exact pair_c ne) (by show 0 ≠ _; omega)
         refine .inr ⟨rfl, z, j, r, b1, m, N, ip, kd, wo, l1', ans.imp id fun ⟨h1, h2, h3⟩ => ⟨h1, h2, h3.resolve_left fun h => ?_⟩, e, by rw [w]; exact List.append_nil _, up, ring.1, ring.2⟩
         obtain rfl : j = 0 := by omega
@@ -218,22 +220,23 @@ theorem Front.step (S : Starts l1 l2 s0) (F : Front l1 rd1 B1 s0 q k v A a) (ne 
         · rw [w, wr.1]; exact (List.append_nil _).trans (same (n := 0))
         · rw [w, wr.2]; exact List.append_nil _
         · have rf := refused
-          have rf : 2 ^ 47 ≤ arg v 4 ∨ arg v 4 % 8 ≠ 0 ∨ arg v 3 = 0 ∨ T.len < arg v 3 := rf
+          have rf : 2 ^ 47 ≤ arg v 4 ∨ arg v 4 % 8 ≠ 0 ∨ arg v 3 = 0 ∨ T.len < arg v 3 ∨ T.bars q := rf
+          have rf := rf.imp id fun h => h.imp id fun h => h.imp id fun h => h.resolve_right (Task.bars_all al q)
           rw [a4, a3] at rf
           have hM : M = 4325376 := rfl
           omega
 omit X in
-theorem Hears.back (h : Hears rd2 B2 s0 T A) {st : St} {ip : Word} (N : ∀ z, Near T.v.st z → Near st z) (g5 : st.g 5 = W M) {p n : Nat} : Hears rd2 B2 s0 ⟨{ T.v with st := st, ip := ip }, p, n⟩ A :=
+theorem Hears.back (h : Hears rd2 B2 s0 T A) {st : St} {ip : Word} (N : ∀ z, Near T.v.st z → Near st z) (g5 : st.g 5 = W M) {p n w_ : Nat} : Hears rd2 B2 s0 ⟨{ T.v with st := st, ip := ip }, p, n, w_⟩ A :=
   ⟨h.rts, let ⟨z, a, b, c⟩ := h.z; ⟨z, a, b, N z c⟩, g5⟩
 /-- an instruction of the second program while it is between its look and its question for sleep -/
-theorem Pipe.stale_op (C : Code T.v base l2) (H : Hears rd2 B2 s0 T A) (h : Stale T.v) (nc : ¬ T.v.calls) {e : List Io} {v' : View} (g : Solo.Step T.v e v') : e = [] ∧ Code v' base l2 ∧ word v'.st.mem = word T.v.st.mem ∧ Stale v' ∧ ∀ {p n}, Hears rd2 B2 s0 ⟨v', p, n⟩ A := by
+theorem Pipe.stale_op (C : Code T.v base l2) (H : Hears rd2 B2 s0 T A) (h : Stale T.v) (nc : ¬ T.v.calls) {e : List Io} {v' : View} (g : Solo.Step T.v e v') : e = [] ∧ Code v' base l2 ∧ word v'.st.mem = word T.v.st.mem ∧ Stale v' ∧ ∀ {p n w_}, Hears rd2 B2 s0 ⟨v', p, n, w_⟩ A := by
   rcases h with ⟨ip, g0⟩ | ⟨ip, f⟩ | ip | ⟨ip, g0⟩
   · obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.known (codeL_next C (by rw [ip]; exact cb X.b 22 rfl)); cases x'
-    exact ⟨rfl, C, rfl, .inr (.inl ⟨rfl, by have := (Solo.Parrot.flag (T.v.st.g 0)).2 (by rw [g0]; decide); simpa [St.get] using this⟩), fun {p n} => ⟨H.rts, let ⟨z, a, b, N⟩ := H.z; ⟨z, a, b, ⟨N.sp, N.g, N.mem⟩⟩, H.g5⟩⟩
+    exact ⟨rfl, C, rfl, .inr (.inl ⟨rfl, by have := (Solo.Parrot.flag (T.v.st.g 0)).2 (by rw [g0]; decide); simpa [St.get] using this⟩), fun {p n w_} => ⟨H.rts, let ⟨z, a, b, N⟩ := H.z; ⟨z, a, b, ⟨N.sp, N.g, N.mem⟩⟩, H.g5⟩⟩
   · obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.known (codeL_next C (by rw [ip]; exact cb X.b 23 rfl)); cases x'
-    exact ⟨rfl, C, rfl, .inr (.inr (.inl (if_pos f))), fun {p n} => H.back (fun _ N => N) (by exact H.g5)⟩
+    exact ⟨rfl, C, rfl, .inr (.inr (.inl (if_pos f))), fun {p n w_} => H.back (fun _ N => N) (by exact H.g5)⟩
   · obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.known (codeL_next C (by rw [ip]; exact cb X.b 25 rfl)); cases x'
-    exact ⟨rfl, C, rfl, .inr (.inr (.inr ⟨rfl, rfl⟩)), fun {p n} => H.back (fun _ N => N.set 0 _ (by decide)) (by exact H.g5)⟩
+    exact ⟨rfl, C, rfl, .inr (.inr (.inr ⟨rfl, rfl⟩)), fun {p n w_} => H.back (fun _ N => N.set 0 _ (by decide)) (by exact H.g5)⟩
   · exact absurd (X.b.calls C ip (by decide +kernel) (by decide +kernel)) nc
 /-- it asks to sleep -/
 theorem Pipe.stale_call (C : Code T.v base l2) (h : Stale T.v) (cs : T.v.calls) : T.v.ip = W (base + 3680) ∧ T.v.st.g 0 = 10 := by
@@ -246,14 +249,14 @@ theorem Pipe.stale_call (C : Code T.v base l2) (h : Stale T.v) (cs : T.v.calls) 
   · exact h
 /-- an instruction on the way to its next look, or that look -/
 theorem Pipe.fresh_op (C : Code T.v base l2) (H : Hears rd2 B2 s0 T A) (h : Fresh T.v) {e : List Io} {v' : View} (g : Solo.Step T.v e v') : e = [] ∧ Code v' base l2 ∧ word v'.st.mem = word T.v.st.mem ∧
-    ((v'.ip = W (base + 3663) ∧ ∀ {p n}, Hears rd2 B2 s0 ⟨v', p, n⟩ A) ∨ v' = looked T.v ∧ ((word T.v.st.mem = 256 → Stale v') ∧ (word T.v.st.mem < 256 → On l2 (AtB rd2 B2 (A ++ [.got (word T.v.st.mem)])) v')) ∧ ∀ {p n}, Hears rd2 B2 s0 ⟨v', p, n⟩ A) := by
+    ((v'.ip = W (base + 3663) ∧ ∀ {p n w_}, Hears rd2 B2 s0 ⟨v', p, n, w_⟩ A) ∨ v' = looked T.v ∧ ((word T.v.st.mem = 256 → Stale v') ∧ (word T.v.st.mem < 256 → On l2 (AtB rd2 B2 (A ++ [.got (word T.v.st.mem)])) v')) ∧ ∀ {p n w_}, Hears rd2 B2 s0 ⟨v', p, n, w_⟩ A) := by
   rcases h with ip | ip
   · obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.known (codeL_next C (by rw [ip]; exact cb X.b 26 rfl)); cases x'
-    exact ⟨rfl, C, rfl, .inl ⟨rfl, fun {p n} => H.back (fun _ N => N) (by exact H.g5)⟩⟩
+    exact ⟨rfl, C, rfl, .inl ⟨rfl, fun {p n w_} => H.back (fun _ N => N) (by exact H.g5)⟩⟩
   · obtain ⟨rfl, any, st, ip', x', rfl⟩ := g.known (codeL_next C (by rw [ip]; exact cb X.b 21 rfl))
     cases (X.looks H.rts H.g5 any).symm.trans x'
     obtain ⟨z, b, m, N⟩ := H.z
-    exact ⟨rfl, C, rfl, .inr ⟨rfl, ⟨fun wo => .inl ⟨rfl, ext_wd wo⟩, fun wo => X.b5 H.rts b m N wo⟩, fun {p n} => H.back (fun _ N => N.set 0 _ (by decide)) (by exact H.g5)⟩⟩
+    exact ⟨rfl, C, rfl, .inr ⟨rfl, ⟨fun wo => .inl ⟨rfl, ext_wd wo⟩, fun wo => X.b5 H.rts b m N wo⟩, fun {p n w_} => H.back (fun _ N => N.set 0 _ (by decide)) (by exact H.g5)⟩⟩
 theorem Pipe.fresh_no_call (C : Code T.v base l2) (h : Fresh T.v) : ¬ T.v.calls := fun cs => by
   rcases h with ip | ip
   · have := codeL_next C (by rw [ip]; exact cb X.b 26 rfl); rw [View.calls_next cs] at this; cases this
@@ -261,7 +264,7 @@ theorem Pipe.fresh_no_call (C : Code T.v base l2) (h : Fresh T.v) : ¬ T.v.calls
 /-- **What a step of the second program does**: it gets on, and writes what the compiled code says.  If its window is closed, each of its calls brings it nearer to the end of what it has to do: it has one call less until its window is open, or one character less to write.  If it is open, it stays open -/
 theorem Back.step {n : Nat} (F : Back l2 rd2 B2 s0 k T a A x n) (C : Code T.v base l2) (ne : k ≠ q) (t : a.net = pair q v k T) (c : Change k a b d) :
     ∃ T' A' x' n', Back l2 rd2 B2 s0 k T' b A' x' n' ∧ Code T'.v base l2 ∧ b.net = pair q v k T' ∧ gots A' ++ x' = gots A ++ x ∧ read b.wire = read a.wire ∧ written b.wire = written a.wire ++ (puts A').drop (puts A).length ∧ puts A <+: puts A' ∧
-      (a.up q → b.up q) ∧ n' + (puts A).length + (if T.len = 0 ∧ d = .call then 1 else 0) ≤ n + (puts A').length ∧ (T.len = 1 → T'.len = 1) ∧ (d ≠ .call → T'.len = T.len) ∧ (puts A').length ≤ (puts A).length + 1 ∧ (d ≠ .call ∨ T.len = 1 → (puts A').length = (puts A).length) ∧ b.held k ≤ a.held k := by
+      (a.up q → b.up q) ∧ n' + (puts A).length + (if T.len = 0 ∧ d = .call then 1 else 0) ≤ n + (puts A').length ∧ (T.len = 1 → T'.len = 1) ∧ (d ≠ .call → T'.len = T.len) ∧ (puts A').length ≤ (puts A).length + 1 ∧ (d ≠ .call ∨ T.len = 1 → (puts A').length = (puts A).length) ∧ b.held k ≤ a.held k ∧ T'.only = T.only := by
   have tk : a.net k = some T := by rw [t]; exact pair_c ne
   have hl : (∀ x, a.net x ≠ none → (a.note x → b.note x) ∧ b.held x = a.held x) → b.held k ≤ a.held k := fun h2 => Nat.le_of_eq (h2 k (by rw [tk]; nofun)).2
   have hq : a.net q ≠ none := by rw [t, show pair q v k T q = _ from pair_q]; nofun
@@ -270,7 +273,7 @@ theorem Back.step {n : Nat} (F : Back l2 rd2 B2 s0 k T a A x n) (C : Code T.v ba
   cases c with
   | device u e h1 h2 w =>
     have u' := h1 k (by rw [tk]; nofun) u
-    refine ⟨T, A, x, n, ?_, C, e.trans t, rfl, by rw [w], by rw [w]; exact same, List.prefix_rfl, h1 q hq, by rw [if_neg (by simp)]; omega, id, fun _ => rfl, Nat.le_succ _, fun _ => rfl, hl h2⟩
+    refine ⟨T, A, x, n, ?_, C, e.trans t, rfl, by rw [w], by rw [w]; exact same, List.prefix_rfl, h1 q hq, by rw [if_neg (by simp)]; omega, id, fun _ => rfl, Nat.le_succ _, fun _ => rfl, hl h2, rfl⟩
     cases F with
     | run z _ R w => exact .run z u' R w
     | late z _ nt H lt p => exact .late z u' ((h2 k (by rw [tk]; nofun)).1 nt) H lt p
@@ -279,7 +282,7 @@ theorem Back.step {n : Nat} (F : Back l2 rd2 B2 s0 k T a A x n) (C : Code T.v ba
   | @op T' u t' nc g0 h1 h2 w =>
     cases tk.symm.trans t'
     obtain ⟨v', g, e⟩ := g0.own_op tk nc
-    have e : b.net = pair q v k ⟨v', T.at_, T.len⟩ := by rw [e, t]; exact pair_second ne
+    have e : b.net = pair q v k ⟨v', T.at_, T.len, T.only⟩ := by rw [e, t]; exact pair_second ne
     have u' := h1 k (by rw [tk]; nofun) u
     have le : n + (puts A).length + (if T.len = 0 ∧ Deed.op = .call then 1 else 0) ≤ n + (puts A).length := by rw [if_neg (by simp)]; omega
     cases F with
@@ -287,15 +290,15 @@ theorem Back.step {n : Nat} (F : Back l2 rd2 B2 s0 k T a A x n) (C : Code T.v ba
       have ro : ∀ j, j < l2.length → T.v.wr (W (base + j)) = false := fun j h => code_ro X.b.len (fun _ => rfl) (.inr (.inr R)) h
       rcases way_op tk C ro w' g0 with h | ⟨_, st, ip, e2, C', w2⟩
       · exact absurd (X.calls_b C h) nc
-      · exact ⟨{ T with v := { T.v with st := st, ip := ip } }, A, _, _, .run z u' R w2, C', by rw [e2, t]; exact pair_second ne, rfl, by rw [w], by rw [w]; exact same, List.prefix_rfl, h1 q hq, le, id, fun _ => rfl, Nat.le_succ _, fun _ => rfl, hl h2⟩
+      · exact ⟨{ T with v := { T.v with st := st, ip := ip } }, A, _, _, .run z u' R w2, C', by rw [e2, t]; exact pair_second ne, rfl, by rw [w], by rw [w]; exact same, List.prefix_rfl, h1 q hq, le, id, fun _ => rfl, Nat.le_succ _, fun _ => rfl, hl h2, rfl⟩
     | late z _ nt H lt p =>
       obtain ⟨_, C', wo, p', H'⟩ := X.stale_op C H p nc g
-      refine ⟨⟨v', T.at_, T.len⟩, A, [word v'.st.mem], _, .late z u' ((h2 k (by rw [tk]; nofun)).1 nt) H' (by rw [wo]; exact lt) p', C', e, by rw [wo], by rw [w], by rw [w]; exact same, List.prefix_rfl, h1 q hq, le, id, fun _ => rfl, Nat.le_succ _, fun _ => rfl, hl h2⟩
+      refine ⟨⟨v', T.at_, T.len, T.only⟩, A, [word v'.st.mem], _, .late z u' ((h2 k (by rw [tk]; nofun)).1 nt) H' (by rw [wo]; exact lt) p', C', e, by rw [wo], by rw [w], by rw [w]; exact same, List.prefix_rfl, h1 q hq, le, id, fun _ => rfl, Nat.le_succ _, fun _ => rfl, hl h2, rfl⟩
     | soon z _ H lt p =>
       obtain ⟨_, C', wo, ⟨ip, H'⟩ | ⟨ev, ⟨_, w'⟩, _⟩⟩ := X.fresh_op C H p g
-      · exact ⟨⟨v', T.at_, T.len⟩, A, [word v'.st.mem], _, .soon z u' H' (by rw [wo]; exact lt) (.inr ip), C', e, by rw [wo], by rw [w], by rw [w]; exact same, List.prefix_rfl, h1 q hq, le, id, fun _ => rfl, Nat.le_succ _, fun _ => rfl, hl h2⟩
+      · exact ⟨⟨v', T.at_, T.len, T.only⟩, A, [word v'.st.mem], _, .soon z u' H' (by rw [wo]; exact lt) (.inr ip), C', e, by rw [wo], by rw [w], by rw [w]; exact same, List.prefix_rfl, h1 q hq, le, id, fun _ => rfl, Nat.le_succ _, fun _ => rfl, hl h2, rfl⟩
       · -- the character that has come
-        refine ⟨⟨v', T.at_, T.len⟩, A ++ [.got (word T.v.st.mem)], [], 1, .run z u' ?_ (w' lt), C', e, ?_, by rw [w], ?_, ?_, h1 q hq, ?_, id, fun _ => rfl, ?_, fun _ => ?_, hl h2⟩
+        refine ⟨⟨v', T.at_, T.len, T.only⟩, A ++ [.got (word T.v.st.mem)], [], 1, .run z u' ?_ (w' lt), C', e, ?_, by rw [w], ?_, ?_, h1 q hq, ?_, id, fun _ => rfl, ?_, fun _ => ?_, hl h2, rfl⟩
         · subst ev; exact H.rts
         · rw [gots_app, List.append_nil]; rfl
         · rw [w, puts_app, List.drop_left]; exact (List.append_nil _).symm
@@ -306,20 +309,20 @@ theorem Back.step {n : Nat} (F : Back l2 rd2 B2 s0 k T a A x n) (C : Code T.v ba
     | waits o a' wo H p no =>
       rcases p with p | p
       · obtain ⟨_, C', wo', p', H'⟩ := X.stale_op C H p nc g
-        exact ⟨⟨v', T.at_, T.len⟩, A, [], _, .waits o a' (wo'.trans wo) H' (.inl p') fun n => absurd u' n, C', e, rfl, by rw [w], by rw [w]; exact same, List.prefix_rfl, h1 q hq, le, id, fun _ => rfl, Nat.le_succ _, fun _ => rfl, hl h2⟩
+        exact ⟨⟨v', T.at_, T.len, T.only⟩, A, [], _, .waits o a' (wo'.trans wo) H' (.inl p') fun n => absurd u' n, C', e, rfl, by rw [w], by rw [w]; exact same, List.prefix_rfl, h1 q hq, le, id, fun _ => rfl, Nat.le_succ _, fun _ => rfl, hl h2, rfl⟩
       · obtain ⟨_, C', wo', ⟨ip, H'⟩ | ⟨_, ⟨p', _⟩, H'⟩⟩ := X.fresh_op C H p g
-        · exact ⟨⟨v', T.at_, T.len⟩, A, [], _, .waits o a' (wo'.trans wo) H' (.inr (.inr ip)) fun n => absurd u' n, C', e, rfl, by rw [w], by rw [w]; exact same, List.prefix_rfl, h1 q hq, le, id, fun _ => rfl, Nat.le_succ _, fun _ => rfl, hl h2⟩
-        · exact ⟨⟨v', T.at_, T.len⟩, A, [], _, .waits o a' (wo'.trans wo) H' (.inl (p' wo)) fun n => absurd u' n, C', e, rfl, by rw [w], by rw [w]; exact same, List.prefix_rfl, h1 q hq, le, id, fun _ => rfl, Nat.le_succ _, fun _ => rfl, hl h2⟩
+        · exact ⟨⟨v', T.at_, T.len, T.only⟩, A, [], _, .waits o a' (wo'.trans wo) H' (.inr (.inr ip)) fun n => absurd u' n, C', e, rfl, by rw [w], by rw [w]; exact same, List.prefix_rfl, h1 q hq, le, id, fun _ => rfl, Nat.le_succ _, fun _ => rfl, hl h2, rfl⟩
+        · exact ⟨⟨v', T.at_, T.len, T.only⟩, A, [], _, .waits o a' (wo'.trans wo) H' (.inl (p' wo)) fun n => absurd u' n, C', e, rfl, by rw [w], by rw [w]; exact same, List.prefix_rfl, h1 q hq, le, id, fun _ => rfl, Nat.le_succ _, fun _ => rfl, hl h2, rfl⟩
   | @call T' e u t' cs g w Mk =>
     cases tk.symm.trans t'
     have uq := (Mk.others q (Ne.symm ne) hq).1
     have hs := Mk.held_self
     -- it asks to sleep
-    have naps : ∀ {x n}, Stale T.v → Hears rd2 B2 s0 T A → (∀ r : Word, Back l2 rd2 B2 s0 k ⟨T.v.back r, T.at_, T.len⟩ b A x n) → ∃ T', Back l2 rd2 B2 s0 k T' b A x n ∧ Code T'.v base l2 ∧ b.net = pair q v k T' ∧ b.wire = a.wire ∧ T'.len = T.len := fun p H k' => by
+    have naps : ∀ {x n}, Stale T.v → Hears rd2 B2 s0 T A → (∀ r : Word, Back l2 rd2 B2 s0 k ⟨T.v.back r, T.at_, T.len, T.only⟩ b A x n) → ∃ T', Back l2 rd2 B2 s0 k T' b A x n ∧ Code T'.v base l2 ∧ b.net = pair q v k T' ∧ b.wire = a.wire ∧ T'.len = T.len ∧ T'.only = T.only := fun p H k' => by
       obtain ⟨ip, g0⟩ := X.stale_call C p cs
       obtain ⟨rfl, r, _, e⟩ := g.call10 tk cs g0
-      exact ⟨_, k' r, C, by rw [e, t]; exact pair_second ne, by rw [w]; exact List.append_nil _, rfl⟩
-    have hb : Stale T.v → Hears rd2 B2 s0 T A → ∀ (r : Word) {p n}, Hears rd2 B2 s0 ⟨T.v.back r, p, n⟩ A := fun p H r p n => by
+      exact ⟨_, k' r, C, by rw [e, t]; exact pair_second ne, by rw [w]; exact List.append_nil _, rfl, rfl⟩
+    have hb : Stale T.v → Hears rd2 B2 s0 T A → ∀ (r : Word) {p n w_}, Hears rd2 B2 s0 ⟨T.v.back r, p, n, w_⟩ A := fun p H r p n w_ => by
       obtain ⟨z, b, m, N⟩ := H.z
       exact ⟨rts_back H.rts, ⟨z, b, m, N.set 0 r (by decide)⟩, H.g5⟩
     cases F with
@@ -333,7 +336,7 @@ theorem Back.step {n : Nat} (F : Back l2 rd2 B2 s0 k T a A x n) (C : Code T.v ba
         obtain ⟨rfl, e⟩ := g.call2 tk cs g0 (by rw [a5]; decide) (by rw [a5]; decide) (by rw [a4]; decide)
         rw [t, pair_second ne, a5, a4] at e
         have up := (Mk.self (by rw [g0]; decide) (by rw [g0]; decide)).1
-        refine ⟨⟨T.v.back 0, M, 1⟩, A, [], 0, .waits rfl rfl wo ⟨rts_back R, ⟨y, b1, m, Solo.Hosted.Near.set N 0 (0 : Word) (by decide)⟩, g5⟩ (.inr (.inr (ip2 ip))) fun n => absurd up n, C, e, rfl, by rw [w, wr.1]; exact List.append_nil _, ?_, List.prefix_rfl, uq, ?_, fun _ => rfl, fun h => absurd rfl h, Nat.le_succ _, fun _ => rfl, hs (by rw [g0]; decide)⟩
+        refine ⟨⟨T.v.back 0, M, 1, T.only⟩, A, [], 0, .waits rfl rfl wo ⟨rts_back R, ⟨y, b1, m, Solo.Hosted.Near.set N 0 (0 : Word) (by decide)⟩, g5⟩ (.inr (.inr (ip2 ip))) fun n => absurd up n, C, e, rfl, by rw [w, wr.1]; exact List.append_nil _, ?_, List.prefix_rfl, uq, ?_, fun _ => rfl, fun h => absurd rfl h, Nat.le_succ _, fun _ => rfl, hs (by rw [g0]; decide), rfl⟩
         · rw [w, wr.2]; exact (List.append_nil _).trans same
         · rw [if_pos ⟨z, rfl⟩]; omega
       · -- it writes a character
@@ -342,7 +345,7 @@ theorem Back.step {n : Nat} (F : Back l2 rd2 B2 s0 k T a A x n) (C : Code T.v ba
         rw [t, pair_second ne] at e
         have up := (Mk.self (by rw [g0]; decide) (by rw [g0]; decide)).1
         have pt : puts (A ++ [.put ((y.g 5).toNat % 2 ^ 32)]) = puts A ++ [(y.g 5).toNat % 2 ^ 32 % 256] := puts_app _ _
-        refine ⟨⟨T.v.back 0, T.at_, T.len⟩, A ++ [.put ((y.g 5).toNat % 2 ^ 32)], [], 1, .run z up (rts_back R) (X.b4 R b1 m N ip), C, e, ?_, by rw [w, wr.1]; exact List.append_nil _, ?_, ?_, uq, ?_, id, fun h => absurd rfl h, ?_, fun h => ?_, hs (by rw [g0]; decide)⟩
+        refine ⟨⟨T.v.back 0, T.at_, T.len, T.only⟩, A ++ [.put ((y.g 5).toNat % 2 ^ 32)], [], 1, .run z up (rts_back R) (X.b4 R b1 m N ip), C, e, ?_, by rw [w, wr.1]; exact List.append_nil _, ?_, ?_, uq, ?_, id, fun h => absurd rfl h, ?_, fun h => ?_, hs (by rw [g0]; decide), rfl⟩
         · rw [gots_app]; exact congrArg (· ++ []) (List.append_nil _)
         · rw [w, wr.2, pt, List.drop_left]
           refine congrArg (written a.wire ++ ·) ?_
@@ -353,13 +356,13 @@ theorem Back.step {n : Nat} (F : Back l2 rd2 B2 s0 k T a A x n) (C : Code T.v ba
         · rw [pt, List.length_append]; exact Nat.le_refl _
         · exact (h.elim (fun h => h rfl) fun h => by omega).elim
     | late z _ nt H lt p =>
-      obtain ⟨T', F', C', e, w', z'⟩ := naps (x := [word T.v.st.mem]) (n := 1) p H fun r => .soon (T := ⟨T.v.back r, T.at_, T.len⟩) z (Mk.nap (X.stale_call C p cs).2 nt) (hb p H r) lt (.inl (ip2 (X.stale_call C p cs).1))
-      refine ⟨T', A, _, 1, F', C', e, rfl, by rw [w'], by rw [w']; exact same, List.prefix_rfl, uq, by rw [if_pos ⟨z, rfl⟩]; omega, fun h => by omega, fun h => absurd rfl h, Nat.le_succ _, fun _ => rfl, hs (by rw [(X.stale_call C p cs).2]; decide)⟩
+      obtain ⟨T', F', C', e, w', z', al⟩ := naps (x := [word T.v.st.mem]) (n := 1) p H fun r => .soon (T := ⟨T.v.back r, T.at_, T.len, T.only⟩) z (Mk.nap (X.stale_call C p cs).2 nt) (hb p H r) lt (.inl (ip2 (X.stale_call C p cs).1))
+      refine ⟨T', A, _, 1, F', C', e, rfl, by rw [w'], by rw [w']; exact same, List.prefix_rfl, uq, by rw [if_pos ⟨z, rfl⟩]; omega, fun h => by omega, fun h => absurd rfl h, Nat.le_succ _, fun _ => rfl, hs (by rw [(X.stale_call C p cs).2]; decide), al⟩
     | soon z _ H lt p => exact absurd cs (X.fresh_no_call C p)
     | waits o a' wo H p no =>
       have p := p.resolve_right fun p => X.fresh_no_call C p cs
-      obtain ⟨T', F', C', e, w', z'⟩ := naps p H fun r => .waits (T := ⟨T.v.back r, T.at_, T.len⟩) o a' wo (hb p H r) (.inr (.inl (ip2 (X.stale_call C p cs).1))) fun _ => ip2 (X.stale_call C p cs).1
-      exact ⟨T', A, _, 0, F', C', e, rfl, by rw [w'], by rw [w']; exact same, List.prefix_rfl, uq, by rw [if_neg (fun h => by have := h.1; omega)]; omega, fun h => by omega, fun h => absurd rfl h, Nat.le_succ _, fun _ => rfl, hs (by rw [(X.stale_call C p cs).2]; decide)⟩
+      obtain ⟨T', F', C', e, w', z', al⟩ := naps p H fun r => .waits (T := ⟨T.v.back r, T.at_, T.len, T.only⟩) o a' wo (hb p H r) (.inr (.inl (ip2 (X.stale_call C p cs).1))) fun _ => ip2 (X.stale_call C p cs).1
+      exact ⟨T', A, _, 0, F', C', e, rfl, by rw [w'], by rw [w']; exact same, List.prefix_rfl, uq, by rw [if_neg (fun h => by have := h.1; omega)]; omega, fun h => by omega, fun h => absurd rfl h, Nat.le_succ _, fun _ => rfl, hs (by rw [(X.stale_call C p cs).2]; decide), al⟩
 
 /-! ## Part 2. Both processes, from the beginning on -/
 omit X in
@@ -387,34 +390,34 @@ omit X in
 theorem Front.still (F : Front l1 rd1 B1 s0 q k v A a) (u : a.up q → b.up q) : Front l1 rd1 B1 s0 q k v A b := ⟨F.code, F.rts, F.on, fun h => F.asks (mt u h)⟩
 /-- the second program gets to its next call by itself, also while it waits -/
 theorem Pipe.hears_toward (C : Code T.v base l2) (H : Hears rd2 B2 s0 T A) (w : word T.v.st.mem = 256 ∨ word T.v.st.mem < 256) (p : Stale T.v ∨ Fresh T.v) : Toward T := by
-  have at80 : ∀ {v : View} {p n : Nat}, Code v base l2 → v.ip = W (base + 3680) → Toward ⟨v, p, n⟩ := fun C ip => .call (X.b.calls C ip (by decide +kernel) (by decide +kernel))
+  have at80 : ∀ {v : View} {p n w_ : Nat}, Code v base l2 → v.ip = W (base + 3680) → Toward ⟨v, p, n, w_⟩ := fun C ip => .call (X.b.calls C ip (by decide +kernel) (by decide +kernel))
   have nc : ∀ {v : View} {i m : Nat} {o : Op}, Code v base l2 → v.ip = W (base + i) → codeL l2 (W (base + i)) = some (o, W (base + m)) → ¬ v.calls ∧ v.next = some (o, W (base + m)) := fun C ip c => by
     have nx := codeL_next C (by rw [ip]; exact c)
     exact ⟨(fun h => by rw [View.calls_next h] at nx; cases nx), nx⟩
-  have at75 : ∀ {v : View} {p n : Nat}, Code v base l2 → v.ip = W (base + 3675) → Toward ⟨v, p, n⟩ := fun C ip => by
+  have at75 : ∀ {v : View} {p n w_ : Nat}, Code v base l2 → v.ip = W (base + 3675) → Toward ⟨v, p, n, w_⟩ := fun C ip => by
     obtain ⟨a, nx⟩ := nc C ip (cb X.b 25 rfl)
     refine .op a fun v' g => ?_
     obtain ⟨_, any, st, ip', x', rfl⟩ := g.known nx; cases x'
     exact at80 C rfl
-  have at72 : ∀ {v : View} {p n : Nat}, Code v base l2 → v.ip = W (base + 3672) → Machine.Cond.a.holds v.st.fl = true → Toward ⟨v, p, n⟩ := fun C ip f => by
+  have at72 : ∀ {v : View} {p n w_ : Nat}, Code v base l2 → v.ip = W (base + 3672) → Machine.Cond.a.holds v.st.fl = true → Toward ⟨v, p, n, w_⟩ := fun C ip f => by
     obtain ⟨a, nx⟩ := nc C ip (cb X.b 23 rfl)
     refine .op a fun v' g => ?_
     obtain ⟨_, any, st, ip', x', rfl⟩ := g.known nx; cases x'
     exact at75 C (if_pos f)
-  have at66 : ∀ {v : View} {p n : Nat}, Code v base l2 → v.ip = W (base + 3666) → v.st.g 0 = 256 → Toward ⟨v, p, n⟩ := fun {v p n} C ip g0 => by
+  have at66 : ∀ {v : View} {p n w_ : Nat}, Code v base l2 → v.ip = W (base + 3666) → v.st.g 0 = 256 → Toward ⟨v, p, n, w_⟩ := fun {v p n w_} C ip g0 => by
     obtain ⟨a, nx⟩ := nc C ip (cb X.b 22 rfl)
     refine .op a fun v' g => ?_
     obtain ⟨_, any, st, ip', x', rfl⟩ := g.known nx; cases x'
     exact at72 C rfl (by have := (Solo.Parrot.flag (v.st.g 0)).2 (by rw [g0]; decide); simpa [St.get] using this)
-  have late : ∀ {v : View} {p n : Nat}, Code v base l2 → Stale v → Toward ⟨v, p, n⟩ := fun C p => by
+  have late : ∀ {v : View} {p n w_ : Nat}, Code v base l2 → Stale v → Toward ⟨v, p, n, w_⟩ := fun C p => by
     rcases p with ⟨ip, g⟩ | ⟨ip, f⟩ | ip | ⟨ip, _⟩
     · exact at66 C ip g
     · exact at72 C ip f
     · exact at75 C ip
     · exact at80 C ip
-  have at63 : ∀ {v : View} {p n : Nat}, Code v base l2 → Hears rd2 B2 s0 ⟨v, p, n⟩ A → (word v.st.mem = 256 ∨ word v.st.mem < 256) → v.ip = W (base + 3663) → Toward ⟨v, p, n⟩ := fun {v p n} C H lt ip => by
+  have at63 : ∀ {v : View} {p n w_ : Nat}, Code v base l2 → Hears rd2 B2 s0 ⟨v, p, n, w_⟩ A → (word v.st.mem = 256 ∨ word v.st.mem < 256) → v.ip = W (base + 3663) → Toward ⟨v, p, n, w_⟩ := fun {v p n w_} C H lt ip => by
     refine .op (nc C ip (cb X.b 21 rfl)).1 fun v' g => ?_
-    obtain ⟨_, C', _, ⟨ip', _⟩ | ⟨rfl, ⟨w1, w2⟩, H'⟩⟩ := X.fresh_op (T := ⟨v, p, n⟩) C H (.inr ip) g
+    obtain ⟨_, C', _, ⟨ip', _⟩ | ⟨rfl, ⟨w1, w2⟩, H'⟩⟩ := X.fresh_op (T := ⟨v, p, n, w_⟩) C H (.inr ip) g
     · obtain ⟨_, any, st, ip2, x', rfl⟩ := g.known (nc C ip (cb X.b 21 rfl)).2
       cases (X.looks H.rts H.g5 any).symm.trans x'
       have hb : base = 4194304 := rfl
@@ -462,6 +465,7 @@ structure Two (l1 l2 : List Nat) (rd1 rd2 : Word → Bool) (B1 B2 : List Ask →
   reads : read a.wire = R0 ++ gots A1
   writes : written a.wire = W0 ++ puts A2
   has : r <+: gots A1
+  all : T.only = 16
 /-- the image: the pages with the two programs can be read, and there is nothing where the programs ask for pages -/
 structure Room (s0 : View) : Prop where
   code : s0.rd (W base) = true
@@ -511,7 +515,7 @@ omit X in
 theorem p1_rd {s : View} {y : Word} : (P1 s).rd y = if y.toNat / 4096 = 1056 then true else s.rd y := rfl
 omit X in
 /-- a page that is asked for isn't refused -/
-theorem granted {r : Word} {N : Net} {v : View} {p n : Nat} (g : ∃ T', b.net q = some T' ∧ T'.v.st.g 0 = 0) (r0 : r ≠ 0) (e : b.net = N.put q (some ⟨v.back r, p, n⟩)) : False := by
+theorem granted {r : Word} {N : Net} {v : View} {p n w_ : Nat} (g : ∃ T', b.net q = some T' ∧ T'.v.st.g 0 = 0) (r0 : r ≠ 0) (e : b.net = N.put q (some ⟨v.back r, p, n, w_⟩)) : False := by
   obtain ⟨T', t, h⟩ := g
   rw [e, put_same] at t
   cases t
@@ -523,7 +527,7 @@ theorem One.step (S : Starts l1 l2 s0) (Ro : Room s0) {y : Nat} (h : One l1 l2 s
   have hb : base = 4194304 := rfl
   obtain ⟨wM, wd, wb, w2⟩ := wheres
   have t : a.net = alone q v := by cases h <;> assumption
-  have tq : a.net q = some ⟨v, 0, 0⟩ := by rw [t]; exact if_pos rfl
+  have tq : a.net q = some ⟨v, 0, 0, 16⟩ := by rw [t]; exact if_pos rfl
   have only : ∀ {T0}, a.net y = some T0 → y = q := fun {T0} t' => Classical.byContradiction fun n => by rw [t] at t'; unfold alone at t'; rw [if_neg n] at t'; cases t'
   cases c with
   | device _ e h1 h2 wi =>
@@ -537,7 +541,7 @@ theorem One.step (S : Starts l1 l2 s0) (Ro : Room s0) {y : Nat} (h : One l1 l2 s
     cases tq.symm.trans t'
     refine ⟨fun _ => ?_, nofun⟩
     have hq : a.net y ≠ none := by rw [tq]; nofun
-    have go : ∀ {st ip}, b.net = a.net.put y (some { (⟨v, 0, 0⟩ : Task) with v := { v with st := st, ip := ip } }) → b.net = alone y { v with st := st, ip := ip } := fun e => by rw [e, t]; exact alone_put
+    have go : ∀ {st ip}, b.net = a.net.put y (some { (⟨v, 0, 0, 16⟩ : Task) with v := { v with st := st, ip := ip } }) → b.net = alone y { v with st := st, ip := ip } := fun e => by rw [e, t]; exact alone_put
     cases h with
     | mail t u C R w l r1 w1 =>
       rcases way_op tq C (fun j h => code_ro X.a.len S.ro (.inl R) h) w g with h | ⟨_, st, ip, e, C', w'⟩
@@ -556,7 +560,7 @@ theorem One.step (S : Starts l1 l2 s0) (Ro : Room s0) {y : Nat} (h : One l1 l2 s
       have h := On.at_call C cs w
       have g0 : v.st.g 0 = 1 := h.2.1
       have a5 : arg v 5 = M := arg_W h.2.2.1 (by decide)
-      have up := (Mk.self (by rw [show (Task.mk v 0 0).v.st.g 0 = _ from g0]; decide) (by rw [show (Task.mk v 0 0).v.st.g 0 = _ from g0]; decide)).1
+      have up := (Mk.self (by rw [show (Task.mk v 0 0 16).v.st.g 0 = _ from g0]; decide) (by rw [show (Task.mk v 0 0 16).v.st.g 0 = _ from g0]; decide)).1
       obtain ⟨gr, hl⟩ := Mk.page g0 (by show arg v 5 < _; rw [a5]; decide) (by show v.rd (v.st.g 5) = false; rw [show v.st.g 5 = W M from h.2.2.1, show v.rd = _ from R.1]; exact Ro.mail)
         ⟨W base, by rw [wb]; decide, by show _ = arg v 5 / _; rw [a5, wb]; decide, by show v.rd _ = true; rw [show v.rd = _ from R.1]; exact Ro.code⟩ (.inr ⟨by omega, fun x nx hx => absurd (show a.net x = none by rw [t]; exact if_neg nx) hx⟩)
       obtain ⟨e0, ⟨_, e⟩ | ⟨r, r0, e⟩⟩ := g.call1 tq cs g0
@@ -568,7 +572,7 @@ theorem One.step (S : Starts l1 l2 s0) (Ro : Room s0) {y : Nat} (h : One l1 l2 s
       have g0 : v.st.g 0 = 0 := h.2.1
       have a5 : arg v 5 = base := arg_W h.2.2.1 (by decide)
       have a4 : arg v 4 = 4198400 := arg_W h.2.2.2.1 (by decide)
-      have up := (Mk.self (by rw [show (Task.mk v 0 0).v.st.g 0 = _ from g0]; decide) (by rw [show (Task.mk v 0 0).v.st.g 0 = _ from g0]; decide)).1
+      have up := (Mk.self (by rw [show (Task.mk v 0 0 16).v.st.g 0 = _ from g0]; decide) (by rw [show (Task.mk v 0 0 16).v.st.g 0 = _ from g0]; decide)).1
       have free : ∃ x, x < 16 ∧ a.net x = none := by
         by_cases c : y = 0
         · exact ⟨1, by decide, by rw [t]; exact if_neg (by omega)⟩
@@ -577,10 +581,10 @@ theorem One.step (S : Starts l1 l2 s0) (Ro : Room s0) {y : Nat} (h : One l1 l2 s
       have hs := Mk.held_self (.inl g0)
       obtain ⟨e0, ⟨i, i16, no, _, e⟩ | ⟨r, r1', r2, e⟩⟩ := g.call0 tq cs g0
       · have ne : i ≠ y := fun e => by rw [e, tq] at no; cases no
-        rw [t, alone_put, alone_second ne, show arg (Task.mk v 0 0).v 5 = base from a5, show arg (Task.mk v 0 0).v 4 = 4198400 from a4] at e
+        rw [t, alone_put, alone_second ne, show arg (Task.mk v 0 0 16).v 5 = base from a5, show arg (Task.mk v 0 0 16).v 4 = 4198400 from a4] at e
         obtain ⟨b1, b2⟩ := X.b0 h
         have hi : b.net i ≠ none := by rw [e, show pair y _ i _ i = _ from pair_c ne]; nofun
-        refine .inr ⟨rfl, i, _, _, ne, i16, e, .data C (rts_back R) (X.a2 R h i16) up (by omega), b1, .mail rfl (Mk.born i no hi) ⟨rfl, rfl, rfl⟩ b2 (Mk.held_born i no hi), rfl, ?_, ?_, List.nil_prefix⟩
+        refine .inr ⟨rfl, i, _, _, ne, i16, e, .data C (rts_back R) (X.a2 R h i16) up (by omega), b1, .mail rfl (Mk.born i no hi) ⟨rfl, rfl, rfl⟩ b2 (Mk.held_born i no hi), rfl, ?_, ?_, List.nil_prefix, rfl⟩
         · rw [wire_same wi e0, r1]; exact (List.append_nil _).symm
         · rw [wire_same wi e0, w1]; exact (List.append_nil _).symm
       · rw [e, put_same] at tb
@@ -608,7 +612,7 @@ theorem Two.still (ne : k ≠ q) (f : Two l1 l2 rd1 rd2 B1 B2 s0 q k r R0 W0 v T
   | device _ e h1 h2 w =>
     have hq : a.net q ≠ none := by rw [f.net, show pair q v k T q = _ from pair_q]; nofun
     have hk : a.net k ≠ none := by rw [f.net, show pair q v k T k = _ from pair_c ne]; nofun
-    exact ⟨e.trans f.net, f.pre1.still (h1 q hq) (h2 q hq).2, f.code, f.pre2.still (h1 k hk) (h2 k hk).1 (h2 k hk).2, f.pass, by rw [w]; exact f.reads, by rw [w]; exact f.writes, f.has⟩
+    exact ⟨e.trans f.net, f.pre1.still (h1 q hq) (h2 q hq).2, f.code, f.pre2.still (h1 k hk) (h2 k hk).1 (h2 k hk).2, f.pass, by rw [w]; exact f.reads, by rw [w]; exact f.writes, f.has, f.all⟩
 /-- **What a step of the second program does, when there are two**.  If its window is closed, each of its calls brings it nearer to the end of what it has to do -/
 theorem Two.second (Ro : Room s0) (ne : k ≠ q) (f : Two l1 l2 rd1 rd2 B1 B2 s0 q k r R0 W0 v T A1 A2 x m n a) (c : Change k a b d) : ∃ T' A2' x' n', Two l1 l2 rd1 rd2 B1 B2 s0 q k r R0 W0 v T' A1 A2' x' m n' b ∧ (puts A2).length ≤ (puts A2').length ∧
     n' + (puts A2).length + (if T.len = 0 ∧ d = .call then 1 else 0) ≤ n + (puts A2').length ∧ (T.len = 1 → T'.len = 1) ∧ (d ≠ .call → T'.len = T.len) ∧ (puts A2').length ≤ (puts A2).length + 1 ∧ (d ≠ .call ∨ T.len = 1 → (puts A2').length = (puts A2).length) := by
@@ -622,26 +626,26 @@ theorem Two.second (Ro : Room s0) (ne : k ≠ q) (f : Two l1 l2 rd1 rd2 B1 B2 s0
     | device _ _ h1 h2 => exact f.pre1.still (h1 q hq) (h2 q hq).2
     | call _ _ _ _ _ Mk => exact f.pre1.still (Mk.others q (Ne.symm ne) hq).1 (Mk.held_others q (Ne.symm ne) hq)
   have C2 := f.code
-  have rr := f.pass; have r1 := f.reads; have w1 := f.writes; have hs := f.has
+  have rr := f.pass; have r1 := f.reads; have w1 := f.writes; have hs := f.has; have al := f.all
   obtain ⟨wM, wd, wb, w2⟩ := wheres
   have near : ∀ {P : Nat}, P / 2097152 = 2 → ∃ x : Word, x.toNat < 2 ^ 47 ∧ x.toNat / 2097152 = P / 2097152 ∧ (nb s0).rd x = true := fun {P} h => ⟨W base, by rw [wb]; decide, by rw [wb, h], decide_eq_true (by rw [wb]; decide)⟩
   have p2 := f.pre2
   cases p2 with
   | run F l =>
-    obtain ⟨T', A', x', n', F', C', e, g, r1', w1', p, u, m', l1', l2', l3, l4, hl⟩ := Back.step X F C2 ne t c
-    refine ⟨T', A', x', n', ⟨e, f1, C', .run F' (by omega), rr.trans g.symm, r1'.trans r1, ?_, hs⟩, p.length_le, m', l1', l2', l3, l4⟩
+    obtain ⟨T', A', x', n', F', C', e, g, r1', w1', p, u, m', l1', l2', l3, l4, hl, al'⟩ := Back.step X F C2 ne t c
+    refine ⟨T', A', x', n', ⟨e, f1, C', .run F' (by omega), rr.trans g.symm, r1'.trans r1, ?_, hs, al'.trans al⟩, p.length_le, m', l1', l2', l3, l4⟩
     rw [w1', w1, List.append_assoc]
     obtain ⟨y, e⟩ := p
     rw [← e, List.drop_left]
   | mail z u R w l =>
     have ro : ∀ j, j < l2.length → T.v.wr (W (base + j)) = false := fun j h => code_ro X.b.len (fun _ => rfl) (.inl R) h
     cases c with
-    | device _ e h1 h2 wi => exact ⟨T, [], [], 3, ⟨e.trans t, f1, C2, .mail z (h1 k hk u) R w (by rw [(h2 k hk).2]; exact l), rr, by rw [wi]; exact r1, by rw [wi]; exact w1, hs⟩, Nat.le_refl _, by rw [if_neg (by simp)]; exact Nat.le_refl _, id, fun _ => rfl, Nat.le_succ _, fun _ => rfl⟩
+    | device _ e h1 h2 wi => exact ⟨T, [], [], 3, ⟨e.trans t, f1, C2, .mail z (h1 k hk u) R w (by rw [(h2 k hk).2]; exact l), rr, by rw [wi]; exact r1, by rw [wi]; exact w1, hs, al⟩, Nat.le_refl _, by rw [if_neg (by simp)]; exact Nat.le_refl _, id, fun _ => rfl, Nat.le_succ _, fun _ => rfl⟩
     | @op T' _ t' nc g h1 h2 wi =>
       cases tk.symm.trans t'
       rcases way_op tk C2 ro w g with h | ⟨_, st, ip, e, C', w'⟩
       · exact absurd (X.b.calls C2 h.1 (by decide +kernel) (by decide +kernel)) nc
-      · exact ⟨{ T with v := { T.v with st := st, ip := ip } }, [], [], 3, ⟨by rw [e, t]; exact pair_second ne, f1, C', .mail z (h1 k hk u) R w' (by rw [(h2 k hk).2]; exact l), rr, by rw [wi]; exact r1, by rw [wi]; exact w1, hs⟩, Nat.le_refl _, by rw [if_neg (by simp)]; exact Nat.le_refl _, id, fun _ => rfl, Nat.le_succ _, fun _ => rfl⟩
+      · exact ⟨{ T with v := { T.v with st := st, ip := ip } }, [], [], 3, ⟨by rw [e, t]; exact pair_second ne, f1, C', .mail z (h1 k hk u) R w' (by rw [(h2 k hk).2]; exact l), rr, by rw [wi]; exact r1, by rw [wi]; exact w1, hs, al⟩, Nat.le_refl _, by rw [if_neg (by simp)]; exact Nat.le_refl _, id, fun _ => rfl, Nat.le_succ _, fun _ => rfl⟩
     | @call T' e _ t' cs g wi Mk =>
       cases tk.symm.trans t'
       have h := On.at_call C2 cs w
@@ -651,18 +655,18 @@ theorem Two.second (Ro : Room s0) (ne : k ≠ q) (f : Two l1 l2 rd1 rd2 B1 B2 s0
       obtain ⟨gr, hl⟩ := Mk.page g0 (by rw [a5]; decide) (by rw [show T.v.st.g 5 = W M from h.2.2.1, show T.v.rd = _ from R.1]; exact decide_eq_false (by rw [wM]; decide)) (by rw [a5, show T.v.rd = _ from R.1]; exact near (by decide)) (.inl (by omega))
       obtain ⟨e0, ⟨_, e⟩ | ⟨r', r0, e⟩⟩ := g.call1 tk cs g0
       · rw [t, pair_second ne, page_is h (by decide)] at e
-        exact ⟨⟨(T.v.back 0).page (M / 4096) true, _, _⟩, [], [], 2, ⟨e, f1, code_page (v := T.v.back 0) X.b.len C2 (by decide), .data z up (rts_page (rts_back R)) (X.b1 h) (by omega), rr, by rw [wire_same wi e0]; exact r1, by rw [wire_same wi e0]; exact w1, hs⟩,
+        exact ⟨⟨(T.v.back 0).page (M / 4096) true, _, _, _⟩, [], [], 2, ⟨e, f1, code_page (v := T.v.back 0) X.b.len C2 (by decide), .data z up (rts_page (rts_back R)) (X.b1 h) (by omega), rr, by rw [wire_same wi e0]; exact r1, by rw [wire_same wi e0]; exact w1, hs, al⟩,
           Nat.le_refl _, by rw [if_pos ⟨z, rfl⟩]; exact Nat.le_refl _, id, fun _ => rfl, Nat.le_succ _, fun _ => rfl⟩
       · exact (granted gr r0 e).elim
   | data z u R w l =>
     have ro : ∀ j, j < l2.length → T.v.wr (W (base + j)) = false := fun j h => code_ro X.b.len (fun _ => rfl) (.inr (.inl R)) h
     cases c with
-    | device _ e h1 h2 wi => exact ⟨T, [], [], 2, ⟨e.trans t, f1, C2, .data z (h1 k hk u) R w (by rw [(h2 k hk).2]; exact l), rr, by rw [wi]; exact r1, by rw [wi]; exact w1, hs⟩, Nat.le_refl _, by rw [if_neg (by simp)]; exact Nat.le_refl _, id, fun _ => rfl, Nat.le_succ _, fun _ => rfl⟩
+    | device _ e h1 h2 wi => exact ⟨T, [], [], 2, ⟨e.trans t, f1, C2, .data z (h1 k hk u) R w (by rw [(h2 k hk).2]; exact l), rr, by rw [wi]; exact r1, by rw [wi]; exact w1, hs, al⟩, Nat.le_refl _, by rw [if_neg (by simp)]; exact Nat.le_refl _, id, fun _ => rfl, Nat.le_succ _, fun _ => rfl⟩
     | @op T' _ t' nc g h1 h2 wi =>
       cases tk.symm.trans t'
       rcases way_op tk C2 ro w g with h | ⟨_, st, ip, e, C', w'⟩
       · exact absurd (X.b.calls C2 h.1 (by decide +kernel) (by decide +kernel)) nc
-      · exact ⟨{ T with v := { T.v with st := st, ip := ip } }, [], [], 2, ⟨by rw [e, t]; exact pair_second ne, f1, C', .data z (h1 k hk u) R w' (by rw [(h2 k hk).2]; exact l), rr, by rw [wi]; exact r1, by rw [wi]; exact w1, hs⟩, Nat.le_refl _, by rw [if_neg (by simp)]; exact Nat.le_refl _, id, fun _ => rfl, Nat.le_succ _, fun _ => rfl⟩
+      · exact ⟨{ T with v := { T.v with st := st, ip := ip } }, [], [], 2, ⟨by rw [e, t]; exact pair_second ne, f1, C', .data z (h1 k hk u) R w' (by rw [(h2 k hk).2]; exact l), rr, by rw [wi]; exact r1, by rw [wi]; exact w1, hs, al⟩, Nat.le_refl _, by rw [if_neg (by simp)]; exact Nat.le_refl _, id, fun _ => rfl, Nat.le_succ _, fun _ => rfl⟩
     | @call T' e _ t' cs g wi Mk =>
       cases tk.symm.trans t'
       have h := On.at_call C2 cs w
@@ -674,12 +678,12 @@ theorem Two.second (Ro : Room s0) (ne : k ≠ q) (f : Two l1 l2 rd1 rd2 B1 B2 s0
         ⟨y0, y1, by rw [a5]; exact y2, by rw [show T.v.rd = _ from R.1, p1_rd]; split; rfl; exact y3⟩ (.inl (by omega))
       obtain ⟨e0, ⟨_, e⟩ | ⟨r', r0, e⟩⟩ := g.call1 tk cs g0
       · rw [t, pair_second ne, page_is h (by decide)] at e
-        exact ⟨⟨(T.v.back 0).page (dat / 4096) true, _, _⟩, [], [], 1, ⟨e, f1, code_page (v := T.v.back 0) X.b.len C2 (by decide), .run (.run z up (rts_page (rts_back R)) (X.b2 R h)) (by omega), rr, by rw [wire_same wi e0]; exact r1, by rw [wire_same wi e0]; exact w1, hs⟩,
+        exact ⟨⟨(T.v.back 0).page (dat / 4096) true, _, _, _⟩, [], [], 1, ⟨e, f1, code_page (v := T.v.back 0) X.b.len C2 (by decide), .run (.run z up (rts_page (rts_back R)) (X.b2 R h)) (by omega), rr, by rw [wire_same wi e0]; exact r1, by rw [wire_same wi e0]; exact w1, hs, al⟩,
           Nat.le_refl _, by rw [if_pos ⟨z, rfl⟩]; exact Nat.le_refl _, id, fun _ => rfl, Nat.le_succ _, fun _ => rfl⟩
       · exact (granted gr r0 e).elim
 /-- **The window of the second one is open, and a character arrives** -/
 theorem Back.gets {j : Nat} {rr : Word} (F : Back l2 rd2 B2 s0 k T a A x n) (le : 1 ≤ T.len) (C : Code T.v base l2) (small : word v.st.mem < 256) (uk : b.up k) (nk : a.up k → b.note k) (ans : rr = 0 ∧ j = 1 ∨ rr ≠ 0 ∧ j < 1 ∧ T.v.wr (W (T.at_ + 8 * j)) = false) :
-    n = 0 ∧ x = [] ∧ rr = 0 ∧ T.at_ = M ∧ j = 1 ∧ Code (got T.v v M M 1) base l2 ∧ ∃ n', n' ≤ 2 ∧ Back l2 rd2 B2 s0 k ⟨got T.v v M M 1, q + 1, 0⟩ b A [word v.st.mem] n' := by
+    n = 0 ∧ x = [] ∧ rr = 0 ∧ T.at_ = M ∧ j = 1 ∧ Code (got T.v v M M 1) base l2 ∧ ∃ n', n' ≤ 2 ∧ Back l2 rd2 B2 s0 k ⟨got T.v v M M 1, q + 1, 0, T.only⟩ b A [word v.st.mem] n' := by
   cases F with
   | run z => omega
   | late z => omega
@@ -693,7 +697,7 @@ theorem Back.gets {j : Nat} {rr : Word} (F : Back l2 rd2 B2 s0 k T a A x n) (le 
       · exact h
       · obtain rfl : j = 0 := by omega
         exact absurd (ww.symm.trans h) (by decide)
-    have H' : Hears rd2 B2 s0 ⟨got T.v v M M 1, q + 1, 0⟩ A := ⟨H.rts, let ⟨y, a, b, N⟩ := H.z; ⟨y, a, b, N.other fun x e => if_neg (by omega)⟩, H.g5⟩
+    have H' : Hears rd2 B2 s0 ⟨got T.v v M M 1, q + 1, 0, T.only⟩ A := ⟨H.rts, let ⟨y, a, b, N⟩ := H.z; ⟨y, a, b, N.other fun x e => if_neg (by omega)⟩, H.g5⟩
     have wg : word (got T.v v M M 1).st.mem = word v.st.mem := word_got
     refine ⟨rfl, rfl, rfl, a', rfl, code_got X.b.len C, ?_⟩
     rw [← wg]
@@ -712,7 +716,7 @@ theorem Two.first (S : Starts l1 l2 s0) (Ro : Room s0) (ne : k ≠ q) (lt : k < 
     (∃ v' A1' m', Two l1 l2 rd1 rd2 B1 B2 s0 q k r R0 W0 v' T A1' A2 x m' n b ∧ puts A1' = puts A1 ∧ m' ≤ m ∧ (d ≠ .call → m' = m) ∧ (d = .call → m' = 0 ∧ (m = 0 → T.len = 0 ∨ ∃ z, B1 A1 (z, W getA)))) ∨
     d = .call ∧ ∃ v' T' A1' x' n', Two l1 l2 rd1 rd2 B1 B2 s0 q k r R0 W0 v' T' A1' A2 x' 0 n' b ∧ (puts A1').length = (puts A1).length + 1 ∧ n' ≤ 2 ∧ m = 0 ∧ n = 0 := by
   have t := f.net
-  have tq : a.net q = some ⟨v, 0, 0⟩ := by rw [t]; exact pair_q
+  have tq : a.net q = some ⟨v, 0, 0, 16⟩ := by rw [t]; exact pair_q
   have tk : a.net k = some T := by rw [t]; exact pair_c ne
   have hq : a.net q ≠ none := by rw [tq]; nofun
   have hk : a.net k ≠ none := by rw [tk]; nofun
@@ -723,12 +727,12 @@ theorem Two.first (S : Starts l1 l2 s0) (Ro : Room s0) (ne : k ≠ q) (lt : k < 
     | call _ _ _ _ _ Mk => exact Mk.held_others k ne hk
   have C2 := f.code
   have f2 := f.pre2
-  have rr := f.pass; have r1 := f.reads; have w1 := f.writes; have hs := f.has
+  have rr := f.pass; have r1 := f.reads; have w1 := f.writes; have hs := f.has; have al := f.all
   have p1 := f.pre1
   cases p1 with
   | run F =>
-    rcases Front.step X S F ne lt t c with ⟨v', A', F', e, p, r', g, w', u, nt, h⟩ | ⟨dc, z, j, rw', b1, mz, N, ip, kd, wo, le, ans, e, w', uq, uk, nk⟩
-    · refine .inl ⟨v', A', 0, ⟨e, .run F', C2, f2.still u nt hkk, p.trans rr, ?_, w'.trans w1, hs.trans g⟩, p, Nat.le_refl _, fun _ => rfl, fun hd => ⟨rfl, fun _ => h hd⟩⟩
+    rcases Front.step X S F ne lt al t c with ⟨v', A', F', e, p, r', g, w', u, nt, h⟩ | ⟨dc, z, j, rw', b1, mz, N, ip, kd, wo, le, ans, e, w', uq, uk, nk⟩
+    · refine .inl ⟨v', A', 0, ⟨e, .run F', C2, f2.still u nt hkk, p.trans rr, ?_, w'.trans w1, hs.trans g, al⟩, p, Nat.le_refl _, fun _ => rfl, fun hd => ⟨rfl, fun _ => h hd⟩⟩
       rw [r', r1, List.append_assoc]
       obtain ⟨y, e⟩ := g
       rw [← e, List.drop_left]
@@ -741,7 +745,7 @@ theorem Two.first (S : Starts l1 l2 s0) (Ro : Room s0) (ne : k ≠ q) (lt : k < 
         obtain ⟨rfl, rfl, rfl, a', rfl, C', n', ln, F2'⟩ := Back.gets X (b := b) (v := v) F2 le C2 small uk nk ans
         have pt : puts (A1 ++ [.put ((z.g 5).toNat % 2 ^ 32)]) = puts A1 ++ [(z.g 5).toNat % 2 ^ 32 % 256] := puts_app _ _
         have gt : gots (A1 ++ [.put ((z.g 5).toNat % 2 ^ 32)]) = gots A1 := by rw [gots_app]; exact List.append_nil _
-        refine .inr ⟨dc, v.back 0, ⟨got T.v v M M 1, q + 1, 0⟩, A1 ++ [.put ((z.g 5).toNat % 2 ^ 32)], [word v.st.mem], n', ⟨by rw [e, a'], .run ⟨F.code, rts_back F.rts, (X.a6 F.rts kd b1 mz N ip).weak, fun h => absurd uq h⟩, C', .run F2' (by omega), ?_, ?_, ?_, ?_⟩, ?_, ln, rfl, rfl⟩
+        refine .inr ⟨dc, v.back 0, ⟨got T.v v M M 1, q + 1, 0, T.only⟩, A1 ++ [.put ((z.g 5).toNat % 2 ^ 32)], [word v.st.mem], n', ⟨by rw [e, a'], .run ⟨F.code, rts_back F.rts, (X.a6 F.rts kd b1 mz N ip).weak, fun h => absurd uq h⟩, C', .run F2' (by omega), ?_, ?_, ?_, ?_, al⟩, ?_, ln, rfl, rfl⟩
         · rw [pt, rr, List.append_nil, wo, show (z.g 5).toNat % 2 ^ 32 % 256 = (z.g 5).toNat % 256 by omega]
         · rw [w', gt]; exact r1
         · rw [w']; exact w1
@@ -751,18 +755,18 @@ theorem Two.first (S : Starts l1 l2 s0) (Ro : Room s0) (ne : k ≠ q) (lt : k < 
     left
     obtain ⟨wM, wd, wb, w2⟩ := wheres
     cases c with
-    | device _ e h1 h2 wi => exact ⟨v, [], 1, ⟨e.trans t, .data C R w (h1 q hq u) (by rw [(h2 q hq).2]; exact l), C2, f2.still (h1 k hk) (h2 k hk).1 hkk, rr, by rw [wi]; exact r1, by rw [wi]; exact w1, hs⟩, rfl, Nat.le_refl _, fun _ => rfl, nofun⟩
+    | device _ e h1 h2 wi => exact ⟨v, [], 1, ⟨e.trans t, .data C R w (h1 q hq u) (by rw [(h2 q hq).2]; exact l), C2, f2.still (h1 k hk) (h2 k hk).1 hkk, rr, by rw [wi]; exact r1, by rw [wi]; exact w1, hs, al⟩, rfl, Nat.le_refl _, fun _ => rfl, nofun⟩
     | @op T' _ t' nc g h1 h2 wi =>
       cases tq.symm.trans t'
       rcases way_op tq C (fun j h => code_ro X.a.len S.ro (.inr (.inl R)) h) w g with h | ⟨_, st, ip, e, C', w'⟩
       · exact absurd (X.a.calls C h.1 (by decide +kernel) (by decide +kernel)) nc
-      · exact ⟨{ v with st := st, ip := ip }, [], 1, ⟨by rw [e, t]; exact pair_first, .data C' R w' (h1 q hq u) (by rw [(h2 q hq).2]; exact l), C2, f2.still (h1 k hk) (h2 k hk).1 hkk, rr, by rw [wi]; exact r1, by rw [wi]; exact w1, hs⟩, rfl, Nat.le_refl _, fun _ => rfl, nofun⟩
+      · exact ⟨{ v with st := st, ip := ip }, [], 1, ⟨by rw [e, t]; exact pair_first, .data C' R w' (h1 q hq u) (by rw [(h2 q hq).2]; exact l), C2, f2.still (h1 k hk) (h2 k hk).1 hkk, rr, by rw [wi]; exact r1, by rw [wi]; exact w1, hs, al⟩, rfl, Nat.le_refl _, fun _ => rfl, nofun⟩
     | @call T' e _ t' cs g wi Mk =>
       cases tq.symm.trans t'
       have h := On.at_call C cs w
       have g0 : v.st.g 0 = 1 := h.2.1
       have a5 : arg v 5 = dat := arg_W h.2.2.1 (by decide)
-      have up := (Mk.self (by rw [show (Task.mk v 0 0).v.st.g 0 = _ from g0]; decide) (by rw [show (Task.mk v 0 0).v.st.g 0 = _ from g0]; decide)).1
+      have up := (Mk.self (by rw [show (Task.mk v 0 0 16).v.st.g 0 = _ from g0]; decide) (by rw [show (Task.mk v 0 0 16).v.st.g 0 = _ from g0]; decide)).1
       have ok := Mk.others k ne hk
       have few := f2.few
       obtain ⟨gr, hl⟩ := Mk.page g0 (by show arg v 5 < _; rw [a5]; decide) (by show v.rd (v.st.g 5) = false; rw [show v.st.g 5 = W dat from h.2.2.1, show v.rd = _ from R.1, p1_rd, wd, if_neg (by decide)]; exact Ro.data)
@@ -771,7 +775,7 @@ theorem Two.first (S : Starts l1 l2 s0) (Ro : Room s0) (ne : k ≠ q) (lt : k < 
           exact few⟩)
       obtain ⟨e0, ⟨_, e⟩ | ⟨r', r0, e⟩⟩ := g.call1 tq cs g0
       · rw [t, pair_first, page_is h (by decide)] at e
-        exact ⟨_, [], 0, ⟨e, .run ⟨code_page (v := v.back 0) X.a.len C (by decide), rts_page (rts_back R), (X.a3 R h).weak, fun n => absurd up n⟩, C2, f2.still ok.1 ok.2 hkk, rr, by rw [wire_same wi e0]; exact r1, by rw [wire_same wi e0]; exact w1, hs⟩, rfl, Nat.zero_le _, fun n => absurd rfl n, fun _ => ⟨rfl, nofun⟩⟩
+        exact ⟨_, [], 0, ⟨e, .run ⟨code_page (v := v.back 0) X.a.len C (by decide), rts_page (rts_back R), (X.a3 R h).weak, fun n => absurd up n⟩, C2, f2.still ok.1 ok.2 hkk, rr, by rw [wire_same wi e0]; exact r1, by rw [wire_same wi e0]; exact w1, hs, al⟩, rfl, Nat.zero_le _, fun n => absurd rfl n, fun _ => ⟨rfl, nofun⟩⟩
       · exact (granted gr r0 e).elim
 
 /-! ## Part 3. How many calls are missing -/
@@ -835,11 +839,11 @@ theorem Far.more {c' : Nat} (f : Far l1 l2 rd1 rd2 B1 B2 s0 q F1 F2 r R0 W0 c a)
   cases f with
   | one e h m => exact .one e h (Nat.le_trans m l)
   | two a b h m => exact .two a b h (Nat.le_trans m l)
-theorem One.toward (S : Starts l1 l2 s0) (h : One l1 l2 s0 q R0 W0 v a m) : a.net = alone q v ∧ a.up q ∧ Toward ⟨v, 0, 0⟩ := by
+theorem One.toward (S : Starts l1 l2 s0) (h : One l1 l2 s0 q R0 W0 v a m) : a.net = alone q v ∧ a.up q ∧ Toward ⟨v, 0, 0, 16⟩ := by
   cases h with
   | mail t u C R w => exact ⟨t, u, On.toward w rfl rfl rfl C (fun j h => code_ro X.a.len S.ro (.inl R) h) fun C h => X.a.calls C h.1 (by decide +kernel) (by decide +kernel)⟩
   | child t u C R w => exact ⟨t, u, On.toward w rfl rfl rfl C (fun j h => code_ro X.a.len S.ro (.inr (.inl R)) h) fun C h => X.a.calls C h.1 (by decide +kernel) (by decide +kernel)⟩
-theorem Pre1.toward (S : Starts l1 l2 s0) (h : Pre1 l1 rd1 B1 s0 q k v a A m) : Toward ⟨v, 0, 0⟩ := by
+theorem Pre1.toward (S : Starts l1 l2 s0) (h : Pre1 l1 rd1 B1 s0 q k v a A m) : Toward ⟨v, 0, 0, 16⟩ := by
   cases h with
   | data C R w => exact On.toward w rfl rfl rfl C (fun j h => code_ro X.a.len S.ro (.inr (.inl R)) h) fun C h => X.a.calls C h.1 (by decide +kernel) (by decide +kernel)
   | run F => exact On.toward F.on rfl rfl rfl F.code (fun j h => code_ro X.a.len S.ro (.inr (.inr F.rts)) h) fun C h => X.calls_a C h
@@ -877,12 +881,12 @@ theorem Far.step (S : Starts l1 l2 s0) (Ro : Room s0) (Y1 : Says F1 B1) (Y2 : Sa
       exact h1 fun e => nc (h2 e).1 e
     · rintro a T0 ⟨v, h⟩ t0 cs
       have t := (One.toward X S h).1
-      have tq : a.net q = some ⟨v, 0, 0⟩ := by rw [t]; exact if_pos rfl
+      have tq : a.net q = some ⟨v, 0, 0, 16⟩ := by rw [t]; exact if_pos rfl
       cases tq.symm.trans t0
       refine .inr (.inr ⟨_, tq, ?_⟩)
       cases h with
-      | mail _ _ C _ w => rw [show (Task.mk v 0 0).v.st.g 0 = 1 from (On.at_call C cs w).2.1]; exact ⟨by decide, fun h => absurd h (by decide)⟩
-      | child _ _ C _ w => rw [show (Task.mk v 0 0).v.st.g 0 = 0 from (On.at_call C cs w).2.1]; exact ⟨by decide, fun h => absurd h (by decide)⟩
+      | mail _ _ C _ w => rw [show (Task.mk v 0 0 16).v.st.g 0 = 1 from (On.at_call C cs w).2.1]; exact ⟨by decide, fun h => absurd h (by decide)⟩
+      | child _ _ C _ w => rw [show (Task.mk v 0 0 16).v.st.g 0 = 0 from (On.at_call C cs w).2.1]; exact ⟨by decide, fun h => absurd h (by decide)⟩
     · rintro a b ⟨v, h⟩ ch
       rcases ((One.step X (rd1 := rd1) (rd2 := rd2) (B1 := B1) (B2 := B2) S Ro h ch).2 rfl).2 with ⟨rfl, _, h⟩ | ⟨rfl, _, _, _, ne, lt, h⟩
       · exact .inr (.one rfl h (by omega))
@@ -918,7 +922,7 @@ theorem Far.step (S : Starts l1 l2 s0) (Ro : Room s0) (Y1 : Says F1 B1) (Y2 : Sa
       -- the window is open: it is the first one
       refine .inr ⟨q, fun a => ∃ v T A1 A2 x m n, Two l1 l2 rd1 rd2 B1 B2 s0 q k r R0 W0 v T A1 A2 x m n a ∧ 3 * ((F1 r).length - (puts A1).length) + m + n + ((F2 (F1 r)).length - (puts A2).length) ≤ c + 1 ∧ T.len = 1 ∧ (puts A1).length < (F1 r).length, ⟨v, T, A1, A2, x, m, n, f, le, o, by omega⟩, ?_, ?_, ?_, ?_⟩
       · rintro a ⟨v, T, A1, A2, x, m, n, f, le, o, l⟩
-        refine ⟨?_, ⟨v, 0, 0⟩, by rw [f.net]; exact pair_q, rfl, Pre1.toward X S f.pre1⟩
+        refine ⟨?_, ⟨v, 0, 0, 16⟩, by rw [f.net]; exact pair_q, rfl, Pre1.toward X S f.pre1⟩
         have p1 := f.pre1
         cases p1 with
         | data _ _ _ u => exact u
@@ -933,12 +937,12 @@ theorem Far.step (S : Starts l1 l2 s0) (Ro : Room s0) (Y1 : Says F1 B1) (Y2 : Sa
           exact ⟨v, T', A1, A2', x', m, n', f', by omega, l1 o, l⟩
         · exact ⟨v, T, A1, A2, x, m, n, f.still ne ch, le, o, l⟩
       · rintro a T0 ⟨v, T, A1, A2, x, m, n, f, le, o, l⟩ t0 cs
-        have tq : a.net q = some ⟨v, 0, 0⟩ := by rw [f.net]; exact pair_q
+        have tq : a.net q = some ⟨v, 0, 0, 16⟩ := by rw [f.net]; exact pair_q
         cases tq.symm.trans t0
         refine .inr (.inr ⟨_, tq, ?_⟩)
         have p1 := f.pre1
         cases p1 with
-        | data C _ w => rw [show (Task.mk v 0 0).v.st.g 0 = 1 from (On.at_call C cs w).2.1]; exact ⟨by decide, fun h => absurd h (by decide)⟩
+        | data C _ w => rw [show (Task.mk v 0 0 16).v.st.g 0 = 1 from (On.at_call C cs w).2.1]; exact ⟨by decide, fun h => absurd h (by decide)⟩
         | run F =>
           rcases (F.on.at_call F.code cs).2 with ⟨z, b, _⟩ | ⟨_, _, _, _, _, g0, _⟩
           · exact absurd (whole f ⟨z, b⟩) (by omega)
@@ -977,11 +981,11 @@ theorem Tells.far (Y1 : Says F1 B1) (Y2 : Says F2 B2) (h : Tells l1 l2 rd1 rd2 B
       | mail => decide
       | data => decide
       | run F => cases F <;> decide
-    exact ⟨gots A1, puts A2, puts A1, f.reads, f.writes, f.pre1.has Y1, (f.pre2.has Y2).trans (Y2.mono pr), .two ne lt ⟨f.net, f.pre1, f.code, f.pre2, f.pass, f.reads, f.writes, List.prefix_rfl⟩ (by omega)⟩
+    exact ⟨gots A1, puts A2, puts A1, f.reads, f.writes, f.pre1.has Y1, (f.pre2.has Y2).trans (Y2.mono pr), .two ne lt ⟨f.net, f.pre1, f.code, f.pre2, f.pass, f.reads, f.writes, List.prefix_rfl, f.all⟩ (by omega)⟩
 /-- **Each program always gets to its next call of the kernel by its own instructions**, whoever's turn it is, and the first one never ends -/
 theorem Pipe.toward (S : Starts l1 l2 s0) {es : List Io} {N : Net} (g : Steps (alone q s0) es N) : N q ≠ none ∧ ∀ y T, N y = some T → Toward T := by
-  have a1 : ∀ {v : View} {Q : St × Word → Prop} {R : Rts v s0 ∨ Rts v (P1 s0) ∨ Rts v (P2 s0)}, Code v base l1 → On l1 Q v → (∀ {v' : View}, Code v' base l1 → Q (v'.st, v'.ip) → v'.calls) → Toward ⟨v, 0, 0⟩ := fun {v Q R} C w c => On.toward w rfl rfl rfl C (fun j h => code_ro X.a.len S.ro R h) c
-  have first : ∀ {v : View} {o : Option Nat} {A : List Ask}, Code v base l1 → First l1 l2 rd1 B1 s0 v o A → Toward ⟨v, 0, 0⟩ := fun C h => by
+  have a1 : ∀ {v : View} {Q : St × Word → Prop} {R : Rts v s0 ∨ Rts v (P1 s0) ∨ Rts v (P2 s0)}, Code v base l1 → On l1 Q v → (∀ {v' : View}, Code v' base l1 → Q (v'.st, v'.ip) → v'.calls) → Toward ⟨v, 0, 0, 16⟩ := fun {v Q R} C w c => On.toward w rfl rfl rfl C (fun j h => code_ro X.a.len S.ro R h) c
+  have first : ∀ {v : View} {o : Option Nat} {A : List Ask}, Code v base l1 → First l1 l2 rd1 B1 s0 v o A → Toward ⟨v, 0, 0, 16⟩ := fun C h => by
     cases h with
     | mail R w => exact a1 (R := .inl R) C w fun C h => X.a.calls C h.1 (by decide +kernel) (by decide +kernel)
     | child R w => exact a1 (R := .inr (.inl R)) C w fun C h => X.a.calls C h.1 (by decide +kernel) (by decide +kernel)
