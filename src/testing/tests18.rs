@@ -3,7 +3,8 @@
 // `tty` in Tty.lean, `keeper`, `writer` and `starter`, a lock server, its clients and the program that starts them, in Locks.lean,
 // `guard` and `member`, a lock server and a client that ask the kernel who has sent a message, in Guard.lean,
 // `store` and `scribe`, a server that keeps words for others and a program that uses it, in Store.lean,
-// and `porter`, which answers everybody who knocks, in Porter.lean.
+// `porter`, which answers everybody who knocks, in Porter.lean,
+// and `desk`, which calls everybody in who knocks, one at a time, and lets nobody else speak meanwhile, in Desk.lean.
 // Reads lines "function argument / answers"; the answers are what the external functions return, one after another.
 // Prints the result, "panic", or "stop" if the answers run out, and then every external call with its arguments and answer.
 extern "C-unwind" {
@@ -27,6 +28,8 @@ extern "C-unwind" {
     fn msg_from() -> u32;
     fn knock(to: u32) -> u32;
     fn knocks() -> u32;
+    fn msg_only(c: u32) -> u32;
+    fn msg_wait(n: u32) -> u32;
 }
 pub unsafe fn echo() -> i32 {
     loop {
@@ -239,6 +242,25 @@ pub unsafe fn porter() -> i32 {
         }
     }
 }
+// a desk: everybody who knocks is called in, one after the other, and may say one word; nobody else can speak meanwhile
+pub unsafe fn desk() -> i32 {
+    let mut k: u32 = 0;
+    let mut c: u32 = 16;
+    loop {
+        if c == 16 { con_put(10); k = knocks(); c = 0; }
+        else {
+            let mut l: u8 = 46;
+            if k % 2 == 1 && msg_only(c) == 0 {
+                knock(c);
+                let w = msg_wait(64);
+                if w < 256 { con_put(97 + c as u8); l = w as u8; }
+            }
+            con_put(l);
+            k /= 2;
+            c += 1;
+        }
+    }
+}
 fn main() {
     std::panic::set_hook(Box::new(|_| {}));
     for l in std::io::stdin().lines() {
@@ -253,7 +275,7 @@ fn main() {
         let r = std::panic::catch_unwind(|| unsafe {
             match f.as_str() {
                 "echo" => echo() as i128, "filter" => filter() as i128, "types" => types(a) as i128,
-                "tty" => { let mut b = [0u8; 80]; tty(&mut b) as i128 } "down" => down(a) as i128, "keeper" => keeper() as i128, "writer" => writer() as i128, "starter" => starter() as i128, "guard" => guard() as i128, "member" => member() as i128, "store" => { let mut b = [0u16; 256]; store(&mut b) as i128 } "scribe" => scribe() as i128, "porter" => porter() as i128, "wait" => wait(a) as i128, _ => unreachable!(),
+                "tty" => { let mut b = [0u8; 80]; tty(&mut b) as i128 } "down" => down(a) as i128, "keeper" => keeper() as i128, "writer" => writer() as i128, "starter" => starter() as i128, "guard" => guard() as i128, "member" => member() as i128, "store" => { let mut b = [0u16; 256]; store(&mut b) as i128 } "scribe" => scribe() as i128, "porter" => porter() as i128, "desk" => desk() as i128, "wait" => wait(a) as i128, _ => unreachable!(),
             }
         });
         let s = match r {
@@ -295,6 +317,8 @@ mod dev {
     #[no_mangle] extern "C-unwind" fn msg_from() -> u32 { ev("msg_from", &[], true) as u32 }
     #[no_mangle] extern "C-unwind" fn knock(to: u32) -> u32 { ev("knock", &[to as i128], true) as u32 }
     #[no_mangle] extern "C-unwind" fn knocks() -> u32 { ev("knocks", &[], true) as u32 }
+    #[no_mangle] extern "C-unwind" fn msg_only(c: u32) -> u32 { ev("msg_only", &[c as i128], true) as u32 }
+    #[no_mangle] extern "C-unwind" fn msg_wait(n: u32) -> u32 { ev("msg_wait", &[n as i128], true) as u32 }
     // the program is over
     #[no_mangle] extern "C-unwind" fn proc_exit() { ev("proc_exit", &[], false); std::panic::panic_any(super::Stop) }
 }

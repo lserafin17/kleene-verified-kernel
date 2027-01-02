@@ -36,11 +36,11 @@ structure Treaty.Keeps {Γ : Type} (P : Treaty Γ) (kn : Nat → Bool) (Poss : N
   /-- its own steps -/
   own : ∀ {γ I O C V i o V'}, P.wire γ I O → P.inv q γ (some V) → C.Few n → (∀ x, x < n → P.inv x γ (C x)) → Own Poss C q V i o V' → ∃ γ', P.wire γ' (I ++ i) (O ++ o) ∧ P.may q γ γ' ∧ P.inv q γ' V'
   /-- its message arrives -/
-  sends : ∀ {γ I O V x Y w V'}, P.wire γ I O → P.inv q γ (some V) → x ≠ q → x < n → P.inv x γ (some (.known Y)) → Y.box = .open_ → Mails Poss V x w V' → ∃ γ', P.wire γ' I O ∧ P.mail q x γ γ' w ∧ P.inv q γ' V'
+  sends : ∀ {γ I O V x Y w V'}, P.wire γ I O → P.inv q γ (some V) → x ≠ q → x < n → P.inv x γ (some (.known Y)) → Y.box = .open_ → ¬ Y.bars q → Mails Poss V x w V' → ∃ γ', P.wire γ' I O ∧ P.mail q x γ γ' w ∧ P.inv q γ' V'
   /-- it starts a process -/
   starts : ∀ {γ I O V i Z V'}, P.wire γ I O → P.inv q γ (some V) → i < 16 → i ≠ q → P.inv i γ none → Bears kn Poss V i V' Z → ∃ γ', P.wire γ' I O ∧ P.birth q i γ γ' Z ∧ P.inv q γ' V'
-  /-- a message comes in from `p` -/
-  receives : ∀ {p γ γ' w Y}, p ≠ q → p < n → P.mail p q γ γ' w → P.inv q γ (some (.known Y)) → Y.box = .open_ → P.inv q γ' (some (.known (Y.gets p w)))
+  /-- a message comes in from `p`, which may use its window -/
+  receives : ∀ {p γ γ' w Y}, p ≠ q → p < n → P.mail p q γ γ' w → P.inv q γ (some (.known Y)) → Y.box = .open_ → ¬ Y.bars p → P.inv q γ' (some (.known (Y.gets p w)))
   /-- it is started by `p` -/
   begins : ∀ {p γ γ' Z}, p ≠ q → p < n → P.birth p q γ γ' Z → P.inv q γ none → P.inv q γ' (some Z)
   /-- **the others do something**: that doesn't touch what is true of `q` -/
@@ -66,7 +66,7 @@ def moves (q : Nat) : Rel (Sts Γ) := fun a b => b.1 = a.1 ∧ ∃ i o, b.2.1 = 
 /-- **what the process `q` guarantees**: how its step may look to the others -/
 def guar (q : Nat) : Rel (Sts Γ) := fun a b =>
   P.may q a.1 b.1 ∧ (∀ x, x ≠ q → b.2.2 x = a.2.2 x) ∨
-  (∃ x Y w, x ≠ q ∧ a.2.2 x = some (.known Y) ∧ P.mail q x a.1 b.1 w ∧ Y.box = .open_ ∧ b.2.2 x = some (.known (Y.gets q w)) ∧ ∀ y, y ≠ q → y ≠ x → b.2.2 y = a.2.2 y) ∨
+  (∃ x Y w, x ≠ q ∧ a.2.2 x = some (.known Y) ∧ P.mail q x a.1 b.1 w ∧ Y.box = .open_ ∧ ¬ Y.bars q ∧ b.2.2 x = some (.known (Y.gets q w)) ∧ ∀ y, y ≠ q → y ≠ x → b.2.2 y = a.2.2 y) ∨
   ∃ i Z, i ≠ q ∧ a.2.2 i = none ∧ P.birth q i a.1 b.1 Z ∧ b.2.2 i = some Z ∧ ∀ y, y ≠ q → y ≠ i → b.2.2 y = a.2.2 y
 /-- forgets the ghost state -/
 def forget : Rel (Sts Γ) := fun a b => b.2 = a.2
@@ -87,11 +87,11 @@ theorem own_step (n16 : 16 ≤ n) (K : ∀ q, q < n → P.Keeps kn Poss n q) {γ
     rw [t] at iq
     obtain ⟨γ', a, b, c⟩ := k.own w iq F J s
     exact ⟨γ', .inl ⟨b, fun x n => set_ne n⟩, a, by rw [set_same]; exact c⟩
-  | @mail V V' x Y w' t ne to bo s =>
+  | @mail V V' x Y w' t ne to bo s nb =>
     rw [t] at iq
-    obtain ⟨γ', a, b, c⟩ := k.sends w iq ne (lt to) (to ▸ J _ (lt to)) bo s
+    obtain ⟨γ', a, b, c⟩ := k.sends w iq ne (lt to) (to ▸ J _ (lt to)) bo nb s
     rw [List.append_nil, List.append_nil]
-    refine ⟨γ', .inr (.inl ⟨x, Y, w', ne, to, b, bo, set_same, fun y n m => (set_ne m).trans (set_ne n)⟩), a, ?_⟩
+    refine ⟨γ', .inr (.inl ⟨x, Y, w', ne, to, b, bo, nb, set_same, fun y n m => (set_ne m).trans (set_ne n)⟩), a, ?_⟩
     rw [set_ne (Ne.symm ne), set_same]; exact c
   | @birth V V' j Z t no i16 s =>
     rw [t] at iq
@@ -103,11 +103,11 @@ theorem own_step (n16 : 16 ≤ n) (K : ∀ q, q < n → P.Keeps kn Poss n q) {γ
 /-- what `q` guarantees keeps the invariant of every other process -/
 theorem others_rest (K : ∀ q, q < n → P.Keeps kn Poss n q) {p q : Nat} (lp : p < n) (lq : q < n) (ne : p ≠ q) {a b : Sts Γ} (g : P.guar q a b) (i : P.mine p a) : P.mine p b := by
   have k := K p lp
-  rcases g with ⟨m, h⟩ | ⟨x, Y, w, xq, t, M, bo, t', h⟩ | ⟨j, Z, xq, t, M, t', h⟩
+  rcases g with ⟨m, h⟩ | ⟨x, Y, w, xq, t, M, bo, nb, t', h⟩ | ⟨j, Z, xq, t, M, t', h⟩
   · show P.inv p b.1 (b.2.2 p); rw [h p ne]; exact k.rests (Ne.symm ne) lq (.inl m) i
   · show P.inv p b.1 (b.2.2 p)
     by_cases c : p = x
-    · subst c; rw [t']; exact k.receives (Ne.symm ne) lq M (t ▸ i) bo
+    · subst c; rw [t']; exact k.receives (Ne.symm ne) lq M (t ▸ i) bo nb
     · rw [h p ne c]; exact k.rests (Ne.symm ne) lq (.inr (.inl ⟨x, w, Ne.symm c, M⟩)) i
   · show P.inv p b.1 (b.2.2 p)
     by_cases c : p = j
@@ -171,9 +171,9 @@ theorem whole_keeps (n16 : 16 ≤ n) (C0 : Town) (q : Nat) : (whole kn Poss n C0
       · exact (others x c).symm
       · rw [few x (by omega), w.2.2 x (by omega)]
     exact ⟨_, whole_step n16 w (.own t (own_same e s)), fun _ ne => set_ne ne, set_same⟩
-  sends := fun {γ I O V x Y w' V'} w t ne _ to bo s => ⟨_, whole_quiet n16 w (.mail t ne to bo s), ⟨⟨Y, to, set_same⟩, fun _ a b => (set_ne b).trans (set_ne a)⟩, (set_ne (Ne.symm ne)).trans set_same⟩
+  sends := fun {γ I O V x Y w' V'} w t ne _ to bo nb s => ⟨_, whole_quiet n16 w (.mail t ne to bo s nb), ⟨⟨Y, to, set_same⟩, fun _ a b => (set_ne b).trans (set_ne a)⟩, (set_ne (Ne.symm ne)).trans set_same⟩
   starts := fun w t i16 ne no s => ⟨_, whole_quiet n16 w (.birth t no i16 s), ⟨set_same, fun _ a b => (set_ne b).trans (set_ne a)⟩, (set_ne (Ne.symm ne)).trans set_same⟩
-  receives := fun {p γ γ' w Y} _ _ M t _ => by
+  receives := fun {p γ γ' w Y} _ _ M t _ _ => by
     obtain ⟨⟨Y', t', h⟩, _⟩ := M
     cases (show γ.2 q = some (.known Y) from t).symm.trans t'
     exact h

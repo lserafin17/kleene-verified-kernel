@@ -37,6 +37,11 @@ theorem _root_.Many.Mixed.MStep.grows {X : Guest} (g : MStep kn Poss C q i o C')
     | stay => exact .inl ⟨_, rfl, rfl, .inl rfl⟩
     | opens => exact .inl ⟨_, rfl, rfl, .inl rfl⟩
     | again => exact .inl ⟨_, rfl, rfl, .inl rfl⟩
+    | waits => exact .inl ⟨_, rfl, rfl, .inl rfl⟩
+    | looks => exact .inl ⟨_, rfl, rfl, .inl rfl⟩
+    | admits _ _ p => exact .inl ⟨_, rfl, rfl, .inr ⟨_, rfl, p⟩⟩
+    | admits_not _ _ p => exact .inl ⟨_, rfl, rfl, .inr ⟨_, rfl, p⟩⟩
+    | waited _ _ _ _ p => exact .inl ⟨_, rfl, rfl, .inr ⟨_, rfl, p⟩⟩
     | exits _ p => exact .inr ⟨rfl, p⟩
     | got _ _ p => exact .inl ⟨_, rfl, rfl, .inr ⟨_, rfl, p⟩⟩
     | put _ _ p => exact .inl ⟨_, rfl, rfl, .inr ⟨_, rfl, p⟩⟩

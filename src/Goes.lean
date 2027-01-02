@@ -116,11 +116,13 @@ def Next (K : Nat) (p : Nat → Prog) (S0 : View) (N : Net) (C : Crew) (q : Nat)
   -- there is a new process, if it has the program and there is a number
   | .start => ∀ i j, C i = none → i < 16 → shelf K X a = some j → Leads K p S0 N [] [] ((C.set q (some (X.did ⟨.start, a, 0, i⟩))).set i (some ⟨j, false, [], .shut⟩))
   | .exit => Leads K p S0 N [] [] (C.set q none)
-  -- these four aren't called (`Ready.plain`)
+  -- these six aren't called (`Ready.plain`)
   | .take => False
   | .whom => False
   | .knock => False
   | .hear => False
+  | .only => False
+  | .wait => False
 /-- **Whatever its next call is, a process can make it** -/
 theorem Matches.next (m : Matches K p S0 N C) (c : C q = some X) (b : X.box = .shut) : ∃ f a b', (∀ r, f.can r → Poss p X.k (X.A ++ [⟨f, a, b', r⟩])) ∧ Next K p S0 N C q X a b' f := by
   obtain ⟨N1, T, s1, m1, t, G, z, R, y, f, B, r8, Nr, h⟩ := m.reach Y Ro c b
@@ -211,6 +213,8 @@ theorem Matches.next (m : Matches K p S0 N C) (c : C q = some X) (b : X.box = .s
   | whom => exact absurd (Y.plain (f := .whom) G.k B) (by decide)
   | knock => exact absurd (Y.plain (f := .knock) G.k B) (by decide)
   | hear => exact absurd (Y.plain (f := .hear) G.k B) (by decide)
+  | only => exact absurd (Y.plain (f := .only) G.k B) (by decide)
+  | wait => exact absurd (Y.plain (f := .wait) G.k B) (by decide)
 /-- **... and if a message has come, it looks at it** -/
 theorem Matches.hear (m : Matches K p S0 N C) (c : C q = some X) {w : Nat} (b : X.box = .full w) : Leads K p S0 N [] [] (C.set q (some (X.did ⟨.recv, 0, 0, w⟩))) := by
   rcases m q with ⟨_, h⟩ | ⟨T, X', t, c', G⟩

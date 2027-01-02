@@ -386,7 +386,7 @@ theorem starts_known {k a r : Nat} {A : List Call} (h : Allowed k (A ++ [⟨.sta
     | hold => cases (wr_hold b).1
     | free => cases (wr_free b).1
 
-/-- ... and never call the four functions that the machine of calls doesn't have -/
+/-- ... and never call the six functions that the machine of calls doesn't have -/
 theorem plain_known {k : Nat} {A : List Call} {c : Call} (h : Allowed k (A ++ [c])) : c.fn.plain = true := by
   have split_ : ∀ {σ : Type} {P : Proto σ}, P.Ok (evs (A ++ [c])) → ∃ s s', P.next s (evOf c) = some s' := fun ⟨s', o⟩ => by
     rw [show evs (A ++ [c]) = evs A ++ [evOf c] from List.map_append] at o

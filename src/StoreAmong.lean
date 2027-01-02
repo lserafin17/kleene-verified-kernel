@@ -165,6 +165,11 @@ theorem store_keeps (pg : ∀ {A}, Poss gp A → storeP.Ok (evs A)) : (keeps P m
     | starts_not _ _ _ p => obtain ⟨s, s', a, b, c⟩ := ok p; cases s <;> cases b
     | knocks _ _ _ p => obtain ⟨s, s', a, b, c⟩ := ok p; cases s <;> cases b
     | called _ _ _ p => obtain ⟨s, s', a, b, c⟩ := ok p; cases s <;> cases b
+    | admits _ _ p => obtain ⟨s, s', a, b, c⟩ := ok p; cases s <;> cases b
+    | admits_not _ _ p => obtain ⟨s, s', a, b, c⟩ := ok p; cases s <;> cases b
+    | waits _ _ p => obtain ⟨s, s', a, b, c⟩ := ok (p 0 (by decide)); cases s <;> cases b
+    | waited _ _ _ _ p => obtain ⟨s, s', a, b, c⟩ := ok p; cases s <;> cases b
+    | looks => exact go gk rd fun _ _ => .refl
     | @opens _ f bx hf p =>
       obtain ⟨s, s', a, b, _⟩ := ok (p 0 (by decide))
       rcases hf with rfl | rfl
@@ -244,7 +249,7 @@ theorem store_keeps (pg : ∀ {A}, Poss gp A → storeP.Ok (evs A)) : (keeps P m
             · exact nofun
             · exact o
   case sends =>
-    intro G I O V x Y w V' _ h xk x16 _ _ s
+    intro G I O V x Y w V' _ h xk x16 _ _ _ s
     obtain ⟨e, gk, rd⟩ := me h
     cases e
     cases s with
@@ -276,7 +281,7 @@ theorem store_keeps (pg : ∀ {A}, Poss gp A → storeP.Ok (evs A)) : (keeps P m
     cases s with
     | known _ p => obtain ⟨s, s', a, b, c⟩ := nx (pg (gk ▸ p)); cases s <;> cases b
   case receives =>
-    intro p G G' w Y pk _ m h _
+    intro p G G' w Y pk _ m h _ _
     obtain ⟨e, gk, _⟩ := me h
     cases e
     unfold keeps at m; dsimp only at m
@@ -422,6 +427,27 @@ theorem other_keeps (T : ∀ {j}, cl j → Client (P j) (mode j)) (pm : ∀ {j A
     | starts_not _ _ _ p => exact did h p (fun h => nomatch h.1) nofun nofun
     | knocks _ _ _ p => exact did h p (fun h => nomatch h.1) nofun nofun
     | called _ _ _ p => exact did h p (fun h => nomatch h.1) nofun nofun
+    | admits _ _ p =>
+      intro e
+      obtain ⟨s, r, H⟩ := did h p (fun h => nomatch h.1) nofun nofun e
+      exact ⟨s, r, H.right, H.quiet, H.kept, H.owed, H.came, H.read⟩
+    | admits_not _ _ p => exact did h p (fun h => nomatch h.1) nofun nofun
+    | looks =>
+      intro e
+      obtain ⟨s, r, H⟩ := h e
+      exact ⟨s, r, H.right, H.quiet, H.kept, H.owed, H.came, H.read⟩
+    | @waits X n bx _ p =>
+      intro e
+      have e : cl X.k := e
+      obtain ⟨s, r, H⟩ := h e
+      obtain ⟨s0, s', a, b, _⟩ := nx (pm e (p 0 (by decide)))
+      cases Option.some.inj (a.symm.trans r)
+      have no : ∀ {k' w a}, mode X.k s ≠ .got k' w a := fun m => by cases ((T e).got m b).1
+      exact ⟨s, r, H.right, fun m => absurd m no, H.kept, H.owed, fun _ _ _ => nofun, fun m => absurd m no⟩
+    | @waited X w _ _ _ _ p =>
+      intro e
+      obtain ⟨s, r, H⟩ := did h p (fun h => nomatch h.1) nofun nofun e
+      exact ⟨s, r, H.right, H.quiet, H.kept, H.owed, fun _ _ _ => nofun, fun _ _ _ by' => absurd by' (by show ¬ (16 = k); omega)⟩
     | @opens X f bx hf p =>
       intro e
       have e : cl X.k := e
@@ -445,7 +471,7 @@ theorem other_keeps (T : ∀ {j}, cl j → Client (P j) (mode j)) (pm : ∀ {j A
       have := (ik (oth k k16)).1
       rw [← e1, (st e2).2] at this; cases this
   case sends =>
-    intro G I O V x Y w V' _ h xq _ iY bo s
+    intro G I O V x Y w V' _ h xq _ iY bo _ s
     rw [iv] at h
     by_cases xk : x = k
     · subst xk
@@ -474,7 +500,7 @@ theorem other_keeps (T : ∀ {j}, cl j → Client (P j) (mode j)) (pm : ∀ {j A
     | wild l => exact left l
     | known _ p => exact did h p (fun h => nomatch h.1) nofun nofun
   case receives =>
-    intro p G G' w Y pq _ m h bo
+    intro p G G' w Y pq _ m h bo _
     rw [iv] at h ⊢
     intro e
     obtain ⟨s, r, H⟩ := h e
@@ -844,29 +870,31 @@ theorem Tidy.writes {gp mp k c me : Nat} {C : Town} {X : Guest} {s : CSt} (F : C
 /-! ### It can write its whole text -/
 /-- what the store and `scribe` can do, in the pages 1 and 2 -/
 def both : Nat → List Call → Prop := fun k A => k = 1 ∧ storeP.Ok (evs A) ∨ k = 2 ∧ scribeP.Ok (evs A)
+/-- it waits for nothing, and takes messages from everybody -/
+def Free (X : Guest) : Prop := X.box = .shut ∧ X.only = 16
 /-- the store has the number 1 and waits for nothing yet, with the words `M`; `scribe` has the number 2 and is in the state `s` -/
 structure Now (C : Town) (M : Nat → Nat) (s : CSt) : Prop where
-  store : ∃ G, C 1 = some (.known G) ∧ G.k = 1 ∧ G.box = .shut ∧ St G (.idle M)
-  scribe : ∃ X, C 2 = some (.known X) ∧ X.k = 2 ∧ X.box = .shut ∧ scribeP.run (evs X.A) = some s
+  store : ∃ G, C 1 = some (.known G) ∧ G.k = 1 ∧ Free G ∧ St G (.idle M)
+  scribe : ∃ X, C 2 = some (.known X) ∧ X.k = 2 ∧ Free X ∧ scribeP.run (evs X.A) = some s
 section
 variable {kn : Nat → Bool} {C0 C : Town} {M : Nat → Nat} {O : List Nat} {me n i : Nat} {s : CSt}
 theorem run_more {σ : Type} {P : Proto σ} {A : List Call} {s s' : σ} {c : Call} (h : P.run (evs A) = some s) (n : P.next s (evOf c) = some s') : P.run (evs (A ++ [c])) = some s' := by
   rw [show evs (A ++ [c]) = evs A ++ [evOf c] from List.map_append]; exact Proto.more h n
 /-- a message `w` of `scribe` reaches the store, which asks who has sent it -/
 theorem Now.sends (h : Now C M s) (S : MSteps kn both C0 [] O C) {w : Nat} {s' : CSt} (lt : w < 2 ^ 32) (nx : scribeP.next s ("msg_send", [1, (w : Int)], 0) = some s') : ∃ C' G X, MSteps kn both C0 [] O C' ∧
-    C' 1 = some (.known G) ∧ G.k = 1 ∧ G.box = .shut ∧ St G (act M 2 w) ∧ C' 2 = some (.known X) ∧ X.k = 2 ∧ X.box = .shut ∧ scribeP.run (evs X.A) = some s' := by
+    C' 1 = some (.known G) ∧ G.k = 1 ∧ Free G ∧ St G (act M 2 w) ∧ C' 2 = some (.known X) ∧ X.k = 2 ∧ Free X ∧ scribeP.run (evs X.A) = some s' := by
   obtain ⟨⟨G, g1, g2, g3, g4⟩, X, x1, x2, x3, x4⟩ := h
   have r1 : ∀ m : Nat, storeP.run (evs (G.A ++ [⟨.take, 0, 0, m⟩])) = some (.got M m) := fun m => run_more g4 rfl
-  have s1 := S.snoc (.own (q := 1) g1 (.opens (f := .take) g3 (.inr rfl) fun m _ => .inl ⟨g2, _, r1 m⟩))
+  have s1 := S.snoc (.own (q := 1) g1 (.opens (f := .take) g3.1 (.inr rfl) fun m _ => .inl ⟨g2, _, r1 m⟩))
   have r2 : scribeP.run (evs (X.A ++ [⟨.send, 1, w, 0⟩])) = some s' := run_more x4 nx
-  have s2 := s1.snoc (.mail (q := 2) (x := 1) (w := w) ((set_ne (by decide)).trans x1) (by decide) set_same rfl (.known x3 lt (.inr ⟨x2, _, r2⟩)))
+  have s2 := s1.snoc (.mail (q := 2) (x := 1) (w := w) ((set_ne (by decide)).trans x1) (by decide) set_same rfl (.known x3.1 lt (.inr ⟨x2, _, r2⟩)) fun h => h.1 g3.2)
   have nn : w ≠ none_ := by have : none_ = 18446744073709551615 := rfl; omega
   have s3 := s2.snoc (.own (q := 1) set_same (.hears (w := w) rfl (.inr rfl) (by omega) nn (.inl ⟨g2, _, r1 _⟩)))
   rw [Nat.mod_eq_of_lt lt] at s3
   have r3 := run_more (c := ⟨.whom, 0, 0, 2⟩) (r1 w) rfl
   have s4 := s3.snoc (.own (q := 1) set_same (.asks rfl (.inl ⟨g2, _, r3⟩)))
   simp only [List.append_nil] at s4
-  exact ⟨_, _, _, s4, set_same, g2, rfl, r3, (set_ne (by decide)).trans ((set_ne (by decide)).trans ((set_ne (by decide)).trans set_same)), x2, rfl, r2⟩
+  exact ⟨_, _, _, s4, set_same, g2, ⟨rfl, g3.2⟩, r3, (set_ne (by decide)).trans ((set_ne (by decide)).trans ((set_ne (by decide)).trans set_same)), x2, ⟨rfl, x3.2⟩, r2⟩
 /-- a letter is put into the store -/
 theorem Now.puts (h : Now C M (.put me 1 n i)) (S : MSteps kn both C0 [] O C) (m16 : me < 16) (n3 : n < 3) (i10 : i < 10) :
     ∃ C', MSteps kn both C0 [] O C' ∧ Now C' (MIR.Calls.upd M (32 + i) (letter me n i)) (MIR.Store.puts me 1 n (i + 1)) := by
@@ -891,9 +919,9 @@ theorem Now.gets (h : Now C M (.get me 1 n i)) (S : MSteps kn both C0 [] O C) (i
   clear e
   generalize M (32 + i) = a at b4 l ⊢
   have r1 : ∀ m : Nat, scribeP.run (evs (X.A ++ [⟨.take, 0, 0, m⟩])) = some (.got me 1 n i m) := fun m => run_more c4 rfl
-  have s1 := S1.snoc (.own (q := 2) c1 (.opens (f := .take) c3 (.inr rfl) fun m _ => .inr ⟨c2, _, r1 m⟩))
+  have s1 := S1.snoc (.own (q := 2) c1 (.opens (f := .take) c3.1 (.inr rfl) fun m _ => .inr ⟨c2, _, r1 m⟩))
   have r2 : storeP.run (evs (G.A ++ [⟨.send, 2, a, 0⟩])) = some (.idle M) := run_more b4 (by show (if _ then some _ else none) = _; rw [if_pos ⟨rfl, rfl⟩]; rfl)
-  have s2 := s1.snoc (.mail (q := 1) (x := 2) (w := a) ((set_ne (by decide)).trans b1) (by decide) set_same rfl (.known b3 (by omega) (.inl ⟨b2, _, r2⟩)))
+  have s2 := s1.snoc (.mail (q := 1) (x := 2) (w := a) ((set_ne (by decide)).trans b1) (by decide) set_same rfl (.known b3.1 (by omega) (.inl ⟨b2, _, r2⟩)) fun h => h.1 c3.2)
   have nn : a ≠ none_ := by have : none_ = 18446744073709551615 := rfl; omega
   have s3 := s2.snoc (.own (q := 2) set_same (.hears (w := a) rfl (.inr rfl) (by omega) nn (.inr ⟨c2, _, r1 _⟩)))
   rw [Nat.mod_eq_of_lt (show a < 2 ^ 32 by omega)] at s3
@@ -903,13 +931,13 @@ theorem Now.gets (h : Now C M (.get me 1 n i)) (S : MSteps kn both C0 [] O C) (i
   have s5 := s4.snoc (.own (q := 2) set_same (.put (n := a) rfl (by omega) (.inr ⟨c2, _, r4⟩)))
   simp only [List.append_nil] at s5
   rw [Nat.mod_eq_of_lt l] at s5
-  exact ⟨_, s5, ⟨_, (set_ne (by decide)).trans ((set_ne (by decide)).trans ((set_ne (by decide)).trans ((set_ne (by decide)).trans set_same))), b2, rfl, r2⟩, _, set_same, c2, rfl, r4⟩
+  exact ⟨_, s5, ⟨_, (set_ne (by decide)).trans ((set_ne (by decide)).trans ((set_ne (by decide)).trans ((set_ne (by decide)).trans set_same))), b2, ⟨rfl, b3.2⟩, r2⟩, _, set_same, c2, ⟨rfl, c3.2⟩, r4⟩
 /-- the end of a line -/
 theorem Now.ends (h : Now C M (.get me 1 n 10)) (S : MSteps kn both C0 [] O C) : ∃ C', MSteps kn both C0 [] (O ++ [10]) C' ∧ Now C' M (.put me 1 (n + 1) 0) := by
   obtain ⟨⟨G, g1, g⟩, X, x1, x2, x3, x4⟩ := h
   have r := run_more (c := ⟨.put, 10, 0, 0⟩) x4 (show _ = some (CSt.put me 1 (n + 1) 0) from rfl)
-  have s := S.snoc (.own (q := 2) x1 (.put (n := 10) x3 (by decide) (.inr ⟨x2, _, r⟩)))
-  exact ⟨_, s, ⟨G, (set_ne (by decide)).trans g1, g⟩, _, set_same, x2, rfl, r⟩
+  have s := S.snoc (.own (q := 2) x1 (.put (n := 10) x3.1 (by decide) (.inr ⟨x2, _, r⟩)))
+  exact ⟨_, s, ⟨G, (set_ne (by decide)).trans g1, g⟩, _, set_same, x2, ⟨rfl, x3.2⟩, r⟩
 /-- a line -/
 theorem Now.line (h : Now C M (.put me 1 n 0)) (S : MSteps kn both C0 [] O C) (m16 : me < 16) (n3 : n < 3) : ∃ C' M', MSteps kn both C0 [] (O ++ (part me n 10 ++ [10])) C' ∧ Now C' M' (.put me 1 (n + 1) 0) := by
   have a : ∀ i, i ≤ 10 → ∃ C' M', MSteps kn both C0 [] O C' ∧ Now C' M' (MIR.Store.puts me 1 n i) ∧ ∀ j, j < i → M' (32 + j) = letter me n j := fun i => by
@@ -950,7 +978,7 @@ theorem store_can (kn : Nat → Bool) {me : Nat} (h : me < 16) : ∃ C X, MSteps
     show some (if (((257 + 16 * me) % 2 ^ 32 : Nat) : Int) < 16 then CSt.new else CSt.put (((257 + 16 * me) % 2 ^ 32 : Nat) / 16 % 16) (((257 + 16 * me) % 2 ^ 32 : Nat) % 16) 0 0) = _
     rw [if_neg (by omega), show (257 + 16 * me) % 2 ^ 32 / 16 % 16 = me by omega, show (257 + 16 * me) % 2 ^ 32 % 16 = 1 by omega]
   have s3 := s2.snoc (.own (q := 2) set_same (.hears (w := 257 + 16 * me) rfl (.inr rfl) (by omega) (by have : none_ = 18446744073709551615 := rfl; omega) (.inr ⟨rfl, .put me 1 0 0, show scribeP.run (evs ((((fresh 2 false).opens .take).gets 3 (257 + 16 * me)).A ++ [⟨.take, 0, 0, (257 + 16 * me) % 2 ^ 32⟩])) = _ from r⟩)))
-  obtain ⟨C0, s3, n0⟩ : ∃ C0, MSteps kn both three [] ((([] ++ []) ++ []) ++ []) C0 ∧ Now C0 (fun _ => 0) (.put me 1 0 0) := ⟨_, s3, ⟨⟨fresh 1 false, rfl, rfl, rfl, rfl⟩, _, set_same, rfl, rfl, r⟩⟩
+  obtain ⟨C0, s3, n0⟩ : ∃ C0, MSteps kn both three [] ((([] ++ []) ++ []) ++ []) C0 ∧ Now C0 (fun _ => 0) (.put me 1 0 0) := ⟨_, s3, ⟨⟨fresh 1 false, rfl, rfl, ⟨rfl, rfl⟩, rfl⟩, _, set_same, rfl, ⟨rfl, rfl⟩, r⟩⟩
   obtain ⟨C1, M1, a1, b1⟩ := n0.line s3 h (by decide)
   obtain ⟨C2, M2, a2, b2⟩ := b1.line a1 h (by decide)
   obtain ⟨C3, M3, a3, b3⟩ := b2.line a2 h (by decide)

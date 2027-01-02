@@ -5,6 +5,7 @@
    and those of GuestAmong.lean, the lock server and the client that ask the kernel who has sent a message, to guard_1_*.bin and guard_2_*.bin, for `solo.py guard`,
    and those of GuestStoreAmong.lean, the store and the program that uses it, to store_1_*.bin and store_2_*.bin, for `solo.py stored`,
    and that of GuestPorter.lean, the porter that answers everybody who knocks, to porter_*.bin, for `solo.py porter`,
+   and that of GuestDesk.lean, the desk that listens to one at a time, to desk_*.bin, for `solo.py desk`,
    and looks whether the program without optimizations, printed, is the one that the tests with external calls run (`compare_io.sh`).  (The other one is compiled a little differently there, with jumps instead of calls at the end of functions.)  From asm/, after `lake build GuestPipe GuestLocks GuestAmong GuestStoreAmong GuestPorter AsmPrint`: lake env lean --run testing/GuestMain.lean -/
 import AsmPrint
 import GuestPipe
@@ -12,6 +13,7 @@ import GuestLocks
 import GuestAmong
 import GuestStoreAmong
 import GuestPorter
+import GuestDesk
 open MIR.Cl CompCert4Lean
 def main : IO Unit := do
  for (opt, tp, l, st) in [(false, Guest.Tty.ttyAsm, Guest.Tty.text, Guest.Tty.stack), (true, Guest.Tty.Opt.ttyAsm, Guest.Tty.Opt.text, Guest.Tty.Opt.stack)] do
@@ -39,4 +41,7 @@ def main : IO Unit := do
   let l := (GuestPorter.prog_ opt 1).l
   IO.FS.writeBinFile s!"../testing/boot/porter_{opt}.bin" ⟨(l.map UInt8.ofNat).toArray⟩
   IO.println s!"porter, optimized: {opt}: {l.length} bytes, {if opt then GuestPorter.Opt.stack else GuestPorter.stack} bytes of stack"
+  let l := (GuestDesk.prog_ opt 1).l
+  IO.FS.writeBinFile s!"../testing/boot/desk_{opt}.bin" ⟨(l.map UInt8.ofNat).toArray⟩
+  IO.println s!"desk, optimized: {opt}: {l.length} bytes, {if opt then GuestDesk.Opt.stack else GuestDesk.stack} bytes of stack"
   IO.println s!"the filter: {(Guest.Pipe.filt opt).length} bytes, {if opt then Guest.Filter.Opt.stack else Guest.Filter.stack} bytes of stack"

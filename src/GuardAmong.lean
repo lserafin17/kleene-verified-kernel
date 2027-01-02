@@ -88,6 +88,11 @@ theorem guard_keeps (ne : gp ≠ mp) (pg : ∀ {A}, Poss gp A → guardP.Ok (evs
     | starts_not _ _ _ p => obtain ⟨s, s', a, b, c⟩ := ok p; cases s <;> cases b
     | knocks _ _ _ p => obtain ⟨s, s', a, b, c⟩ := ok p; cases s <;> cases b
     | called _ _ _ p => obtain ⟨s, s', a, b, c⟩ := ok p; cases s <;> cases b
+    | admits _ _ p => obtain ⟨s, s', a, b, c⟩ := ok p; cases s <;> cases b
+    | admits_not _ _ p => obtain ⟨s, s', a, b, c⟩ := ok p; cases s <;> cases b
+    | waits _ _ p => obtain ⟨s, s', a, b, c⟩ := ok (p 0 (by decide)); cases s <;> cases b
+    | waited _ _ _ _ p => obtain ⟨s, s', a, b, c⟩ := ok p; cases s <;> cases b
+    | looks => exact go gk fun _ _ h => h
     | @opens _ f bx hf p =>
       obtain ⟨s, s', a, b, _⟩ := ok (p 0 (by decide))
       rcases hf with rfl | rfl
@@ -133,7 +138,7 @@ theorem guard_keeps (ne : gp ≠ mp) (pg : ∀ {A}, Poss gp A → guardP.Ok (evs
       refine go (G' := G.did _) gk fun c lt ⟨⟨l', h⟩, n⟩ => ?_
       rcases h with h | ⟨m, h, n'⟩ <;> cases a.symm.trans h <;> cases b
   case sends =>
-    intro G I O V x Y w V' _ h xk x16 _ _ s
+    intro G I O V x Y w V' _ h xk x16 _ _ _ s
     obtain ⟨e, gk⟩ := me h
     cases e
     cases s with
@@ -164,7 +169,7 @@ theorem guard_keeps (ne : gp ≠ mp) (pg : ∀ {A}, Poss gp A → guardP.Ok (evs
     cases s with
     | known _ p => obtain ⟨s, s', a, b, c⟩ := nx (pg (gk ▸ p)); cases s <;> cases b
   case receives =>
-    intro p G G' w Y pk _ m h _
+    intro p G G' w Y pk _ m h _ _
     obtain ⟨e, gk⟩ := me h
     cases e
     unfold lock at m; dsimp only at m
@@ -228,6 +233,11 @@ theorem other_keeps (k16 : k < 16) {q : Nat} (q16 : q < 16) (qk : q ≠ k) (pm :
     | starts_not _ _ _ p => exact h.did pm p fun s s' _ b _ => by cases s <;> cases b
     | knocks _ _ _ p => exact h.did pm p fun s s' _ b _ => by cases s <;> cases b
     | called _ _ _ p => exact h.did pm p fun s s' _ b _ => by cases s <;> cases b
+    | admits _ _ p => exact h.did pm p fun s s' _ b _ => by cases s <;> cases b
+    | admits_not _ _ p => exact h.did pm p fun s s' _ b _ => by cases s <;> cases b
+    | looks => exact h
+    | waits _ _ p => intro e; obtain ⟨s, s', _, b, _⟩ := nx (pm (e ▸ p 0 (by decide))); cases s <;> cases b
+    | waited _ _ _ _ p => intro e; obtain ⟨s, s', _, b, _⟩ := nx (pm (e ▸ p)); cases s <;> cases b
     | @put X n _ _ p =>
       refine h.did pm p fun s s' _ b n' => ?_
       cases s with
@@ -318,7 +328,7 @@ theorem other_keeps (k16 : k < 16) {q : Nat} (q16 : q < 16) (qk : q ≠ k) (pm :
         · cases h
       | _ => cases b
   case sends =>
-    intro G I O V x Y w V' _ h _ _ iY bo s
+    intro G I O V x Y w V' _ h _ _ iY bo _ s
     rw [iv] at h
     have after : ∀ {G' : Guest}, Fine mp k G' q V' := fun {G'} => by
       cases s with
@@ -346,7 +356,7 @@ theorem other_keeps (k16 : k < 16) {q : Nat} (q16 : q < 16) (qk : q ≠ k) (pm :
       | wild l => exact left l
       | known _ p => exact h.did pm p fun s s' _ b _ => by cases s <;> cases b
   case receives =>
-    intro p G G' w Y pq _ m h bo
+    intro p G G' w Y pq _ m h bo _
     rw [iv] at h ⊢
     intro e s r n
     unfold lock at m; dsimp only at m

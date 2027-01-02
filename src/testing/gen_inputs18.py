@@ -99,4 +99,14 @@ for _ in range(400):
         w = random.choice([1 << random.randint(0, 15), random.randint(1, 65535), 65535, random.choice([0, 65536, val('u32')])])
         t += [w] + [random.choice([0, 0, 0, 4, val('u32')]) for i in range(16) if w >> i & 1]
     out('porter', 0, t if random.random() < .7 else t[:random.randint(0, len(t))])
+for _ in range(600):
+    t = []
+    for _ in range(random.randint(0, 8)):                # who has knocked; whether he is still there; what the kernel says to the answer; and what he says, if anything
+        w = random.choice([1 << random.randint(0, 15), random.randint(1, 65535), 65535, random.choice([0, 65536, val('u32')])])
+        t += [w]
+        for i in range(16):
+            if w >> i & 1:
+                a = random.choice([0, 0, 0, 0, 4, val('u32')]); t.append(a)
+                if a == 0: t += [random.choice([0, 0, 0, 4, val('u32')]), random.choice([random.randint(0, 255)] * 4 + [255, 256, 2**32 - 1, val('u32')])]
+    out('desk', 0, t if random.random() < .7 else t[:random.randint(0, len(t))])
 open('inputs18.txt', 'w').write('\n'.join(L) + '\n')

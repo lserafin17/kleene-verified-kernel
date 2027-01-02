@@ -587,6 +587,8 @@ theorem Fits.step (Y : Ready K p) (Ro : Roomy S0) (ng : NoGet K p) (F : Fits K p
       | whom => exact absurd (Y.plain (f := .whom) B.k b1) (by decide)
       | knock => exact absurd (Y.plain (f := .knock) B.k b1) (by decide)
       | hear => exact absurd (Y.plain (f := .hear) B.k b1) (by decide)
+      | only => exact absurd (Y.plain (f := .only) B.k b1) (by decide)
+      | wait => exact absurd (Y.plain (f := .wait) B.k b1) (by decide)
 /-! ### Every process gets to a call by its own instructions -/
 /-- the way from a place to the next call, while it waits -/
 theorem Hears.toward (Y : Ready K p) (Ro : Roomy S0) {v : View} {i j w_ : Nat} (B : Body K p q0 q ⟨v, i, j, w_⟩ X) (Hr : Hears p S0 ⟨v, i, j, w_⟩ X) (wo : word v.st.mem = none_ ∨ word v.st.mem < 2 ^ 32) (h : Place v) : Toward ⟨v, i, j, w_⟩ := by
@@ -726,6 +728,8 @@ theorem _root_.Many.Fair.crew {D L : Nat} {m : Nat → Moment} {run : Nat → Na
           | whom => exact absurd (Y.plain (f := .whom) B.k b1) (by decide)
           | knock => exact absurd (Y.plain (f := .knock) B.k b1) (by decide)
           | hear => exact absurd (Y.plain (f := .hear) B.k b1) (by decide)
+          | only => exact absurd (Y.plain (f := .only) B.k b1) (by decide)
+          | wait => exact absurd (Y.plain (f := .wait) B.k b1) (by decide)
           | _ => exact (no h.2.1 (by decide)).elim
       · have D := Y.dressed B.k
         have no : ∀ {v : Word}, T.v.st.g 0 = v → v ≠ 10 → False := fun h n => n (h.symm.trans g10)
@@ -744,6 +748,8 @@ theorem _root_.Many.Fair.crew {D L : Nat} {m : Nat → Moment} {run : Nat → Na
           | whom => exact absurd (Y.plain (f := .whom) B.k b1) (by decide)
           | knock => exact absurd (Y.plain (f := .knock) B.k b1) (by decide)
           | hear => exact absurd (Y.plain (f := .hear) B.k b1) (by decide)
+          | only => exact absurd (Y.plain (f := .only) B.k b1) (by decide)
+          | wait => exact absurd (Y.plain (f := .wait) B.k b1) (by decide)
           | _ => exact (no h.2.1 (by decide)).elim
     · rintro i j ⟨s, a, k⟩ _ _ _ c
       obtain ⟨o, C', n', g, f⟩ := Seen.step Y Ro ng a c
