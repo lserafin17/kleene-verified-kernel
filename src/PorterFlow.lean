@@ -135,13 +135,22 @@ theorem rank_most {s : PSt} {b x n : Nat} (sm : s.Small) (x16 : x < 16) (ln : n 
 /-! ## What the protocol says about its calls -/
 section
 variable {kn : Nat → Bool} {p : Nat → Prog} {pp : Nat} {P : Prog}
-/-- **It calls only these three functions** -/
-theorem only_three (H : Able P.l P.rd P.wr P.B) (ok : ∀ {A}, (∃ z, P.B A z) → porterP.Ok (evs A)) : Bellboy P := fun {A z f} b => by
+/-- **It calls only three functions**: it writes, it knocks, and it asks who has knocked -/
+theorem only_three (H : Able P.l P.rd P.wr P.B) (ok : ∀ {A}, (∃ z, P.B A z) → porterP.Ok (evs A)) {A : List Call} {z : Machine.St} {f : Fn} (b : P.B A (z, W (Fn.adr f))) : f = .put ∨ f = .knock ∨ f = .hear := by
   obtain ⟨_, r'⟩ := Many.Library.returns z (W 0)
   have h := ok ⟨_, H.call f b (Fn.zero f) r'⟩
   obtain ⟨s0, a⟩ := ok ⟨_, b⟩
   obtain ⟨s', n, _⟩ := nx a h
   cases f <;> first | exact .inl rfl | exact .inr (.inl rfl) | exact .inr (.inr rfl) | (exfalso; cases s0 <;> cases n)
+theorem only_clerk (H : Able P.l P.rd P.wr P.B) (ok : ∀ {A}, (∃ z, P.B A z) → porterP.Ok (evs A)) : Clerk P := fun b => by rcases only_three H ok b with rfl | rfl | rfl <;> rfl
+/-- its window is always closed -/
+theorem always_shut {S0 : Solo.View} {T : Task} {X : Guest} {u nt : Prop} {h b n : Nat} (Y : Stock kn p) (ok : ∀ {A}, Poss p pp A → porterP.Ok (evs A)) (V : Ward kn p S0 T X u nt h b n) (k : X.k = pp) : X.box = .shut := by
+  subst k
+  refine (V.waiting Y).resolve_right fun ⟨_, _, h⟩ => ?_
+  obtain ⟨_, h⟩ := ok (h 0 (by decide))
+  rw [show evs (X.A ++ [⟨.wait, X.n, 0, 0⟩]) = evs X.A ++ [evOf ⟨.wait, X.n, 0, 0⟩] from List.map_append] at h
+  obtain ⟨s0, _, n⟩ := Proto.less h
+  cases s0 <;> cases n
 /-- it is inside of `knocks` only when it has to ask -/
 theorem at_hear (H : Able P.l P.rd P.wr P.B) (ok : ∀ {A}, (∃ z, P.B A z) → porterP.Ok (evs A)) {A : List Call} {s : PSt} (r : porterP.run (evs A) = some s) (b : ∃ z, P.B A (z, W Fn.hear.adr)) : s = .ask := by
   obtain ⟨z, b⟩ := b
@@ -155,13 +164,9 @@ theorem at_hear (H : Able P.l P.rd P.wr P.B) (ok : ∀ {A}, (∃ z, P.B A z) →
 theorem at_tended {S0 : Solo.View} {q n : Nat} {a : Sight} {C : Town} {X : Guest} (ok : ∀ {A}, Poss p pp A → porterP.Ok (evs A)) (H : Tended kn p S0 q a C X n) (k : X.k = pp) : ∃ s, At pp C q s := by
   subst k
   obtain ⟨T, _, V⟩ := H.ward
-  have of : Poss p X.k X.A → ∃ s, At X.k C q s := fun h => by obtain ⟨s, r⟩ := ok h; exact ⟨s, X, H.here, rfl, r⟩
-  have none_ : X.A = [] → ∃ s, At X.k C q s := fun h => ⟨.line, X, H.here, rfl, by rw [h]; rfl⟩
-  cases V.vigil with
-  | mail a => exact none_ a
-  | data a => exact none_ a
-  | run _ w => exact of (Many.Library.has_state (w.imp fun _ h => .here h.1))
-  | doze _ w => exact of (Many.Library.has_state (w.imp fun _ h => .here h.1))
+  rcases V.poss with h | h
+  · exact ⟨.line, X, H.here, rfl, by rw [h]; rfl⟩
+  · obtain ⟨s, r⟩ := ok h; exact ⟨s, X, H.here, rfl, r⟩
 
 /-! ## The porter answers -/
 variable {S0 : Solo.View} {q K L c : Nat} {s : Nat → Sight} {run : Nat → Nat → Prop} {w : Nat → Deed} {t : Nat → Nat} {C0 : Town} {B0 : Notes}
@@ -171,7 +176,7 @@ def Near_ (kn : Nat → Bool) (p : Nat → Prog) (pp : Nat) (S0 : Solo.View) (C0
 /-- at the moment `i`: steps of anybody lead there from `C0`, and in one of them the porter `q` has answered `c` -/
 def Done (kn : Nat → Bool) (p : Nat → Prog) (pp : Nat) (S0 : Solo.View) (C0 : Town) (B0 : Notes) (q c : Nat) (s : Nat → Sight) (i : Nat) : Prop :=
   ∃ I O C X n, NSteps kn (Poss p) C0 B0 I O C (s i).who ∧ Tended kn p S0 q (s i) C X n ∧ X.k = pp ∧ Answered kn (Poss p) pp C0 B0 q c C (s i).who
-variable (Y : Stock kn p) (ro : ∀ a, S0.wr a = false) (only : ∀ {k}, kn k = true → Bellboy (p k)) (ok : ∀ {A}, Poss p pp A → porterP.Ok (evs A))
+variable (Y : Stock kn p) (ro : ∀ a, S0.wr a = false) (only : ∀ {k}, kn k = true → Clerk (p k)) (ok : ∀ {A}, Poss p pp A → porterP.Ok (evs A))
 include Y ro only ok
 /-- **The porter is always on its way to a call that brings the answer nearer** -/
 theorem porter_course (c16 : c < 16) (k : Nat) : Course L s run w t q (Near_ kn p pp S0 C0 B0 q c s (k + 1)) fun j => Done kn p pp S0 C0 B0 q c s j ∨ Near_ kn p pp S0 C0 B0 q c s k j where
@@ -185,17 +190,20 @@ theorem porter_course (c16 : c < 16) (k : Nat) : Course L s run w t q (Near_ kn 
       rcases rk with ⟨o, _⟩ | ⟨o, _⟩
       · rcases h with rfl | rfl <;> exact o.elim
       · exact fun e => by rw [e, Nat.zero_testBit] at o; cases o
-    refine ⟨V.awake.resolve_right fun ⟨z, h⟩ => bit (.inr (at_hear A ok r h)) z, T, t, V.shut, V.good.known Y, Tw, fun cs => ⟨(cl cs).1, fun g10 => ?_⟩⟩
+    refine ⟨V.awake.resolve_right fun ⟨z, h⟩ => bit (.inr (at_hear A ok r h)) z, T, t, V.good.known Y, Tw, fun cs => ⟨(cl cs).1, fun g10 => ?_⟩⟩
     obtain ⟨n1, nn⟩ := (cl cs).2 g10
     refine nn (bit ?_)
-    rcases V.lag.2 (by omega) with h | ⟨_, h⟩
+    rcases (V.lag.2 (by omega)).2 with h | ⟨_, h⟩
     · rw [h] at r; cases r; exact .inl rfl
     · exact .inr (at_hear A ok r h)
   other := by
     rintro i j x d ⟨I, O, C, X, n, st, g, H, k, r, rk⟩ _ ne _ sh
-    obtain ⟨I', O', C', g', H'⟩ := H.other Y ro sh ne
+    obtain ⟨I', O', C', X', g', H', hx⟩ := H.other Y ro sh ne
+    obtain ⟨_, _, V⟩ := H.ward
+    have e : X' = X := hx.resolve_right fun h => by rw [always_shut Y ok V k] at h; cases h.1
+    subst e
     obtain ⟨_, s', _⟩ := sh.acts
-    exact ⟨_, _, C', X, n, st, g.trans g', H', k, r, rk.imp id fun ⟨a, b⟩ => ⟨s'.keeps ne a, b⟩⟩
+    exact ⟨_, _, C', _, n, st, g.trans g', H', k, r, rk.imp id fun ⟨a, b⟩ => ⟨s'.keeps ne a, b⟩⟩
   own := by
     rintro i j ⟨I, O, C, X, n, st, g, H, k, r, rk⟩ _ _ nc sh
     obtain ⟨e, H'⟩ := H.own Y ro sh nc
@@ -206,11 +214,12 @@ theorem porter_course (c16 : c < 16) (k : Nat) : Course L s run w t q (Near_ kn 
     obtain ⟨T, t, V⟩ := H.ward
     have A := Y.able V.k
     have gg := g.snoc g'
-    rcases h with ⟨rfl, e, rfl⟩ | ⟨rfl, z, h⟩ | ⟨rfl, rfl, e, ea, h⟩
+    have bx := always_shut Y ok V rfl
+    rcases h with ⟨rfl, _, e, rfl⟩ | ⟨rfl, _, z, h⟩ | ⟨_, _, _, _, _, h⟩ | ⟨_, _, h, _⟩ | @⟨e, rfl, rfl, ea, _, _, h, _, _, po⟩
     · refine .inr ⟨_, _, C', X', n', st, gg, H', rfl, r, ?_⟩
       rcases rk with ⟨o, _⟩ | ⟨o, l⟩
       · exfalso
-        rcases V.lag.2 (by omega) with h | ⟨_, h⟩
+        rcases (V.lag.2 (by omega)).2 with h | ⟨_, h⟩
         · rw [h] at r; cases r; exact o
         · rw [at_hear A ok r h] at o; exact o
       · exact .inr ⟨by rw [e]; exact o, by omega⟩
@@ -219,14 +228,15 @@ theorem porter_course (c16 : c < 16) (k : Nat) : Course L s run w t q (Near_ kn 
       rcases rk with ⟨o, _⟩ | ⟨o, _⟩
       · exact o
       · rw [z, Nat.zero_testBit] at o; cases o
+    · -- it never waits for a message
+      exfalso
+      obtain ⟨_, h⟩ := ok (h 0 (by decide))
+      obtain ⟨_, n, _⟩ := nx r ⟨_, h⟩
+      cases st <;> cases n
+    · exact absurd bx h
     · obtain ⟨T', t', V'⟩ := H'.ward
       -- the call is one that the protocol allows
-      have po : porterP.Ok (evs (X.A ++ [e])) := by
-        obtain ⟨Y', y', _, hh⟩ := g'.1.grows H.here |>.resolve_right fun h => by have h' := H'.here; rw [h.1] at h'; cases h'
-        cases H'.here.symm.trans y'
-        rcases hh with hh | ⟨e', hh, po⟩
-        · have := congrArg List.length (hh.symm.trans ea); simp at this
-        · rw [← ea, hh]; exact ok po
+      have po : porterP.Ok (evs (X.A ++ [e])) := by rw [← ea]; exact ok po
       obtain ⟨st', nxt, r'⟩ := nx r po
       have sm := porter_small r
       by_cases hr : e.fn = .hear
@@ -290,7 +300,7 @@ theorem answers_soon (F : Watched q K L s run w t) {i n : Nat} {C : Town} {X : G
       | say w c' => have h : 2 * (c - c') ≤ 0 := h; have := o.1; omega
       | _ => exact o
     · omega
-  · rcases lag.2 h with h | ⟨_, h⟩
+  · rcases (lag.2 h).2 with h | ⟨_, h⟩
     · rw [h] at r; cases r; exact .inl rfl
     · exact .inr (at_hear A ok r h)
 end

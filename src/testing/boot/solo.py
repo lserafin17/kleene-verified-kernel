@@ -21,6 +21,7 @@ python3 solo.py prompt [RUNS]   the same programs, in QEMU's log: from each knoc
 python3 solo.py believing [RUNS]   the same attacks on the lock server and the clients of `locks`, which believe what a message says: most of these runs must go wrong
 python3 solo.py stored [RUNS]   the store and its user of asm/GuestStoreAmong.lean (the same `lake env lean --run testing/GuestMain.lean` first) among programs that attack both: as `Stored` in asm/KernelStore.lean says, what each client writes must be the beginning of its text, though it gets every letter from the store.  QEMU's log shows who writes.  That they get on isn't proved, and it says how many texts are finished
 python3 solo.py strangers [RUNS]   the second program of Relay.lean among programs that do what they like (random bytes, forbidden instructions and accesses, calls with odd arguments): as `Unharmed` in asm/KernelOpen.lean says, nobody can harm it, and what its friend sends to it comes out, and nothing else
+python3 solo.py called [RUNS]   the same programs, in QEMU's log: from each knock at the desk until its window is open for who has knocked, `user` may be entered at most as often, and the desk may call the kernel at most as often, as `Summons` in asm/KernelCalls.lean says; and who is called in must have the turns that it says.  In some of the runs the callers pause, so that the desk sleeps, or that they are given up, or ten others knock all the time and say nothing
 """
 import os, random, re, socket, struct, subprocess, sys, time
 import programs, run
@@ -644,20 +645,26 @@ def entries(l):
         if k < len(l) and l[k] != 10: return None
         k += 1
     return ls
-def desk(n, change=None):
-    """a server that listens to one at a time, among programs that send to it all the time; `change`: something to do to its page first"""
+def office(i, change=None, caller=None, other=None):
+    """the desk in page 1, callers, and programs that send to it all the time, and a kernel with them; `change`: something to do to the desk's page first.  Gives the two flags for optimizations, the divisor of the timer, a random generator, the number of callers, which others there are, and how many of these may be called in, too.  `caller`, `other`: what the callers are, and what all others are, if not as in `desk`"""
     bs = [bytes(int(x) for x in re.search(r"def " + x + r" : List Nat := \[(.*?)\]", open("../../Library.lean").read(), re.S)[1].replace("\n", "").split(",")) for x in ("head", "tail")]
     whole = bs[0].ljust(3584, b"\0") + bs[1]; assert programs.assemble(LIBRARY)[:len(whole)] == whole
-    bad = total = slow = 0; page = lambda src: programs.assemble(src + "\n").ljust(4096, b"\0")[:4096]
+    page = lambda src: programs.assemble(src + "\n").ljust(4096, b"\0")[:4096]
+    o, opt = ("false", "true")[i & 1], ("false", "true")[i >> 1 & 1]; rng = random.Random(12000 + i); div = [40, 2000, 100, 11932, 60][i % 5]
+    p = bytearray(open(f"desk_{o}.bin", "rb").read())
+    if change: change(p)
+    callers, many = rng.randrange(1, 6), rng.choice([0, 1, 3, 6, 8]) if i % 8 else 3
+    kinds = attacks(rng, False) + [PUSHES % (rng.choice([7, 2 ** 32 + 65, 2 ** 64 - 1]), rng.choice([1, 30])) for _ in range(4)] + [FLOOD % (rng.randrange(256), 1, 255, "") for _ in range(4)]
+    chosen = [rng.choice([0, 2, len(kinds) - 1, len(kinds) - 5]) if k == 0 else rng.randrange(len(kinds)) for k in range(many)]
+    if other: kinds = [other]; many = 9; chosen = [0] * many
+    noisy = sum("$12, %eax" in kinds[c] for c in chosen)            # so many others may be called in, too.  (Which numbers they have isn't known: some of the others are over at once, and their numbers are used again)
+    build(page(LOBBY % (callers + many)) + bytes(p).ljust(4096, b"\0") + b"".join(page((caller or VISITOR) % (64 + 32 * k, 200)) for k in range(callers)) + b"".join(page(kinds[c]) for c in chosen) + bytes(4096 * (14 - callers - many)), div, opt)
+    return o, opt, div, rng, callers, chosen, noisy
+def desk(n, change=None):
+    """a server that listens to one at a time, among programs that send to it all the time; `change`: something to do to its page first"""
+    bad = total = slow = 0
     for i in range(4 * n):
-        o, opt = ("false", "true")[i & 1], ("false", "true")[i >> 1 & 1]; rng = random.Random(12000 + i); div = [40, 2000, 100, 11932, 60][i % 5]
-        p = bytearray(open(f"desk_{o}.bin", "rb").read())
-        if change: change(p)
-        callers, many = rng.randrange(1, 6), rng.choice([0, 1, 3, 6, 8]) if i % 8 else 3
-        kinds = attacks(rng, False) + [PUSHES % (rng.choice([7, 2 ** 32 + 65, 2 ** 64 - 1]), rng.choice([1, 30])) for _ in range(4)] + [FLOOD % (rng.randrange(256), 1, 255, "") for _ in range(4)]
-        chosen = [rng.choice([0, 2, len(kinds) - 1, len(kinds) - 5]) if k == 0 else rng.randrange(len(kinds)) for k in range(many)]
-        noisy = sum("$12, %eax" in kinds[c] for c in chosen)            # so many others may be called in, too.  (Which numbers they have isn't known: some of the others are over at once, and their numbers are used again)
-        build(page(LOBBY % (callers + many)) + bytes(p).ljust(4096, b"\0") + b"".join(page(VISITOR % (64 + 32 * k, 200)) for k in range(callers)) + b"".join(page(kinds[c]) for c in chosen) + bytes(4096 * (14 - callers - many)), div, opt)
+        o, opt, div, rng, callers, chosen, noisy = office(i, change)
         q = Q(); t = start = time.time(); want = rng.choice([1000, 4000])                  # it gives up when nothing has come for 20 seconds, or after a minute
         try:
             q.line.setblocking(True); q.line.settimeout(0.05)
@@ -710,6 +717,61 @@ def prompt(n, change=None):
         print("prompt, porter optimized:", o, "kernel optimized:", opt, "timer", div, callers, "callers, others:", *chosen, ";", knocks, "knocks,", answers, "answers,", entries, "entries; at most", most, "interrupts between two calls of the porter,", gap, "entries until an answer (%.3f of the bound)," % (gap / bound), long, "of 65 calls; it asked to sleep", naps, "times,", near, "of them when somebody waited:",
               "ok" if ok else "TOO LATE" if late else "NO ANSWERS" if few else "WRONG", flush=True)
     print(f"{4 * n} runs, {bad} wrong, {total} answers"); return bad
+# as VISITOR, with a pause before each knock, each time another one, so that the desk sleeps now and then
+LATER = VISITOR.replace("1: mov $1, %%edi", "1: add $0x5bd1e995, %%r14d\nmov %%r14, %%rcx\nand $0xffffff, %%ecx\n6: dec %%rcx\njg 6b\nmov $1, %%edi")
+# ... and with a pause after it has been called in: sometimes it is given up
+SLOW = VISITOR.replace("3: mov", "3: add $0x5bd1e995, %%r14d\nmov %%r14, %%rcx\nand $0x7fffff, %%ecx\n6: dec %%rcx\njg 6b\nmov")
+SILENT = "1: mov $1, %edi\nmov $12, %eax\nint $128\njmp 1b"                 # knocks all the time, and never says anything
+def called(n, change=None):
+    """the desk calls in everybody in time.  In QEMU's log, as in `prompt`: from each knock of a caller at the desk until the desk has said that only he may use its window, has knocked back, and opens the window, `user` is entered at most 34800 (K + 1) times,
+    and the desk calls the kernel at most 2175 times, if devices interrupt it at most K times between two calls: `Summons` in asm/KernelCalls.lean.  A knock that comes after the desk has asked who has knocked counts from then on for the next time.
+    And who is called in has time (`HasTime`): the desk closes the window only when a message has come, whose sender's letter it writes next, or the caller has had 64 turns"""
+    bad = total = gone = 0; f = lambda x, l: int(re.search(r"\b" + x + r" *=(\w+)", l)[1], 16)
+    for i in range(4 * n):
+        o, opt, div, rng, callers, chosen, noisy = office(i, change, (VISITOR, LATER, VISITOR, SLOW)[(i + i // 4) % 4], SILENT if (i + i // 4) % 4 == 2 else None)          # all four with all flags
+        t = time.time(); q = run.Q(["-d", "int,exec,cpu,nochain", "-D", "turns.log", "-dfilter", "0x%x+1" % (run.sym("ustub_48") + V)])
+        while time.time() - t < 40 and os.path.getsize("serial.out") < 1000 and os.path.getsize("turns.log") < 3 * 10 ** 8: time.sleep(0.02)
+        q.cmd("stop"); roots = struct.unpack("<16Q", q.mem(run.FRAMES - 32 + 8 * 131076, 128)); q.close()
+        who = {(w + 4095) * 4096: c for c, w in enumerate(roots) if w}; mine = range(2, 2 + callers)
+        entries = calls = k = most = gap = long = 0; got = False; told = {}; new = {}          # who waits, with the entries and the calls of the desk when it knocked: those of whom the desk has been told, and the others
+        named = back = win = check = None; opened = knocks = odd = naps = near = given = early = deaf = 0; fewest = 10 ** 9          # win: for whom the window is open, his turns since, and whether he has sent something
+        for b in re.split(r"(?m)^(?=Trace |\s*\d+: v=)", open("turns.log", errors="replace").read())[:-1]:
+            m = re.match(r"\s*\d+: v=(\w+) e=\w+ i=(\d) cpl=(\d)", b)
+            if not re.search(r"CR3=\w+ CR4=\w+", b): continue
+            if b.startswith("Trace"):
+                if not got: entries += 1
+                got = True; continue
+            if not m or m[3] == "0": continue
+            got = False; c = who.get(f("CR3", b)); call = m[2] == "1" and int(m[1], 16) == 128
+            if win and c == win[0]: win[1] += 1; win[2] |= call and f("RAX", b) == 3 and f("RDI", b) == 1
+            if call:
+                a, to = f("RAX", b), f("RDI", b)
+                if c == 1:
+                    calls += 1; k = 0; naps += a == 10; near += a == 10 and bool(told or new)
+                    if a == 7 and check is not None: deaf += (to & 255) != 97 + check; check = None          # he has sent something in time, and wasn't heard
+                    if a == 2 and f("RSI", b) == 0 and win:
+                        if win[0] in mine and win[2]: check = win[0]
+                        if win[0] in mine and not win[2]: given += 1; fewest = min(fewest, win[1]); early += win[1] < 64
+                        win = None
+                    if a == 13:
+                        for x, e in new.items(): told.setdefault(x, e)
+                        new = {}
+                    if a == 14: named, back = to, None
+                    if a == 12: back = to
+                    if a == 2 and f("RSI", b) == 1:
+                        odd += named is None or back != named             # the window is open, and not for somebody who has been called in
+                        if named in told: e0, c0 = told.pop(named); gap = max(gap, entries - e0); long = max(long, calls - c0); opened += 1
+                        else: odd += named in mine                        # called in, and hasn't knocked
+                        win = [named, 0, False]
+                elif a == 12 and to == 1 and c in mine: knocks += 1; new.setdefault(c, (entries, calls))
+            elif c == 1: k += 1; most = max(most, k)
+        for e0, c0 in [*told.values(), *new.values()]: gap = max(gap, entries - e0); long = max(long, calls - c0)          # those that still wait at the end
+        ls = globals()["entries"](open("serial.out", "rb").read()); words = sum(len([1 for d, _ in l if d in mine]) for l in ls or [])
+        bound = 34800 * (most + 1) + 1; late = gap > bound or long > 2175; few = not opened; odd += early + deaf; gone += given
+        ok = who.get((roots[1] + 4095) * 4096) == 1 and ls is not None and not late and not odd and not few; bad += not ok; total += opened
+        print("called, desk optimized:", o, "kernel optimized:", opt, "timer", div, callers, "callers, others:", *chosen, ";", knocks, "knocks,", opened, "times the window was open for a caller,", words, "words of them,", entries, "entries; at most", most, "interrupts between two calls of the desk,", gap, "entries until the window is open (%.3f of the bound)," % (gap / bound), long, "of 2175 calls; it asked to sleep", naps, "times,", near, "of them when somebody waited;", given, "callers given up", f"after {fewest} turns or more" if given else "", early, "too early,", deaf, "not heard:",
+              "ok" if ok else "TOO LATE" if late else "NOBODY" if few else "WRONG", flush=True)
+    print(f"{4 * n} runs, {bad} wrong, {total} times called in, {gone} given up"); return bad
 def served(n, change=None):
     """the lock server and its clients get on.  In QEMU's log: each entry of `user`, each interrupt and call of a program, with its CR3, and the answer to each message"""
     bad = total = 0; f = lambda x, l: int(re.search(r"\b" + x + r" *=(\w+)", l)[1], 16); sent = 0x400000 + 3745
@@ -1231,4 +1293,4 @@ def strangers(n):
 if __name__ == "__main__":
     k = int(sys.argv[2]) if len(sys.argv) > 2 else 5
     ttytrace = lambda k: trace(k, lambda rng, i: open(f"tty_{['true', 'false'][i // 2 % 2]}.bin", "rb").read(), lambda rng: lines(rng, 400)[:400])
-    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "pipe": pipe, "ttytrace": ttytrace, "turns": turns, "heard": heard, "crowd": crowd, "flow": flow, "keys": keys, "locks": locks, "served": served, "guard": guard, "stored": stored, "believing": lambda n: guard(n, True) == 0, "strangers": strangers, "porter": porter, "desk": desk, "prompt": prompt}[sys.argv[1]](k) > 0)
+    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "pipe": pipe, "ttytrace": ttytrace, "turns": turns, "heard": heard, "crowd": crowd, "flow": flow, "keys": keys, "locks": locks, "served": served, "guard": guard, "stored": stored, "believing": lambda n: guard(n, True) == 0, "strangers": strangers, "porter": porter, "desk": desk, "called": called, "prompt": prompt}[sys.argv[1]](k) > 0)

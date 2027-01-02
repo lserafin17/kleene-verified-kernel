@@ -7,10 +7,10 @@
 
     Part 1  one moment in bytes (`sightAt`), and what an interrupt (`Begun.stirs`) or a step of a program by itself (`Begun.stirs_goes`) does to the others
     Part 2  every step of every program is a `Shift` (`Begun.shift`), and what each of them keeps is always true (`Begun.holds_any`)
-    Part 3  the theorem (`Cared`, `Begun.watched`)
+    Part 3  the theorem (`Cared`, `Begun.watched`); and when a process has called the kernel, everybody else who is awake has his turn before it has one again (`Begun.sharing`)
     Part 4  there are such runs (`Begun.lives_ward`)
 
-  Main theorems: Begun.shift, Begun.watched, Begun.lives_ward.
+  Main theorems: Begun.shift, Begun.watched, Begun.sharing, Begun.lives_ward.
   This file depends on code under INRIA's non-commercial license (see ../README.md).
 -/
 import Fairness
@@ -198,6 +198,22 @@ theorem Begun.device_who (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) {
 theorem Begun.unknown (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (big : n < 2 ^ 64) (h : t.x.p.prog.isSome) (w : Who u t.x.p q) (nk : ¬ (look (tables t.x.p) t.x.p).Known) {P : Prop} : ∀ T, (sightAt u t.x.p).net q = some T → T.v.Known → P := fun T e k => by
   have e : netAt u t.x.p q = some T := e
   rw [(Bg.runs_as R big h w).2] at e; cases e; exact absurd k nk
+/-- **who names a process that is there** isn't refused: the answer of system call 14 is 0 -/
+theorem Begun.names_there (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (I : Interrupted u t (.int 128) t1) (w : Who u t.x.p q) (low : t.x.p.ip.toNat < 2 ^ 47) (Q : Passes u Quiet t1 n' k' t') (big : n + n' < 2 ^ 64) (h' : t'.x.p.prog.isSome)
+    (g : t.x.p.st.g 0 = 14) (to : Present u t.x.p (t.x.p.st.g 5).toNat) : ∃ T', netAt u t'.x.p q = some T' ∧ T'.v.st.g 0 = 0 := by
+  obtain ⟨m, m', o, Sh, Sh', Rc, nz, ⟨r1, T, st⟩, _⟩ := Bg.once_ R I Q big h'
+  have r := (Sh.runs q).1 w
+  have r0 : m.r 0 = 14 := by rw [← show (t.x.p.st.g 0).toNat = m.r 0 from Sh.reg rax, g]; rfl
+  have r5 : (t.x.p.st.g 5).toNat = m.r 5 := Sh.reg 5
+  have r16 : m.r 16 < 2 ^ 47 := by rw [← Sh.cpu (by decide)]; exact low
+  have st : Trap.Step 0 { m with r := r1 } (.trap 0) m' := st
+  have T : Trap.Talks 0 m.h 0 m.r o r1 := T
+  obtain rfl := T.same fun a => by have := a.2.1; omega
+  have l := (Sh.there _).1 to
+  have a := (Trap.call_admits Rc r r16 st r0).1 (.inr (by rw [← r5]; exact l))
+  have l' := (Trap.trap_keeps Rc r.1 (.inr (Trap.goes_on r16 (by omega))) st).1
+  have pr' := (Sh'.there q).2 l'
+  exact ⟨_, netAt_some pr', by show OneCpu.W (regOf u t'.x.p q 0) = 0; rw [Sh'.regs l' (by decide), a]; rfl⟩
 /-- **Every step of every program**, known or not, and what the kernel does about it, until a program runs again, is what `Shift` in `Ward.lean` says -/
 theorem Begun.shift (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (w : Who u t.x.p q) {k : What} (no : k ≠ .other) (M : Move u q t z k) (Q : Passes u Quiet z n' k' t') (big : n + n' < 2 ^ 64) (h' : t'.x.p.prog.isSome) :
     Shift q (sightAt u t.x.p) (sightAt u t'.x.p) (deed k) := by
@@ -207,7 +223,7 @@ theorem Begun.shift (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (w : W
   -- a stranger is interrupted
   have wild : ∀ {e : Event} {d : Deed}, ¬ (look (tables t.x.p) t.x.p).Known → Interrupted u t e z → Shift q (sightAt u t.x.p) (sightAt u t'.x.p) d := fun {e d} nk I => by
     obtain ⟨es, a, b⟩ := Bg.stranger_by R I w nk Q big h'
-    exact ⟨Bg.stirs R I w Q big h', ⟨_, NBy.nil.snoc a, b⟩, Bg.unknown R b0 pr w nk⟩
+    exact ⟨Bg.stirs R I w Q big h', ⟨_, NBy.nil.snoc a, b⟩, Bg.unknown R b0 pr w nk, fun _ T e K => Bg.unknown R b0 pr w nk T e K⟩
   cases M with
   | other => exact absurd rfl no
   | @device v _ I =>
@@ -221,7 +237,7 @@ theorem Begun.shift (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (w : W
     | device _ en _ _ ewi =>
       have en : netAt u t'.x.p = netAt u t.x.p := en
       have ewi : t'.x.p.port.wire = t.x.p.port.wire := ewi
-      refine ⟨Bg.stirs R I w Q big h', ⟨[], ?_, by show t'.x.p.port.wire = t.x.p.port.wire ++ []; rw [ewi, List.append_nil]⟩, fun _ _ _ => ⟨c, .inl ⟨rfl, en, ew, ewi⟩⟩⟩
+      refine ⟨Bg.stirs R I w Q big h', ⟨[], ?_, by show t'.x.p.port.wire = t.x.p.port.wire ++ []; rw [ewi, List.append_nil]⟩, fun _ _ _ => ⟨c, .inl ⟨rfl, en, ew, ewi⟩⟩, fun h => by cases h⟩
       show NBy q (netAt u t.x.p) (notesAt u t.x.p) [] (netAt u t'.x.p) (notesAt u t'.x.p)
       rw [en, ew]; exact .nil
   | @op T any o nx st ip _ _ L e1 e2 W D =>
@@ -238,7 +254,7 @@ theorem Begun.shift (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (w : W
       rw [en]
       exact ⟨.step s, quiet_heed nq (.inr fun c => by have c : (look (tables t.x.p) t.x.p).next = none := Solo.View.calls_next c; rw [c] at e1; cases e1) ft⟩
     have we : t'.x.p.port.wire = t.x.p.port.wire ++ List.filterMap onWire [] := by rw [we]; exact (List.append_nil _).symm
-    exact ⟨Bg.stirs_goes R pr w W.passes (by omega) W.prog, ⟨_, NBy.nil.snoc a, we⟩, fun _ _ _ => ⟨c, .inr ⟨by show Deed.op ≠ .device; nofun, [], a, we⟩⟩⟩
+    exact ⟨Bg.stirs_goes R pr w W.passes (by omega) W.prog, ⟨_, NBy.nil.snoc a, we⟩, fun _ _ _ => ⟨c, .inr ⟨by show Deed.op ≠ .device; nofun, [], a, we⟩⟩, fun h => by cases h⟩
   | @call y1 T d _ _ L cs g ow e1 I =>
     obtain rfl := only T L
     have R1 := runsT_prog R pr g
@@ -249,7 +265,11 @@ theorem Begun.shift (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (w : W
     by_cases low : (t.x.p.ip + 2).toNat < 2 ^ 47
     · obtain ⟨es, a, b⟩ := Bg.call_by R1 I (Bg.called_due R b0 pr w cs low e1) Q big h'
       rw [en] at a; rw [ew] at b
-      exact ⟨S, ⟨_, NBy.nil.snoc a, b⟩, fun _ _ _ => ⟨Bg.call_change R pr w cs low g ow e1 I Q big h', .inr ⟨by show Deed.call ≠ .device; nofun, es, a, b⟩⟩⟩
+      refine ⟨S, ⟨_, NBy.nil.snoc a, b⟩, fun _ _ _ => ⟨Bg.call_change R pr w cs low g ow e1 I Q big h', .inr ⟨by show Deed.call ≠ .device; nofun, es, a, b⟩⟩, fun _ T e K g14 to => ?_⟩
+      have e : netAt u t.x.p q = some T := e
+      rw [(Bg.runs_as R b0 pr w).2] at e; cases e
+      have to := there_of to
+      exact Bg.names_there R1 I w1 (by rw [e1]; exact low) Q big h' (by rw [e1]; exact g14) (by rw [e1]; exact to)
     · have nk1 : ¬ (look (tables t.x.p) t.x.p).Known := fun K => by
         rcases K.2 with ⟨o, nx, e, _⟩ | ⟨_, h⟩
         · rw [Solo.View.calls_next cs] at e; cases e
@@ -258,7 +278,7 @@ theorem Begun.shift (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (w : W
       have a1 := Bg.edge_by R b0 pr w nk1 e1 R1 I.prog
       obtain ⟨es, a, b⟩ := Bg.stranger_by R1 I w1 nk2 Q big h'
       rw [ew] at b
-      exact ⟨S, ⟨_, (NBy.nil.snoc a1).snoc a, b⟩, Bg.unknown R b0 pr w nk1⟩
+      exact ⟨S, ⟨_, (NBy.nil.snoc a1).snoc a, b⟩, Bg.unknown R b0 pr w nk1, fun _ T e K => Bg.unknown R b0 pr w nk1 T e K⟩
   | @wild T _ _ L nx nc g =>
     obtain rfl := only T L
     have nk : ¬ (look (tables t.x.p) t.x.p).Known := fun K => not_wild K nx nc
@@ -270,7 +290,7 @@ theorem Begun.shift (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (w : W
       have pz : z.x.p.prog.isSome := by rw [pz]; rfl
       obtain rfl := quiet_same Q pz
       have we : t'.x.p.port.wire = t.x.p.port.wire ++ List.filterMap onWire [] := by rw [Bg.mute R b0 pr g pz]; exact (List.append_nil _).symm
-      exact ⟨Bg.stirs_goes R pr w (goes_one pr g pz) (by omega) pz, ⟨_, NBy.nil.snoc (Bg.wild_by R b0 pr w nk g pz), we⟩, Bg.unknown R b0 pr w nk⟩
+      exact ⟨Bg.stirs_goes R pr w (goes_one pr g pz) (by omega) pz, ⟨_, NBy.nil.snoc (Bg.wild_by R b0 pr w nk g pz), we⟩, Bg.unknown R b0 pr w nk, fun _ T e K => Bg.unknown R b0 pr w nk T e K⟩
 /-- **Whatever every such step keeps is always true**, whenever a program runs, on every run, and nothing is asked of the programs -/
 theorem Begun.holds_any (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (h : t.x.p.prog.isSome) {I : Sight → Prop} (i0 : I (sightAt u t.x.p)) (keep : ∀ {a b q d}, I a → Shift q a b d → I b) (O : Obey u t n' t') :
     n + n' < 2 ^ 64 → ∀ {n2 k2 t2}, Passes u Quiet t' n2 k2 t2 → n + n' + n2 < 2 ^ 64 → t2.x.p.prog.isSome → I (sightAt u t2.x.p) := by
@@ -487,6 +507,90 @@ theorem Begun.watched (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n (r 0)) 
     refine Nat.add_le_add_left (D.slow a (b - a) fun m l1 l2 e => no m l1 (by omega) ?_) _
     show deed _ = _; rw [e]; rfl
 
+/-! ### The order of turns -/
+theorem Passes.entered {P : Proc → Proc → Prop} (Q : Passes u P t1 n' k' t') (pn : t1.x.p.prog = none) (h : t'.x.p.prog.isSome) : 1 ≤ k' := by
+  induction Q with
+  | nil => rw [pn] at h; cases h
+  | @snoc n1 k1 y1 z _ _ _ _ ih =>
+    cases ey : y1.x.p.prog with
+    | some _ => have := ih (by rw [ey]; rfl); omega
+    | none => rw [show begins y1.x.p z.x.p = 1 from if_pos ⟨ey, h⟩]; omega
+/-- **The process `x` is awake when `q` is interrupted, or calls the kernel**: as long as `x` hasn't had its turn, `q` has none either -/
+theorem Begun.before (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n t) (I : Interrupted u t e t1) (w : Who u t.x.p q) (pr : Present u t.x.p x) (up : Up u t.x.p x) (ne : x ≠ q) (Q : Passes u (Idle u (· = x)) t1 n' k' t') (big : n + n' < 2 ^ 64) (h' : t'.x.p.prog.isSome) : ¬ Who u t'.x.p q := by
+  intro w'
+  have nc : t.x.p.cr3 ≠ topOf u t.x.p x := fun c => ne ((Bg.runs_as R (by omega) I.prog w).1 x (Bg.who_ R (by omega) I.prog pr c))
+  have el := Bg.elsewhere_ R I pr (.inl nc) Q big
+  have k1 := Q.entered I.none h'
+  obtain ⟨f, ef⟩ := Option.isSome_iff_exists.1 I.prog
+  obtain ⟨f', ef'⟩ := Option.isSome_iff_exists.1 h'
+  obtain ⟨⟨m1, l, o, s0, c, c1, w0, s0', c', Hs, i, P, M, M', _⟩, _, _⟩ := Bg.between means_elsewhere R I el big ef ef'
+  obtain ⟨lv, et⟩ := M.there pr.1 pr.2
+  have small := Trap.Entry.UserCode.root_small Hs M.user lv
+  have Ne := Trap.Entry.UserCode.near_before (X := X) (H0 := Trap.image 0 img) (e := e) M.user lv (by have := up; unfold Up at this; rw [M.bits pr.1] at this; exact this) fun c0 => nc (by rw [et]; exact BitVec.eq_of_toNat_eq (by rw [M.same.cr3, c0, OneCpu.W_nat small]))
+  rw [et, OneCpu.W_nat small] at P
+  obtain ⟨m', F', ds⟩ := Trap.Entry.UserCode.user_before Hs i Ne P M'.user
+  obtain ⟨_, m, F, _⟩ := OneCpu.user_known Hs M.user
+  have a := Trap.Entry.UserCode.cur_is F.reached (((M.shown F ef).runs q).1 w)
+  have b := Trap.Entry.UserCode.cur_is F'.reached (((M'.shown F' ef').runs q).1 w')
+  rw [F.shows.h] at a
+  rw [a, b] at ds
+  have : Trap.dist q x < 16 := Nat.mod_lt _ (by decide)
+  omega
+/-- as long as a process doesn't run, the run is one on which it doesn't -/
+theorem Begun.without (Bg : Begun cf N img p X u y t0) (Rs : ∀ {i}, n + ent u (procs r) i < 2 ^ 64 → RunsT u t0 (n + ent u (procs r) i) (r i)) (E : Everybody u n r k) {a : Nat} : ∀ (d : Nat), (∀ m, a ≤ m → m < a + d → ¬ Here u x (r m)) → n + ent u (procs r) (a + d) < 2 ^ 64 →
+    ∃ n' k', Passes u (Idle u (· = x)) (r a) n' k' (r (a + d)) ∧ ent u (procs r) (a + d) = ent u (procs r) a + n' := fun d => by
+  induction d with
+  | zero => exact fun _ _ => ⟨0, 0, .nil, rfl⟩
+  | succ d ih =>
+    intro no big
+    have le : ent u (procs r) (a + d) ≤ ent u (procs r) (a + (d + 1)) := ent_mono (by omega)
+    obtain ⟨n', k', P, e⟩ := ih (fun m l1 l2 => no m l1 (by omega)) (by omega)
+    have es : ent u (procs r) (a + (d + 1)) = ent u (procs r) (a + d) + entries u (r (a + d)).x.p := rfl
+    have nh := no (a + d) (by omega) (by omega)
+    have sp := (E.spans Bg Rs : Spans u x n r) (a + d) (by omega)
+    cases pn : (r (a + d)).x.p.prog with
+    | none =>
+      have M := E (a + d) (by omega)
+      generalize k (a + d) = ki at M
+      cases M with
+      | kernel ne _ g => exact ⟨_, _, P.snoc ne g fun h => (by rw [pn] at h; cases h), by rw [es, e, Nat.add_assoc]⟩
+      | prog _ nk M => have := M.prog nk; rw [pn] at this; cases this
+    | some f =>
+      have pr : (r (a + d)).x.p.prog.isSome := by rw [pn]; rfl
+      have ne : ¬ Ended (r (a + d)).x.p := fun E => by have := E.1; rw [pn] at this; cases this
+      exact ⟨_, _, P.trans ((sp ne fun h w => nh ⟨h, w⟩).2 pr), by rw [es, entries_none pr]; exact e⟩
+/-- **When the process `q` has called the kernel, everybody else who is awake then has his turn before `q` has one again**, whoever the programs are, and whatever they and the devices do -/
+theorem Begun.sharing (Bg : Begun cf N img p X u y t0) (R : RunsT u t0 n (r 0)) (E : Everybody u n r k) :
+    Many.Sharing q (2 ^ 64 - 1 - n) (fun i => sightAt u (r i).x.p) (fun i x => Here u x (r i)) (fun i => deed (mine u r k q i)) (ent u (procs r)) := by
+  intro i j c ij big hi wc hj no cq hc up
+  have Rs : ∀ {i}, n + ent u (procs r) i < 2 ^ 64 → RunsT u t0 (n + ent u (procs r) i) (r i) := fun {i} big => by
+    have := (Everybody.obey (n := n) (n1 := 0) .nil E i big).runs Bg R (by omega)
+    rwa [Nat.zero_add] at this
+  have mo : ent u (procs r) (i + 1) ≤ ent u (procs r) j := ent_mono ij
+  have mo1 : ent u (procs r) i ≤ ent u (procs r) (i + 1) := Nat.le_add_right _ _
+  have b0 : n + ent u (procs r) i < 2 ^ 64 := by omega
+  have pr : Present u (r i).x.p c := there_of hc
+  have up : Up u (r i).x.p c := up
+  refine Classical.byContradiction fun nc => ?_
+  have nh : ∀ m, i + 1 ≤ m → m < i + 1 + (j - (i + 1)) → ¬ Here u c (r m) := fun m l1 l2 h => nc ⟨m, by omega, by omega, h⟩
+  obtain ⟨n', k', P, e⟩ := Bg.without Rs E (x := c) (a := i + 1) (j - (i + 1)) nh (by rw [show i + 1 + (j - (i + 1)) = j by omega]; omega)
+  rw [show i + 1 + (j - (i + 1)) = j by omega] at P e
+  -- the call
+  have M := E i b0
+  have wc : deed (mine u r k q i) = .call := wc
+  rw [show mine u r k q i = k i from if_pos hi] at wc
+  generalize k i = ki at M wc
+  cases M with
+  | kernel _ pn => have := hi.1; rw [pn] at this; cases this
+  | @prog x' _ wx nk M =>
+    cases M with
+    | @call y1 T d pr1 _ L cs g ow ey I =>
+      have w1 : Who u y1.x.p q := by rw [ey]; exact hi.2
+      have R1 := runsT_prog (Rs b0) pr1 g
+      have e0 : ent u (procs r) (i + 1) = ent u (procs r) i := by show _ + entries u (r i).x.p = _; rw [entries_none pr1]; rfl
+      exact Bg.before R1 I w1 (by rw [ey]; exact pr) (by rw [ey]; exact up) cq P (by omega) hj.1 hj.2
+    | _ => cases wc
+
 /-! ## Part 4. There are such runs -/
 omit [End] in
 theorem Obey.does [End] {k : What} (O : Obey u t n t1) (M : DoesAll u t1 z k) : Obey u t (n + entries u t1.x.p) z := by
@@ -566,4 +670,5 @@ end
 end KernelRuns
 #print axioms KernelRuns.Begun.shift
 #print axioms KernelRuns.Begun.watched
+#print axioms KernelRuns.Begun.sharing
 #print axioms KernelRuns.Begun.lives_ward

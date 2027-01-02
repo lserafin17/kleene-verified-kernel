@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 name = "katrust"
-defaultTargets = ["Subsume", "FailKAT", "CoreMIR", "Calls", "Auto", "Terminate", "Frames", "Link", "Paging", "Total", "Process", "Share", "Trap", "Entry", "UserCode", "Port", "Unmap", "Tlb", "Discard", "Records", "UserView", "Loud", "Echo", "Tty", "Machine", "OneCpu", "Decode", "StartUp", "Early", "TlbBytes", "Turns", "Served", "Paths", "Solo", "Parrot", "Hosted", "Answers", "Many", "Rely", "Pact", "Strangers", "Notes", "Relay", "Piped", "Soon", "Typed", "Crowd", "Fair", "Awake", "Flow", "Bell", "Library", "Goes", "Locks", "Mutex", "LocksGo", "LibFlow", "MutexFlow", "Mixed", "Treaty", "Guard", "GuardAmong", "Porter", "PorterAmong", "Ward", "Vigil", "PorterFlow", "Store", "StoreAmong", "Desk", "DeskAmong"]
+defaultTargets = ["Subsume", "FailKAT", "CoreMIR", "Calls", "Auto", "Terminate", "Frames", "Link", "Paging", "Total", "Process", "Share", "Trap", "Entry", "UserCode", "Port", "Unmap", "Tlb", "Discard", "Records", "UserView", "Loud", "Echo", "Tty", "Machine", "OneCpu", "Decode", "StartUp", "Early", "TlbBytes", "Turns", "Served", "Paths", "Solo", "Parrot", "Hosted", "Answers", "Many", "Rely", "Pact", "Strangers", "Notes", "Relay", "Piped", "Soon", "Typed", "Crowd", "Fair", "Awake", "Flow", "Bell", "Library", "Goes", "Locks", "Mutex", "LocksGo", "LibFlow", "MutexFlow", "Mixed", "Treaty", "Guard", "GuardAmong", "Porter", "PorterAmong", "Ward", "Vigil", "PorterFlow", "Store", "StoreAmong", "Desk", "DeskAmong", "DeskFlow"]
 
 [[lean_lib]]
 name = "FailKAT"
@@ -214,3 +214,6 @@ name = "Vigil"
 
 [[lean_lib]]
 name = "PorterFlow"
+
+[[lean_lib]]
+name = "DeskFlow"

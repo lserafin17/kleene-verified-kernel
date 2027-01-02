@@ -24,7 +24,7 @@ open Trap.Entry (Event)
 open Trap.Entry.UserCode (ULay)
 open Trap.Entry.Port (onWire PLay)
 open Many (child Sight Shift)
-open Many.Mixed (Town Stock Matches NSteps Poss Bellboy Tended)
+open Many.Mixed (Town Stock Matches NSteps Poss Clerk Tended)
 open Many.Mixed.Porter (Listed Answered)
 open GuestPorter (PorterIn prog_ kn)
 set_option maxRecDepth 1000000
@@ -52,7 +52,7 @@ structure Prompt [End] (o : Bool) (img : Nat → Nat) (u : ULay) (y : PLay) (t0 
     ∃ I O C1, NSteps kn (Poss (prog_ o)) C (notesAt u t.x.p) I O C1 (notesAt u t1.x.p) ∧ GuestPorter.Seen o (Solo.first img) (netAt u t1.x.p) C1 q ∧ (∀ c, (notesAt u t1.x.p q).testBit c = true → Listed 1 C1 (notesAt u t1.x.p) q c) ∧ InTime_ o img u y q (n + n1) t1 C1 ∧
       ∀ x : List (Fin 256), ∃ r k, r 0 = t1 ∧ Everybody u (n + n1) r k ∧ Cared u y q 0 (n + n1) r k ∧ Types (x.map Fin.val) (procs r)
 /-- the porter calls only the three functions, as its protocol says -/
-theorem porter_only {o : Bool} {k : Nat} : Bellboy (prog_ o k) := Many.Mixed.Porter.only_three GuestPorter.p1.able fun h => GuestPorter.p1.ok h.choose_spec
+theorem porter_only {o : Bool} {k : Nat} : Clerk (prog_ o k) := Many.Mixed.Porter.only_clerk GuestPorter.p1.able fun h => GuestPorter.p1.ok h.choose_spec
 section
 variable {cf : Config.CompilerConfig} {N : Nat} {img : Nat → Nat} {p : X86.Asm.program} {X : X86.PMem} {u : ULay} {y : PLay} {t0 : TFull}
 theorem Begun.prompt [End] (Bg : Begun cf N img p X u y t0) {o : Bool} (P : PorterIn o img) : Prompt o img u y t0 where
@@ -63,7 +63,7 @@ theorem Begun.prompt [End] (Bg : Begun cf N img p X u y t0) {o : Bool} (P : Port
   later := fun {n t q} R b0 pr Op => by
     have Y := GuestPorter.stock (o := o)
     have ro := (Many.Mixed.first_starts Y P).ro
-    have only : ∀ {k}, kn k = true → Bellboy (prog_ o k) := fun _ => porter_only
+    have only : ∀ {k}, kn k = true → Clerk (prog_ o k) := fun _ => porter_only
     have ok : ∀ {A}, Poss (prog_ o) 1 A → MIR.Porter.porterP.Ok (Many.Library.evs A) := fun ⟨_, h⟩ => GuestPorter.p1.ok h
     have A := Bg.noted R pr b0
     obtain ⟨⟨m, new, b⟩, up, few⟩ := Op
