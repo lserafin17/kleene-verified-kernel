@@ -16,6 +16,7 @@ python3 solo.py locks [RUNS]    a lock server and its clients, compiled Rust pro
 python3 solo.py served [RUNS]   the same programs, in QEMU's log: lines must be finished, and each client whose question has reached the lock server must be served in turn, as often as `user` is entered at most as `LinesOn` in asm/KernelLines.lean says; and it counts how long clients ask in vain, of which nothing is proved
 python3 solo.py guard [RUNS]    the lock server and the client of asm/GuestAmong.lean (the same `lake env lean --run testing/GuestMain.lean` first) among programs that attack them with messages: as `Guarded` in asm/KernelGuard.lean says, the lock holds, so only whole lines may come out, as long as the others don't write and don't pretend to be the lock server.  That the clients get on isn't proved: who sends often enough can keep a client from being heard, and it says how often that happened
 python3 solo.py porter [RUNS]   the porter of asm/GuestPorter.lean (the same `lake env lean --run testing/GuestMain.lean` first), up to six callers, each of which knocks, waits until the porter has knocked back, and knocks again, and programs that attack with messages and knocks: as `Unsilenced` in asm/KernelPorter.lean says, nobody is forgotten, so every caller's letter has to come again and again, and nobody gets a letter who doesn't knock
+python3 solo.py prompt [RUNS]   the same programs, in QEMU's log: from each knock at the porter until it knocks back, `user` may be entered at most as often, and the porter may call the kernel at most as often, as `Prompt` in asm/KernelPrompt.lean says
 python3 solo.py believing [RUNS]   the same attacks on the lock server and the clients of `locks`, which believe what a message says: most of these runs must go wrong
 python3 solo.py stored [RUNS]   the store and its user of asm/GuestStoreAmong.lean (the same `lake env lean --run testing/GuestMain.lean` first) among programs that attack both: as `Stored` in asm/KernelStore.lean says, what each client writes must be the beginning of its text, though it gets every letter from the store.  QEMU's log shows who writes.  That they get on isn't proved, and it says how many texts are finished
 python3 solo.py strangers [RUNS]   the second program of Relay.lean among programs that do what they like (random bytes, forbidden instructions and accesses, calls with odd arguments): as `Unharmed` in asm/KernelOpen.lean says, nobody can harm it, and what its friend sends to it comes out, and nothing else
@@ -547,18 +548,25 @@ int $128
 jmp 3b
 """.replace("%%%%", "%%")
 CALLER = "1: mov $1, %edi\nmov $12, %eax\nint $128\n2: mov $13, %eax\nint $128\ntest $2, %rax\njne 1b\nmov $10, %eax\nint $128\njmp 2b"
-def porter(n, change=None):
-    """a server that takes its questions as knocks, among programs that attack it"""
+# the same, with a pause before each knock, each time another one, so that the server sleeps now and then: `%d` says how long they can be
+PAUSING = "3: add $0x5bd1e995, %%r14d\nmov %%r14, %%rcx\nand $%d, %%ecx\n4: dec %%rcx\njg 4b\n" + CALLER.replace("%", "%%").replace("jne 1b", "jne 3b")
+def hall(i, change=None, caller=CALLER):
+    """the porter in page 1, callers, and programs that attack it, and a kernel with them.  Gives the two flags for optimizations, the divisor of the timer, a random generator, the number of callers, which attackers there are, and whether one of them knocks"""
     bs = [bytes(int(x) for x in re.search(r"def " + x + r" : List Nat := \[(.*?)\]", open("../../Library.lean").read(), re.S)[1].replace("\n", "").split(",")) for x in ("head", "tail")]
     whole = bs[0].ljust(3584, b"\0") + bs[1]; assert programs.assemble(LIBRARY)[:len(whole)] == whole
-    bad = total = given = 0; page = lambda src: programs.assemble(src + "\n").ljust(4096, b"\0")[:4096]
+    page = lambda src: programs.assemble(src + "\n").ljust(4096, b"\0")[:4096]
+    o, opt = ("false", "true")[i & 1], ("false", "true")[i >> 1 & 1]; rng = random.Random(11000 + i); div = [40, 2000, 100, 11932, 60][i % 5]
+    p = bytearray(open(f"porter_{o}.bin", "rb").read())
+    if change: change(p)
+    callers, many = rng.randrange(1, 7), rng.choice([1, 3, 6]); kinds = attacks(rng, False); noisy = [k for k, x in enumerate(kinds) if "$12, %eax" in x]
+    chosen = [noisy[0] if k == 0 and i % 3 == 0 else rng.randrange(len(kinds)) for k in range(13)]
+    build(page(HALL % (callers, many)) + bytes(p).ljust(4096, b"\0") + page(caller) + b"".join(page(kinds[c]) for c in chosen), div, opt)
+    return o, opt, div, rng, callers, chosen[:many], any(c in noisy for c in chosen[:many])
+def porter(n, change=None):
+    """a server that takes its questions as knocks, among programs that attack it"""
+    bad = total = given = 0
     for i in range(4 * n):
-        o, opt = ("false", "true")[i & 1], ("false", "true")[i >> 1 & 1]; rng = random.Random(11000 + i); div = [40, 2000, 100, 11932, 60][i % 5]
-        p = bytearray(open(f"porter_{o}.bin", "rb").read())
-        if change: change(p)
-        callers, many = rng.randrange(1, 7), rng.choice([1, 3, 6]); kinds = attacks(rng, False); noisy = [k for k, x in enumerate(kinds) if "$12, %eax" in x]
-        chosen = [noisy[0] if k == 0 and i % 3 == 0 else rng.randrange(len(kinds)) for k in range(13)]
-        build(page(HALL % (callers, many)) + bytes(p).ljust(4096, b"\0") + page(CALLER) + b"".join(page(kinds[c]) for c in chosen), div, opt)
+        o, opt, div, rng, callers, chosen, loud = hall(i, change)
         q = Q(); t = time.time(); want = 17 * rng.choice([100, 300])                  # it gives up when nothing has come for 20 seconds
         try:
             q.line.setblocking(True); q.line.settimeout(0.05)
@@ -568,13 +576,49 @@ def porter(n, change=None):
             r = q.hmp("info registers")
         finally: q.line.close(); q.close()
         none, *ls = q.out.split(b"\n"); last = ls.pop() if ls else b""
-        loud = any(c in noisy for c in chosen[:many]); mine = set(range(2, 2 + callers))
+        mine = set(range(2, 2 + callers))
         good = lambda l: all(c in (46, 97 + k) for k, c in enumerate(l)); who = lambda ls: {k for l in ls for k, c in enumerate(l) if c != 46}
         ok = none == b"" and all(len(l) == 16 and good(l) and who([l]) for l in ls) and good(last) and (loud or who(ls) <= mine) and not run.ended(r)
         heard = all(mine <= who(ls[j:j + 40]) for j in range(0, len(ls) - 39, 20)) and len(q.out) >= want      # every caller in every 40 lines
         bad += not (ok and heard); total += len(ls); given += sum(c != 46 for l in ls for c in l)
-        print("porter, optimized:", o, "kernel optimized:", opt, "timer", div, callers, "callers, others:", *chosen[:many], ";", len(ls), "lines, letters of", len(who(ls)), "processes", "ok" if ok and heard else "SOMEBODY WAITS" if ok else "WRONG", flush=True)
+        print("porter, optimized:", o, "kernel optimized:", opt, "timer", div, callers, "callers, others:", *chosen, ";", len(ls), "lines, letters of", len(who(ls)), "processes", "ok" if ok and heard else "SOMEBODY WAITS" if ok else "WRONG", flush=True)
     print(f"{4 * n} runs, {bad} wrong, {total} lines, {given} answers"); return bad
+def prompt(n, change=None):
+    """the porter answers in time.  In QEMU's log: each entry of `user`, and each interrupt and call of a program, with its CR3; the kernel's table of processes says at the end which process that is.
+    From each knock at the porter until it knocks back, `user` is entered at most 1040 (K + 1) times, and the porter calls the kernel at most 65 times, if devices interrupt it at most K times between two calls: `Prompt` in asm/KernelPrompt.lean"""
+    bad = total = 0; f = lambda x, l: int(re.search(r"\b" + x + r" *=(\w+)", l)[1], 16)
+    for i in range(4 * n):
+        o, opt, div, rng, callers, chosen, loud = hall(i, change, CALLER if i % 4 == 0 else PAUSING % [0xffff, 0x3fffff, 0xffffff][i % 4 - 1])
+        want = 17 * 60; t = time.time(); q = run.Q(["-d", "int,exec,cpu,nochain", "-D", "turns.log", "-dfilter", "0x%x+1" % (run.sym("ustub_48") + V)])
+        while time.time() - t < 40 and os.path.getsize("serial.out") < want and os.path.getsize("turns.log") < 3 * 10 ** 8: time.sleep(0.02)
+        q.cmd("stop"); roots = struct.unpack("<16Q", q.mem(run.FRAMES - 32 + 8 * 131076, 128)); q.close()
+        who = {(w + 4095) * 4096: c for c, w in enumerate(roots) if w}
+        entries = calls = k = most = gap = long = 0; got = False; since = {}          # since: who waits for an answer, with the entries and the calls of the porter when it knocked
+        answers = knocks = odd = naps = near = 0                              # near: it asks for sleep although somebody waits, who has knocked after it has looked
+        for b in re.split(r"(?m)^(?=Trace |\s*\d+: v=)", open("turns.log", errors="replace").read())[:-1]:
+            m = re.match(r"\s*\d+: v=(\w+) e=\w+ i=(\d) cpl=(\d)", b)
+            if not re.search(r"CR3=\w+ CR4=\w+", b): continue
+            if b.startswith("Trace"):
+                if not got: entries += 1
+                got = True; continue                                          # QEMU sometimes begins the same block twice
+            if not m or m[3] == "0": continue
+            got = False; c = who.get(f("CR3", b))                             # (one that isn't there at the end any more is an attacker)
+            if m[2] == "1" and int(m[1], 16) == 128:
+                a, to = f("RAX", b), f("RDI", b)
+                if c == 1:
+                    calls += 1; k = 0; naps += a == 10; near += a == 10 and len(since) > 0
+                    if a == 12:
+                        answers += 1
+                        if to in since: e0, c0 = since.pop(to); gap = max(gap, entries - e0); long = max(long, calls - c0)
+                        else: odd += to in range(2, 2 + callers)          # an answer without a question
+                elif a == 12 and to == 1 and c is not None: knocks += 1; since.setdefault(c, (entries, calls))
+            elif c == 1: k += 1; most = max(most, k)
+        for e0, c0 in since.values(): gap = max(gap, entries - e0); long = max(long, calls - c0)          # those that still wait at the end
+        bound = 1040 * (most + 1) + 1; late = gap > bound or long > 65; few = os.path.getsize("serial.out") < want and not answers
+        ok = who.get((roots[1] + 4095) * 4096) == 1 and not late and not odd and not few; bad += not ok; total += answers
+        print("prompt, porter optimized:", o, "kernel optimized:", opt, "timer", div, callers, "callers, others:", *chosen, ";", knocks, "knocks,", answers, "answers,", entries, "entries; at most", most, "interrupts between two calls of the porter,", gap, "entries until an answer (%.3f of the bound)," % (gap / bound), long, "of 65 calls; it asked to sleep", naps, "times,", near, "of them when somebody waited:",
+              "ok" if ok else "TOO LATE" if late else "NO ANSWERS" if few else "WRONG", flush=True)
+    print(f"{4 * n} runs, {bad} wrong, {total} answers"); return bad
 def served(n, change=None):
     """the lock server and its clients get on.  In QEMU's log: each entry of `user`, each interrupt and call of a program, with its CR3, and the answer to each message"""
     bad = total = 0; f = lambda x, l: int(re.search(r"\b" + x + r" *=(\w+)", l)[1], 16); sent = 0x400000 + 3745
@@ -1094,4 +1138,4 @@ def strangers(n):
 if __name__ == "__main__":
     k = int(sys.argv[2]) if len(sys.argv) > 2 else 5
     ttytrace = lambda k: trace(k, lambda rng, i: open(f"tty_{['true', 'false'][i // 2 % 2]}.bin", "rb").read(), lambda rng: lines(rng, 400)[:400])
-    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "pipe": pipe, "ttytrace": ttytrace, "turns": turns, "heard": heard, "crowd": crowd, "flow": flow, "keys": keys, "locks": locks, "served": served, "guard": guard, "stored": stored, "believing": lambda n: guard(n, True) == 0, "strangers": strangers, "porter": porter}[sys.argv[1]](k) > 0)
+    sys.exit({"parrot": parrot, "relay": relay, "trace": trace, "tty": tty, "pipe": pipe, "ttytrace": ttytrace, "turns": turns, "heard": heard, "crowd": crowd, "flow": flow, "keys": keys, "locks": locks, "served": served, "guard": guard, "stored": stored, "believing": lambda n: guard(n, True) == 0, "strangers": strangers, "porter": porter, "prompt": prompt}[sys.argv[1]](k) > 0)
